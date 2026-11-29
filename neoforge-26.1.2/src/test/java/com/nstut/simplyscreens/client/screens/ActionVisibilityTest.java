@@ -383,6 +383,9 @@ class ActionVisibilityTest {
             load.invoke(screen,"display/"+uuid);
             assertEquals(uuid,id.get());
             assertEquals("display/"+uuid,wire.invoke(screen));
+            // Native EditBox requires a real font manager for nonempty initial text.
+            // The routing round trip above already verifies the populated value.
+            id.set("");
             var root=screen.buildUI();
             try {
                 assertNotNull(findKey(root,"controller.target_id"));
