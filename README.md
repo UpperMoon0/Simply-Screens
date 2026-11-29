@@ -69,13 +69,15 @@ Patchouli is optional. Install the matching loader/version on the server and cli
 
 ## Development & Building
 
+CI and release orchestration are maintained centrally in [NsTut-CICD](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/migration/simply-screens). GitHub Actions is retired; this repository contains only the build and verification harnesses, not the publishing pipeline.
+
 The requested legacy and newer-generation ports are standalone native projects. Build them with the **matching source-pinned PacketWeave and OpenUI artifacts** defined by [the dependency lockfile](tools/requested-dependencies.lock.json) and their native target instructions. See [native port builds and verification levels](docs/requested-generations.md). Dependency minimums for existing and requested release targets must also follow their loader metadata; do not assume an earlier Screens release has identical requirements.
 
-Simply Screens uses Architectury Loom for the maintained Fabric/Forge/NeoForge targets and standalone Gradle projects for requested native ports. Use the JDK and toolchains specified by the selected target's build files and CI workflow, then initialize pinned sources:
+Simply Screens uses Architectury Loom for the maintained Fabric/Forge/NeoForge targets and standalone Gradle projects for requested native ports. Use the JDK and toolchains specified by the selected target's build files and central Jenkins pipeline, then initialize pinned sources:
 
 ```bash
 git submodule update --init --recursive
-# Install the pinned OpenUI artifacts as documented in .github/actions/openui/action.yml.
+# Install the pinned OpenUI artifacts using tools/build_openui.py.
 ./gradlew testAllVersions --no-daemon
 ./gradlew build --no-daemon
 ```

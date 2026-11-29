@@ -61,14 +61,6 @@ class ReleaseDependencyTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     required_version(root)
 
-    def test_release_workflow_uses_required_relations_and_dependency_gate(self):
-        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/release.yml").read_text()
-        self.assertIn("python3 tools/release_dependencies.py relations --loader", workflow)
-        self.assertIn("python3 tools/release_dependencies.py verify-release", workflow)
-        self.assertNotIn("treating retry as successful", workflow)
-        self.assertIn("curseforge-receipt-", workflow)
-        self.assertIn('verify-curseforge-metadata <<< "$metadata"', workflow)
-        self.assertNotIn("https://minecraft.curseforge.com/api/game/dependencies", workflow)
 
 
 if __name__ == "__main__":

@@ -106,12 +106,7 @@ class ShaderShardsTest(unittest.TestCase):
             (cache/'fixture.jar').write_bytes(b'poison');response.__enter__.return_value.read.return_value=b'also poison'
             with self.assertRaisesRegex(ValueError,'checksum mismatch'):shader_stack.download(artifact,cache)
 
-    def test_runtime_timeout_and_original_oracles_are_not_sharded_away(self):
-        workflow=(shader.ROOT/'.github/workflows/shader-colors.yml').read_text()
-        self.assertIn('timeout-minutes: 90',workflow)
-        self.assertIn('max-parallel: 10',workflow)
-        self.assertIn('--verify-receipts evidence --head "$EXPECTED_HEAD"',workflow)
-        self.assertIn('--shard',workflow)
+    def test_original_oracles_are_not_sharded_away(self):
         self.assertIn('original',shader.SHARDS['temporal'])
         self.assertIn('original-static',shader.SHARDS['paired'])
 

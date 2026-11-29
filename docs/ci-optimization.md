@@ -1,5 +1,7 @@
 # Shader CI scheduling and provenance
 
+Historical GitHub Actions scheduling record, not the active CI configuration. Simply Screens now uses the centrally reviewed [NsTut-CICD Jenkins pipeline](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/migration/simply-screens). The shader oracle and provenance requirements remain applicable.
+
 This change is based on main `6c33695c4305eb5ebcb2ca52412276a409c13780`.
 It does not contain the separate requested-generation port. Released dependency
 pins, all five target loaders/versions, production tests and native scenarios

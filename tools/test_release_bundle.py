@@ -62,7 +62,7 @@ class ReleaseBundleTests(unittest.TestCase):
                 partial = dict(release, assets=release['assets'][:index] + release['assets'][index + 1:])
                 with self.assertRaises(ValueError): verify_release(partial, version, REQUESTED_TARGETS, artifact)
 
-    def test_native_relations_and_complete_release_workflow(self):
+    def test_native_relations_for_all_release_targets(self):
         for target in ALL_TARGETS:
             loader, mc = target.split('-', 1)
             slugs = {item['slug'] for item in curseforge_relations(loader, mc)['projects']}
@@ -70,47 +70,6 @@ class ReleaseBundleTests(unittest.TestCase):
             self.assertTrue({'openui-mc', 'packetweave'} <= slugs)
             self.assertEqual(loader == 'fabric', 'fabric-api' in slugs)
         with self.assertRaises(ValueError): curseforge_relations('fabric', '1.12.2')
-        serialized = (ROOT / '.github/workflows/release.yml').read_text()
-        jobs = dict(re.findall(r'^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)', serialized, re.M | re.S))
-        targets = re.search(r'target: \[([^]]+)\]', jobs['requested-build']).group(1)
-        self.assertEqual(set(REQUESTED_TARGETS), set(targets.split(', ')))
-        self.assertEqual(set(TARGETS), set(re.findall(r'project: ([\w.-]+)', jobs['build'])))
-        published = re.findall(r"version: '([^']+)', platform: (\w+)", jobs['publish-curseforge'])
-        self.assertEqual(set(ALL_TARGETS), {loader + '-' + mc for mc, loader in published})
-        self.assertEqual(10, len(published))
-        def needs(job):
-            return set(re.search(r'needs: \[([^]]+)\]', jobs[job]).group(1).split(', '))
-        self.assertEqual({'build', 'requested-build'}, needs('release-bundle'))
-        self.assertTrue({'release-bundle', 'live-client'} <= needs('publish-curseforge'))
-        self.assertTrue({'release-bundle', 'live-client', 'publish-curseforge'} <= needs('release'))
-        requested = (ROOT / '.github/workflows/requested-generations.yml').read_text()
-        # Keep native checkout refs aligned with the authoritative lockfile.
-        # Exact checkout matching rejects a stale pin even if a new SHA appears
-        # elsewhere in the workflow (for example, in a comment).
-        lock = json.loads((ROOT / 'tools/requested-dependencies.lock.json').read_text())['dependencies']
-        for key, repository in (
-            ('packetweave', 'UpperMoon0/PacketWeave'),
-            ('openui', 'UpperMoon0/OpenUI-MC'),
-        ):
-            self.assertEqual(repository, lock[key]['repository'])
-            pin = lock[key]['commit']
-            self.assertRegex(pin, r'^[0-9a-f]{40}$')
-            checkout = re.compile(
-                r'^\s*repository: ' + re.escape(repository) +
-                r'\s*\n\s*ref: ([0-9a-f]{40})\s*$',
-                re.M,
-            )
-            for label, workflow in (
-                ('requested-generations', requested),
-                ('release requested-build', jobs['requested-build']),
-            ):
-                with self.subTest(dependency=key, workflow=label):
-                    refs = checkout.findall(workflow)
-                    self.assertEqual([pin], refs, f'{label} must checkout the locked {key} commit')
-        self.assertIn('verify_requested_jar.py', serialized)
-        self.assertIn('verify-requested-releases', serialized)
-        self.assertIn('name: verified-release-bundle', serialized)
-        self.assertNotIn('files: artifacts/**/*.jar', serialized)
 
 
 if __name__ == '__main__': unittest.main()

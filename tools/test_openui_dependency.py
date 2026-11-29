@@ -85,7 +85,7 @@ class OpenUiDependencyTest(unittest.TestCase):
                 self.assertRegex(block, r'side\s*=\s*"CLIENT"')
                 self.assertRegex(block, r'(?:mandatory\s*=\s*true|type\s*=\s*"required")')
 
-    def test_minimum_is_consistent_across_loaders_and_ci_pins(self):
+    def test_minimum_is_consistent_across_loaders(self):
         minimum = properties()['openui_version']
         for path in ROOT.glob('fabric-*/src/main/resources/fabric.mod.json'):
             self.assertEqual('>=' + required_minimum(path, minimum), json.loads(path.read_text(encoding='utf-8'))['suggests']['openui_mc'], str(path))
@@ -101,22 +101,6 @@ class OpenUiDependencyTest(unittest.TestCase):
         self.assertIn('dependency metadata', readme)
         self.assertNotIn('OpenUI MC ' + minimum + ' or newer', readme,
                          'Evergreen README must not hard-code dependency minimums')
-        action = (ROOT / '.github/actions/openui/action.yml').read_text(encoding='utf-8')
-        pin, = re.findall(r'^        ref: ([a-f0-9]{40})$', action, re.M)
-        self.assertIn('-jdk-${{ inputs.java-version }}-' + pin, action)
-        self.assertIn("default: '21'", action)
-        self.assertIn('java-version: ${{ inputs.java-version }}', action)
-        for workflow in ('release.yml', 'cold-openui.yml'):
-            text = (ROOT / '.github/workflows' / workflow).read_text(encoding='utf-8')
-            self.assertTrue(re.findall(r'repository: UpperMoon0/OpenUI-MC', text))
-            if workflow == 'release.yml':
-                requested = re.search(r'^  requested-build:\n(.*?)(?=^  [\w-]+:)', text, re.M | re.S)
-                self.assertIsNotNone(requested)
-                lock = json.loads((ROOT / 'tools/requested-dependencies.lock.json').read_text())['dependencies']
-                self.assertEqual({item['commit'] for item in lock.values()},
-                                 set(re.findall(r'^\s+ref: ([a-f0-9]{40})$', requested.group(1), re.M)))
-                text = text[:requested.start()] + text[requested.end():]
-            self.assertEqual({pin}, set(re.findall(r'^\s+ref: ([a-f0-9]{40})$', text, re.M)))
 
     def test_fabric_server_and_client_contract(self):
         # No Minecraft or OpenUI classes on this classpath: the prelaunch check
