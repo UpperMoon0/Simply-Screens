@@ -28,6 +28,11 @@
       "type": "patchouli:text",
       "title": "Detach a Display",
       "text": "Screens with different ownership or access settings do not automatically merge."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Shared Playback",
+      "text": "A linked Screen ID shares its selected image and slideshow across dimensions. A local override has its own playback. Access rules still come from the linked network."
     }
   ]
 }

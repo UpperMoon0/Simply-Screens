@@ -2,10 +2,10 @@ package com.nstut.simplyscreens.client.screens;
 
 import com.nstut.openui.api.UIComponent;
 import com.nstut.openui.api.Ui;
+import com.nstut.openui.layout.Alignment;
 import com.nstut.openui.state.Signal;
 import com.nstut.openui.state.Signals;
 import com.nstut.simplyscreens.client.ui.SimplyScreensUiScreen;
-import com.nstut.simplyscreens.control.ControllerConfig;
 import com.nstut.simplyscreens.control.ControllerSignal;
 import com.nstut.simplyscreens.control.ControllerWire;
 import com.nstut.simplyscreens.network.PacketRegistries;
@@ -61,7 +61,9 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
     }
     @Override protected UIComponent buildUI() {
         return Ui.padding(8, Ui.scroll(Ui.card(Ui.column(
-                Ui.row(Ui.heading(Component.translatable("block.simply_screens.screen_controller")), buildThemeToggle()).gap(8),
+                Ui.row(Ui.heading(Component.translatable("block.simply_screens.screen_controller")).flex(),
+                        buildThemeToggle().key("controller.theme"))
+                        .gap(8).align(Alignment.CENTER).fillWidth().key("controller.header"),
                 Ui.text(tr("target_help")).wrap(),
                 Ui.textField(target).maxLength(128).fillWidth(),
                 Ui.button(() -> tr("action", action.get()), this::cycle),
@@ -70,6 +72,6 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
                 Ui.row(Ui.button(tr("save"), () -> request(true)).primary(),
                        Ui.button(tr("refresh"), () -> request(false)).secondary(),
                        Ui.button(tr("close"), this::onClose).ghost()).gap(6),
-                Ui.text(() -> Component.literal(status.get())).wrap()).gap(8)).padding(12)));
+                Ui.text(() -> Component.literal(status.get())).wrap()).gap(8).fillWidth()).padding(12).fillWidth()));
     }
 }

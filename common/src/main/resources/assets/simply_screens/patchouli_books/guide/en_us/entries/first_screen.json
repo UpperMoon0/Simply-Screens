@@ -22,6 +22,16 @@
       "type": "patchouli:text",
       "title": "Open the Screen",
       "text": "Settings controls links, proportions and access.$(br2)A newly placed player display belongs to its placer."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Interface Theme",
+      "text": "Use the sun or moon icon at the right of the header to switch between light and dark themes. Your preference is saved on this device."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Larger Displays",
+      "text": "Place compatible screen blocks facing the same direction to form a rectangle up to 64 by 64 blocks. The anchor coordinates the display."
     }
   ]
 }

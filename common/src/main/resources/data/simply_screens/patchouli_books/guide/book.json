@@ -1,7 +1,7 @@
 {
   "name": "Simply Screens Guide",
-  "landing_text": "Build displays, import images, link screens, and manage access. Choose a chapter to begin.",
-  "version": "1",
+  "landing_text": "Build screens, share images, run slideshows, manage access and automate supported displays. Choose a chapter to begin.",
+  "version": "2",
   "creative_tab": "simply_screens:tab",
   "use_resource_pack": true,
   "model": "simply_screens:guide_book",

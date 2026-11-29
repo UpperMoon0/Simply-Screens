@@ -43,6 +43,16 @@
       "type": "patchouli:text",
       "title": "Access Updates",
       "text": "If someone changed them first, a stale edit is rejected and the latest settings are returned."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Slideshow Access",
+      "text": "Control permission also covers slideshow transport. It does not grant permission to browse or select somebody else’s private media."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Automation Access",
+      "text": "Controllers recheck the configuring player’s control access. Computers are anonymous and require Public control to make changes."
     }
   ]
 }

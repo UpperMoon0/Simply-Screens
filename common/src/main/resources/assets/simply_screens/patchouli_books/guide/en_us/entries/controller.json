@@ -1,0 +1,53 @@
+{
+  "name": "Screen Controller",
+  "category": "simply_screens:automation",
+  "icon": "minecraft:redstone",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Available Versions",
+      "text": "Controller implementation targets: Fabric/Forge 1.20.1, Fabric/NeoForge 1.21.1 and NeoForge 26.1.2. Other ports may differ."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Craft and Place",
+      "text": "Craft with four iron ingots in the corners, four redstone dust on the edges and a comparator in the center. Place the controller facing you."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Link a Controller",
+      "text": "Right-click the controller. Enter an existing Screen ID, choose an action, then Save. Leave the target empty to unlink. Refresh reads its status and signal."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Physical Display",
+      "text": "Use display/<UUID> for an unlinked display or a linked display with Local image override on. Ask an operator for the display UUID using /screens display."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Permission Checks",
+      "text": "The controller uses its configuring player’s identity, without operator privileges. Only the controller owner or an operator can edit it; the configured player must have control access."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Image and Preset",
+      "text": "SELECT_IMAGE needs a stored image UUID. SELECT_PRESET needs the configuring player’s saved playlist UUID. Both require permission to use the media. Ask an admin for IDs when needed."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Pulse Actions",
+      "text": "NEXT, PREVIOUS, PAUSE, RESUME, TOGGLE, STOP, RESTART and BLANK react to a rising redstone edge. BLANK clears the selected image and cancels playback."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Pulse Behavior",
+      "text": "RESTART resets the current slide. TOGGLE switches between pause and resume. Loading or reconfiguring an already powered controller establishes a baseline, not an extra pulse."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Analog Selection",
+      "text": "ANALOG_SELECT uses changing strengths 1–15 to choose the matching saved slide slot, independent of shuffle order. Start a playlist first. Strength 0 does nothing."
+    }
+  ]
+}

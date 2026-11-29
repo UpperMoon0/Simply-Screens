@@ -2,7 +2,9 @@
 
 Install Patchouli for the same Minecraft version and loader on the server and clients. The Simply Screens Guide appears in the Screens creative tab. Craft another copy with one book and one amethyst shard, placed side by side in that order. Without Patchouli, Screens works normally and the guide recipe is skipped.
 
-The guide covers setup, image imports, the gallery, linked Screen IDs, aspect ratio, local image overrides, viewing/control permissions, trusted players, ownership transfer, privacy, and troubleshooting. The guide currently covers static images; playlist controls are documented separately in the main user guide.
+The guide covers four chapters: Getting Started, Displays and Networks, Ownership and Access, and Automation and Admin. It includes the current light/dark theme controls, static images, saved playlists, synchronized slideshow transport, temporary slides, per-display settings, ownership and privacy.
+
+The automation chapter explains the Screen Controller recipe, target IDs, pulse and analog actions, continuous gates, current authorization, optional CC:Tweaked methods/events, and operator commands. Controller and CC entries identify their native implementation targets; other ports may differ. Shared guide entries use vanilla icons and text rather than unconditional controller recipe pages, so older versions without controller registration do not resolve a missing mod item or recipe. See [screen automation](screen-automation-design.md), [Lua API](cc_api.md), and [server API and operator commands](screen-api.md) for the complete contracts.
 
 ## Development
 
