@@ -250,7 +250,7 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
                                 .key("controller.mode"))
                         .gap(6).align(Alignment.CENTER).fillWidth(),
                 modeDetails(),
-                Ui.row(Ui.confirmButton(tr("save"), () -> request(true)).enabledWhen(() -> permitted && pending==0),
+                Ui.row(Ui.confirmButton(tr("save"), () -> request(true)),
                        Ui.secondaryButton(tr("refresh"), () -> request(false)),
                        Ui.closeButton(tr("close"), this::onClose)).gap(6).key("controller.actions"),
                 statusPanel()).gap(8).fillWidth()).padding(12).fillWidth()));
