@@ -14,9 +14,8 @@ LOADER_VERSION = '0.19.5'
 REQUESTED_PORTS = {'fabric-1.16.5', 'forge-1.16.5', 'fabric-26.2', 'neoforge-26.2'}
 
 def required_minimum(path, existing_minimum):
-    # Existing release lanes retain their established minimum. The new native
-    # generations require the source-built dependency port, not an older jar.
-    return '0.0.15' if path.relative_to(ROOT).parts[0] in REQUESTED_PORTS else existing_minimum
+    # All targets now share the semantic action API minimum.
+    return existing_minimum
 
 HARNESS = r'''
 package PACKAGE;

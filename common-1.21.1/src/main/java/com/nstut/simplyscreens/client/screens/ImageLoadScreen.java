@@ -159,7 +159,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         return Ui.column(Ui.row(
                 new com.nstut.simplyscreens.client.ui.ClippedTextButton(() -> Component.literal(selectedPlaylistName()), () -> choosePlaylist(null)).secondary().small().flex().tooltip(pt("edit_help")).key("playlist.selector"),
                 new com.nstut.simplyscreens.client.ui.ClippedTextButton(() -> pt("start"), () -> playlistAction("PLAY"))
-                        .enabledWhen(() -> canControlPlaylist() && !savedSlides.get().isEmpty()).primary().small().tooltip(pt("play")).key("playlist.start"),
+                        .enabledWhen(() -> canControlPlaylist() && !savedSlides.get().isEmpty()).action(ButtonWidget.Action.CONFIRM).small().tooltip(pt("play")).key("playlist.start"),
                 new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.PLUS,
                         pt("add_images"), () -> tab.set(Tab.GALLERY)).enabledWhen(() -> canControlPlaylist() && selectedPlaylist != null),
                 new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.MORE,
@@ -168,9 +168,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 playlistHelp("edit_help"),
                 Ui.switcher(savedSlidesEmpty)
                         .when(true, () -> Ui.column(Ui.text(() -> pt(selectedPlaylist == null ? "no_playlists" : "empty")).wrap(),
-                                actionButton(() -> pt(selectedPlaylist == null ? "create" : "browse"), () -> {
+                                Ui.confirmButton(() -> pt(selectedPlaylist == null ? "create" : "browse"), () -> {
                                     if (selectedPlaylist == null) playlistNameDialog("CREATE"); else tab.set(Tab.GALLERY);
-                                }).primary().small()).gap(6))
+                                }).small()).gap(6))
                         .when(false, () -> Ui.list(savedSlides, row -> buildSlideRow(row, false)).key(row -> row.index()).itemHeight(28).gap(2).flex()).flex()).gap(6);
     }
     private void showPlaylistActions() {
@@ -220,7 +220,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 .when(false, () -> Ui.column(
                         Ui.row(Ui.spacer().flex(),
                                 new com.nstut.simplyscreens.client.ui.ClippedTextButton(() -> pt("clear_queue"),
-                                        () -> playlistAction("CLEAR_QUEUE")).enabledWhen(this::canControlPlaylist).secondary().small()
+                                        () -> playlistAction("CLEAR_QUEUE")).enabledWhen(this::canControlPlaylist).action(ButtonWidget.Action.DESTRUCTIVE).small()
                                         .key("playlist.clear_queue")).gap(6),
                         playlistHelp("queue_help"),
                         Ui.list(queuedSlides,row -> buildSlideRow(row,true)).key(row -> row.index()).itemHeight(28).gap(2).flex()
@@ -245,8 +245,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         }).secondary().small()).key(p -> p.id()).itemHeight(26).gap(2).height(Math.max(40,Math.min(160,height-150)));
         Card dialog=Ui.card(Ui.column(Ui.heading(pt(addImage==null?"choose":"add")),
                 Ui.textField(query).placeholder(pt("search").getString()).maxLength(64).fillWidth(), list,
-                actionButton(pt("create"), () -> {handle[0].close();playlistNameDialog("CREATE", addImage);}).secondary().small(),
-                actionButton(Component.translatable("gui.simplyscreens.cancel"), () -> handle[0].close()).secondary()).gap(6)).padding(12);
+                Ui.secondaryButton(pt("create"), () -> {handle[0].close();playlistNameDialog("CREATE", addImage);}).small(),
+                Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> handle[0].close())).gap(6)).padding(12);
         dialog.width(Math.max(120,Math.min(320,width-32))); handle[0]=Dialog.show(uiRuntime().overlays(),dialog,true,true,matches::close);
     }
     private void playlistNameDialog(String action) { playlistNameDialog(action, null); }
@@ -277,16 +277,16 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void textPlaylistDialog(Component title,String initial,Component help,java.util.function.Predicate<String> submit) {
         Signal<String> input=Signals.of(initial);Signal<String> error=Signals.of("");OverlayHandle[] handle={null};
         Card dialog=Ui.card(Ui.column(Ui.heading(title),Ui.text(help).wrap(),Ui.textField(input).maxLength(64).fillWidth(),Ui.text(error).wrap(),
-                Ui.row(actionButton(Component.translatable("gui.simplyscreens.cancel"),()->handle[0].close()).secondary(),
-                        actionButton(pt("save"),()->{if(submit.test(input.get()))handle[0].close();else error.set(pt("invalid").getString());}).primary()).gap(6)).gap(8)).padding(12);
+                Ui.row(Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"),()->handle[0].close()),
+                        Ui.confirmButton(pt("save"),()->{if(submit.test(input.get()))handle[0].close();else error.set(pt("invalid").getString());})).gap(6)).gap(8)).padding(12);
         dialog.width(Math.max(120,Math.min(320,width-32)));handle[0]=Dialog.show(uiRuntime().overlays(),dialog);
     }
     private void confirmDeletePlaylist() {
         if (selectedPlaylist == null || !canControlPlaylist()) return;
         UUID target=selectedPlaylist;OverlayHandle[] handle={null};
         Card dialog=Ui.card(Ui.column(Ui.heading(pt("delete")),Ui.text(pt("delete_help",selectedPlaylistName())).wrap(),
-                Ui.row(actionButton(Component.translatable("gui.simplyscreens.cancel"),()->handle[0].close()).secondary(),
-                        actionButton(pt("delete"),()->{selectedPlaylist=target;playlistAction("DELETE");handle[0].close();}).danger()).gap(6)).gap(8)).padding(12);
+                Ui.row(Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"),()->handle[0].close()),
+                        Ui.destructiveButton(pt("delete"),()->{selectedPlaylist=target;playlistAction("DELETE");handle[0].close();})).gap(6)).gap(8)).padding(12);
         dialog.width(Math.max(120,Math.min(320,width-32)));handle[0]=Dialog.show(uiRuntime().overlays(),dialog);
     }
     private boolean playlistPlaying() {
@@ -416,17 +416,15 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 Ui.heading(accessText("title")),
                 Ui.row(Ui.text(accessText("owner")), Ui.text(accessSummary).marquee().flex(),
                         Ui.switcher(accessManager).when(true, () -> Ui.switcher(accessUnclaimed)
-                                .when(true, () -> actionButton(accessText("claim"), () -> accessAction("CLAIM", "")).small().tooltip(accessText("claim.help")))
-                                .when(false, () -> actionButton(Component.literal("..."), () -> playerPolicyDialog(true))
-                                        .secondary().small().tooltip(accessText("transfer_help")).key("settings.owner_menu")))).gap(6),
+                                .when(true, () -> Ui.secondaryButton(accessText("claim"), () -> accessAction("CLAIM", "")).small().tooltip(accessText("claim.help")))
+                                .when(false, () -> Ui.secondaryButton(Component.literal("..."), () -> playerPolicyDialog(true)).small().tooltip(accessText("transfer_help")).key("settings.owner_menu")))).gap(6),
                 buildPolicyControl("VIEW", "view_label", viewPolicy),
                 buildPolicyControl("CONTROL", "control_label", controlPolicy),
                 Ui.row(Ui.text(() -> accessText("trusted_count", accessView.get() == null ? 0 : accessView.get().state().trusted().size()))
                                 .marquee().flex(),
-                        Ui.switcher(accessManager).when(true, () -> actionButton(accessText("manage"), this::manageTrustedPlayers)
-                                .secondary().small().tooltip(accessText("trusted_help")).key("settings.trusted"))).gap(6),
+                        Ui.switcher(accessManager).when(true, () -> Ui.secondaryButton(accessText("manage"), this::manageTrustedPlayers).small().tooltip(accessText("trusted_help")).key("settings.trusted"))).gap(6),
                 Ui.text(accessText("help")).wrap(),
-                Ui.switcher(accessManager).when(true, () -> actionButton(() -> accessText("override",
+                Ui.switcher(accessManager).when(true, () -> Ui.secondaryButton(() -> accessText("override",
                         Component.translatable(localOverride.get() ? "options.on" : "options.off")),
                         () -> accessAction("OVERRIDE", Boolean.toString(!localOverride.get()))).small()
                         .tooltip(accessText("override.help")))
@@ -435,8 +433,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private UIComponent buildPolicyControl(String action, String label, Signal<String> signal) {
         return Ui.row(Ui.text(accessText(label)).marquee().flex().tooltip(accessText(label + ".help")),
                 Ui.switcher(accessManager)
-                        .when(true, () -> actionButton(() -> policyLabel(signal.get()), () -> chooseAccessMode(action))
-                                .secondary().small().tooltip(accessText(label + ".help")).key("settings.access_" + action.toLowerCase(Locale.ROOT)))
+                        .when(true, () -> Ui.secondaryButton(() -> policyLabel(signal.get()), () -> chooseAccessMode(action)).small().tooltip(accessText(label + ".help")).key("settings.access_" + action.toLowerCase(Locale.ROOT)))
                         .when(false, () -> Ui.text(() -> policyLabel(signal.get())).marquee().flex().tooltip(accessText(label + ".help")))
         ).gap(6).tooltip(accessText("policy_help"));
     }
@@ -480,16 +477,16 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 Ui.text(accessText(transfer ? "transfer_help" : "player_help")).wrap(),
                 Ui.textField(input).maxLength(36).placeholder(accessText("player_placeholder").getString()).fillWidth().tooltip(accessText("player_help")),
                 Ui.text(error).wrap(),
-                Ui.row(actionButton(Component.translatable("gui.simplyscreens.cancel"), () -> {
+                Ui.row(Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> {
                     if (handle[0] != null) handle[0].close();
-                }).secondary(), actionButton(accessText(transfer ? "transfer" : "add"), () -> {
+                }), Ui.confirmButton(accessText(transfer ? "transfer" : "add"), () -> {
                     String value = input.get().trim();
                     if (com.nstut.simplyscreens.ScreenPlayerInput.resolve(value, name -> new UUID(0, 0)) == null) {
                         error.set(accessText("invalid_player").getString()); return;
                     }
                     if (handle[0] != null) handle[0].close();
                     accessAction(transfer ? "TRANSFER" : "TRUST", value);
-                }).primary().tooltip(accessText(transfer ? "transfer_help" : "player_help"))).gap(6)).gap(8));
+                }).tooltip(accessText(transfer ? "transfer_help" : "player_help"))).gap(6)).gap(8));
         dialog.width(Math.min(320, Math.max(160, width - 40)));
         handle[0] = Dialog.show(uiRuntime().overlays(), dialog);
     }
@@ -504,18 +501,18 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                         .when(true, () -> Ui.text(accessText("none_trusted")))
                         .when(false, () -> Ui.list(trustedPlayers, id -> Ui.row(
                                 Ui.text(playerName(id)).marquee().flex().tooltip(id.toString()),
-                                actionButton(accessText("remove"), () -> accessAction("UNTRUST", id.toString())).secondary().small().tooltip(accessText("remove.help"))
+                                Ui.destructiveButton(accessText("remove"), () -> accessAction("UNTRUST", id.toString())).small().tooltip(accessText("remove.help"))
                         ).gap(6)).key(UUID::toString).itemHeight(24).gap(3)
                                 .height(Math.min(160, Math.max(24, Math.min(trustedPlayers.get().size() * 27, height - 180))))),
-                Ui.row(actionButton(accessText("add_trusted"), () -> {
+                Ui.row(Ui.secondaryButton(accessText("add_trusted"), () -> {
                     if (accessView.get() != null && accessView.get().state().trusted().size() >= 64) {
                         showError(accessText("trust_limit")); return;
                     }
                     if (handle[0] != null) handle[0].close();
                     playerPolicyDialog(false);
-                }).secondary().tooltip(accessText("player_help")), actionButton(Component.translatable("gui.simplyscreens.close"), () -> {
+                }).tooltip(accessText("player_help")), Ui.closeButton(Component.translatable("gui.simplyscreens.close"), () -> {
                     if (handle[0] != null) handle[0].close();
-                }).secondary()).gap(6)).gap(8));
+                })).gap(6)).gap(8));
         dialog.width(Math.min(320, Math.max(160, width - 40)));
         handle[0] = Dialog.show(uiRuntime().overlays(), dialog);
     }
@@ -561,9 +558,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         UIComponent navigation;
         if (Math.min(PANEL_WIDTH, width - 48) >= 440) {
             VStack sidebar = Ui.column().gap(5);
-            for (Tab destination : Tab.values()) sidebar.child(actionButton(
+            for (Tab destination : Tab.values()) sidebar.child(Ui.secondaryButton(
                     Component.translatable("gui.simplyscreens.tab."+destination.name().toLowerCase(Locale.ROOT)),
-                    () -> tab.set(destination)).secondary().small());
+                    () -> tab.set(destination)).small());
             navigation = Ui.row(sidebar.width(86), Ui.divider().width(1).fillHeight(), views).gap(10).flex();
         } else {
             navigation = Ui.column(Ui.tabs(tab)
@@ -604,9 +601,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 .placeholder(Component.translatable("gui.simplyscreens.screen.search.placeholder").getString())
                 .maxLength(128)
                 .flex();
-        ButtonWidget refresh = actionButton(
-                Component.translatable("gui.simplyscreens.screen.refresh"), this::refreshImageList)
-                .secondary().small();
+        ButtonWidget refresh = Ui.secondaryButton(
+                Component.translatable("gui.simplyscreens.screen.refresh"), this::refreshImageList).small();
         return Ui.column(
                 Ui.row(searchField, refresh, new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.PLUS, Component.translatable("gui.simplyscreens.screen.add_image"), () -> tab.set(Tab.IMPORT))).gap(6).align(Alignment.CENTER),
                 Ui.switcher(galleryState)
@@ -628,8 +624,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private UIComponent buildNoMatches() {
         return Ui.column(
                 Ui.text(noMatchesText).wrap(),
-                actionButton(Component.translatable("gui.simplyscreens.screen.clear_search"), () -> search.set(""))
-                        .secondary().small()
+                Ui.secondaryButton(Component.translatable("gui.simplyscreens.screen.clear_search"), () -> search.set("")).small()
         ).gap(6);
     }
 
@@ -653,12 +648,11 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             actions.child(Ui.badge(Component.translatable("gui.simplyscreens.gallery.selected"), Badge.Variant.NEUTRAL));
         }
         if (!row.displayed()) {
-            actions.child(actionButton(Component.translatable("gui.simplyscreens.screen.select"),
-                    () -> selectImage(image.imageId()))
-                    .primary().small());
+            actions.child(Ui.confirmButton(Component.translatable("gui.simplyscreens.screen.select"),
+                    () -> selectImage(image.imageId())).small());
         }
-        actions.child(actionButton(Component.translatable("gui.simplyscreens.screen.remove"),
-                () -> confirmRemove(image)).danger().small());
+        actions.child(Ui.destructiveButton(Component.translatable("gui.simplyscreens.screen.remove"),
+                () -> confirmRemove(image)).small());
         actions.child(new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.MORE, pt("slide_actions"), () -> galleryPlaylistActions(image.imageId())).enabledWhen(this::canControlPlaylist));
         IconWidget thumbnail = IconWidget.custom(30,
                 graphics -> ClientImageManager.renderThumbnail(graphics, image.imageId(), 30));
@@ -688,8 +682,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 .placeholder(Component.translatable("gui.simplyscreens.screen.id.placeholder").getString())
                 .maxLength(ScreenRegistryHelper.MAX_SCREEN_ID_LENGTH)
                 .tooltip(Component.translatable("gui.simplyscreens.screen.id.tooltip")).flex();
-        UIComponent link = actionButton(
-                Component.translatable("gui.simplyscreens.screen.link"), this::onLinkScreenId).primary()
+        UIComponent link = Ui.confirmButton(
+                Component.translatable("gui.simplyscreens.screen.link"), this::onLinkScreenId)
                 .tooltip(Component.translatable("gui.simplyscreens.screen.link.tooltip"));
         Card card = Ui.card().outlined(true).padding(12);
         card.addChild(Ui.column(
@@ -714,8 +708,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             content.child(Ui.card(Ui.column(
                     Ui.heading(Component.translatable("gui.simplyscreens.import.computer")),
                     Ui.text(Component.translatable("gui.simplyscreens.import.computer.help")).wrap().maxLines(3),
-                    actionButton(Component.translatable("gui.simplyscreens.screen.upload"), this::onUploadFromComputer)
-                            .primary()
+                    Ui.confirmButton(Component.translatable("gui.simplyscreens.screen.upload"), this::onUploadFromComputer)
             ).gap(6)).outlined(true).padding(12));
         }
         if (!ClientServerConfig.disableUrlDownload()) {
@@ -725,8 +718,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                             .placeholder(Component.translatable("gui.simplyscreens.screen.url.placeholder").getString())
                             .maxLength(2048)
                             .fillWidth(),
-                    actionButton(Component.translatable("gui.simplyscreens.screen.url.load"), this::onDownloadFromUrl)
-                            .secondary()
+                    Ui.secondaryButton(Component.translatable("gui.simplyscreens.screen.url.load"), this::onDownloadFromUrl)
             ).gap(6)).outlined(true).padding(12));
         }
         if (ClientServerConfig.disableUpload() && ClientServerConfig.disableUrlDownload()) {
@@ -763,13 +755,13 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void confirmRemove(ImageEntry image) {
         Card dialog = Ui.card().elevated(true).outlined(true).padding(14);
         OverlayHandle[] handle = { null };
-        ButtonWidget cancel = actionButton(Component.translatable("gui.simplyscreens.cancel"),
-                () -> { if (handle[0] != null) handle[0].close(); }).secondary();
-        ButtonWidget remove = actionButton(Component.translatable("gui.simplyscreens.screen.remove"), () -> {
+        ButtonWidget cancel = Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"),
+                () -> { if (handle[0] != null) handle[0].close(); });
+        ButtonWidget remove = Ui.destructiveButton(Component.translatable("gui.simplyscreens.screen.remove"), () -> {
             if (handle[0] != null) handle[0].close();
             PacketRegistries.sendToServer(new RemoveImageC2SPacket(image.imageId()));
             status.set(Component.translatable("gui.simplyscreens.status.removing", image.displayName()));
-        }).danger();
+        });
         dialog.addChild(Ui.column(
                 Ui.heading(Component.translatable("gui.simplyscreens.remove.confirm.title")),
                 Ui.text(Component.translatable("gui.simplyscreens.remove.confirm.body", image.displayName()))

@@ -2,6 +2,13 @@ package com.nstut.simplyscreens.client.screens;
 
 import com.nstut.openui.api.ButtonWidget;
 import com.nstut.openui.api.UIComponent;
+import com.nstut.openui.debug.ActionAudit;
+import com.nstut.openui.debug.ButtonVisualAudit;
+import com.nstut.openui.debug.ButtonVisualAudit.Role;
+import com.nstut.openui.theme.ButtonAppearance;
+import com.nstut.openui.runtime.UiRuntime;
+import com.nstut.openui.runtime.NativeWidgetHost;
+import com.nstut.openui.minecraft.UiScreen;
 import com.nstut.simplyscreens.ScreenAccessSnapshot;
 import com.nstut.simplyscreens.ScreenNetworkService;
 import com.nstut.simplyscreens.client.ui.UiThemeMode;
@@ -47,11 +54,13 @@ class ActionVisibilityTest {
                 screen.width=viewport[0]; screen.height=viewport[1];
                 for (int tab=0; tab<5; tab++) {
                     screen.smokeSelectTab(tab);
-                    checkTree(screen.buildUI(), mode, viewport, "tab "+tab+" manager="+manager);
+                    var tree=screen.buildUI();
+                    try {checkTree(tree, mode, viewport, "tab "+tab+" manager="+manager);} finally {tree.dispose();}
                 }
                 ScreenControllerScreen controller = new ScreenControllerScreen(BlockPos.ZERO);
                 controller.width=viewport[0]; controller.height=viewport[1];
-                checkTree(controller.buildUI(), mode, viewport, "controller");
+                var tree=controller.buildUI();
+                try {checkTree(tree, mode, viewport, "controller");} finally {tree.dispose();}
             }
         } finally {
             if (previous == null) System.clearProperty("simplyscreens.ui.config.dir");
@@ -82,8 +91,7 @@ class ActionVisibilityTest {
         Font font=font();
         root.theme(mode.toOpenUiTheme().withReducedMotion(true));
         root.layoutTree(font,0,0,viewport[0],viewport[1]);
-        List<ButtonWidget> buttons=new ArrayList<>();
-        collect(root,buttons);
+        List<ButtonWidget> buttons=ActionAudit.buttons(root);
         assertFalse(buttons.isEmpty(),context+" must contain actions");
         if(context.equals("tab 3 manager=true")) {
             for(String key:List.of("settings.access_view","settings.access_control","settings.trusted","settings.owner_menu"))
@@ -91,6 +99,8 @@ class ActionVisibilityTest {
         }
         for(ButtonWidget button:buttons) {
             String name=context+" "+mode+" "+viewport[0]+"x"+viewport[1]+" "+button.key()+" "+button.getLabel().getString();
+            Role expected=expectedRole(button);
+            assertEquals(java.util.Collections.emptyList(),ActionAudit.inspect(button,expected),name);
             // Exercise controls independently, including scrollable off-screen rows.
             // Layout/clip behavior is covered by ImageLoadScreenLayoutTest and native smoke.
             int w=Math.max(64, Math.min(240,button.preferredWidth(font)));
@@ -105,27 +115,76 @@ class ActionVisibilityTest {
                     button.render(paint.graphics,font,hover?button.getWidth()/2:-1,hover?button.getHeight()/2:-1,0);
                     String label=name+" hover="+hover+" enabled="+button.isEnabled();
                     assertTrue(paint.fills>0,label+" emitted no button surface");
+                    int fill=paint.pixel(paint.width/2,paint.height/2),border=paint.pixel(paint.width/2,0);
+                    boolean text=!(button instanceof ScreenIconButton) && !button.getLabel().getString().isEmpty();
+                    if(text) assertFalse(paint.textColors.isEmpty(),label+" did not draw its label");
+                    int textColor=paint.textColors.isEmpty()?fill:paint.textColors.get(0);
                     if(button.isEnabled()) {
-                        double boundary=Math.max(contrast(paint.pixel(paint.width/2,0),background),
-                                contrast(paint.pixel(paint.width/2,paint.height/2),background));
-                        assertTrue(boundary>=3.0,label+" has indistinguishable button boundary: "+boundary);
-                        if(!(button instanceof ScreenIconButton) && !button.getLabel().getString().isEmpty()) {
-                            assertFalse(paint.textColors.isEmpty(),label+" did not draw its label");
-                            for(int color:paint.textColors)
-                                assertTrue(contrast(color,paint.pixel(paint.width/2,paint.height/2))>=4.5,
-                                        label+" has insufficient label contrast");
-                        }
+                        var resolved=new ButtonAppearance.Paint(fill,border,textColor,textColor);
+                        assertEquals(java.util.Collections.emptyList(),ButtonVisualAudit.inspect(expected,resolved,background,true,text),label);
                     }
                 }
             }
         }
-        root.dispose();
+
     }
 
-    private static void collect(UIComponent component,List<ButtonWidget> buttons) {
-        if(!component.isVisible())return;
-        if(component instanceof ButtonWidget button) buttons.add(button);
-        for(UIComponent child:component.children()) collect(child,buttons);
+    // Dismissal and destructive roles are checked independently of the chosen widget variant.
+    private static Role expectedRole(ButtonWidget button) {
+        String label=button.getLabel().getString();
+        if(label.equals("gui.simplyscreens.cancel")) return Role.CANCEL;
+        if(label.equals("gui.simplyscreens.close")||label.equals("gui.simplyscreens.controller.close"))return Role.CLOSE;
+        if(label.equals("gui.simplyscreens.screen.remove")||label.equals("gui.simplyscreens.access.remove")||
+                label.equals("gui.simplyscreens.playlist.delete")||label.equals("gui.simplyscreens.playlist.clear_queue"))
+            return Role.DESTRUCTIVE;
+        if(label.equals("gui.simplyscreens.controller.save") || label.equals("gui.simplyscreens.playlist.start") ||
+                label.equals("gui.simplyscreens.playlist.save") || label.equals("gui.simplyscreens.screen.link") ||
+                label.equals("gui.simplyscreens.screen.upload") || label.equals("gui.simplyscreens.screen.select") ||
+                label.equals("gui.simplyscreens.access.transfer") || label.equals("gui.simplyscreens.access.add"))
+            return Role.CONFIRM;
+        if(button.action()!=null)return Role.valueOf(button.action().name());
+        return Role.CUSTOM;
+    }
+
+    @Test
+    void realDialogsUseVisibleNeutralDismissalAndSemanticActions() throws Exception {
+        for(UiThemeMode mode:UiThemeMode.values())
+        for(int[] size:new int[][]{{320,240},{640,360}}) {
+            ImageLoadScreen screen=fixture(true);
+            screen.width=size[0];screen.height=size[1];
+            Font font=font();
+            try(var runtime=new UiRuntime(font,mock(NativeWidgetHost.class))) {
+                runtime.theme(mode.toOpenUiTheme().withReducedMotion(true));
+                runtime.setViewport(0,0,size[0],size[1]);
+                var field=UiScreen.class.getDeclaredField("uiRuntime");
+                field.setAccessible(true);field.set(screen,runtime);
+                auditDialog(screen,runtime,mode,size,"choosePlaylist",new Class<?>[]{UUID.class},new Object[]{null},Role.CANCEL);
+                auditDialog(screen,runtime,mode,size,"playlistNameDialog",new Class<?>[]{String.class},new Object[]{"CREATE"},Role.CANCEL,Role.CONFIRM);
+                auditDialog(screen,runtime,mode,size,"confirmDeletePlaylist",new Class<?>[]{},new Object[]{},Role.CANCEL,Role.DESTRUCTIVE);
+                auditDialog(screen,runtime,mode,size,"playerPolicyDialog",new Class<?>[]{boolean.class},new Object[]{true},Role.CANCEL,Role.CONFIRM);
+                auditDialog(screen,runtime,mode,size,"playerPolicyDialog",new Class<?>[]{boolean.class},new Object[]{false},Role.CANCEL,Role.CONFIRM);
+                auditDialog(screen,runtime,mode,size,"manageTrustedPlayers",new Class<?>[]{},new Object[]{},Role.CLOSE,Role.DESTRUCTIVE);
+                Class<?> imageEntry=Class.forName(ImageLoadScreen.class.getName()+"$ImageEntry");
+                var constructor=imageEntry.getDeclaredConstructor(String.class,UUID.class);
+                constructor.setAccessible(true);
+                auditDialog(screen,runtime,mode,size,"confirmRemove",new Class<?>[]{imageEntry},
+                        new Object[]{constructor.newInstance("Test image",UUID.randomUUID())},Role.CANCEL,Role.DESTRUCTIVE);
+            }
+        }
+    }
+    private static void auditDialog(ImageLoadScreen screen,UiRuntime runtime,UiThemeMode mode,int[] size,
+                                    String method,Class<?>[] types,Object[] args,Role... expected) throws Exception {
+        var open=ImageLoadScreen.class.getDeclaredMethod(method,types);open.setAccessible(true);
+        open.invoke(screen,args);
+        assertEquals(1,runtime.overlays().size(),method);
+        try {
+            UIComponent root=runtime.overlays().components().get(0);
+            runtime.overlays().layout(font(),0,0,size[0],size[1]);
+            var buttons=ActionAudit.buttons(root);
+            for(Role role:expected)
+                assertTrue(buttons.stream().anyMatch(b->expectedRole(b)==role),method+" missing "+role);
+            checkTree(root,mode,size,method);
+        } finally {runtime.overlays().closeTop();}
     }
 
     private static Font font() {
@@ -159,7 +218,7 @@ class ActionVisibilityTest {
                     fills++;
                     for(int y=Math.max(0,y0);y<Math.min(height,y1);y++)
                     for(int x=Math.max(0,x0);x<Math.min(width,x1);x++)
-                        pixels[y*width+x]=over(color,pixels[y*width+x]);
+                        pixels[y*width+x]=ButtonAppearance.over(color,pixels[y*width+x]);
                 }
                 if(method.equals("drawString") && a.length==6 && a[4] instanceof Integer)
                     textColors.add((Integer)a[4]);
@@ -169,21 +228,4 @@ class ActionVisibilityTest {
         int pixel(int x,int y){return pixels[y*width+x];}
     }
 
-    private static int over(int color,int background) {
-        int alpha=color>>>24, result=0xFF000000;
-        for(int shift:new int[]{0,8,16})
-            result|=((((color>>>shift)&255)*alpha+((background>>>shift)&255)*(255-alpha)+127)/255)<<shift;
-        return result;
-    }
-    private static double contrast(int a,int b) {
-        double x=luminance(a),y=luminance(b);
-        return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
-    }
-    private static double luminance(int color) {
-        double r=linear((color>>16)&255),g=linear((color>>8)&255),b=linear(color&255);
-        return .2126*r+.7152*g+.0722*b;
-    }
-    private static double linear(int channel) {
-        double c=channel/255.0;return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);
-    }
 }

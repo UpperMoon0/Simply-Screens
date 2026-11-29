@@ -15,7 +15,7 @@ public final class ClientProxy extends CommonProxy {
   });
  }
  @Override public void initialize() {
-  if(!net.minecraftforge.fml.common.Loader.isModLoaded("openui_mc"))throw new IllegalStateException("Simply Screens clients require OpenUI MC 0.0.15 or newer for Forge 1.12.2");
+  if(!net.minecraftforge.fml.common.Loader.isModLoaded("openui_mc"))throw new IllegalStateException("Simply Screens clients require OpenUI MC 0.0.18 or newer for Forge 1.12.2");
   com.nstut.simplyscreens.testing.LiveJoinTestProtocol.startProbe();
   com.nstut.simplyscreens.network.PacketRegistries.registerS2CPackets();
   com.nstut.simplyscreens.helpers.ClientImageManager.initialize();
