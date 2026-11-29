@@ -39,6 +39,6 @@ public final class ScreenIconButton extends ButtonWidget {
                 com.nstut.openui.controls.IconWidget.texture("simply_screens", "textures/gui/playlist/"+value+".png",64,64).size(24));
         texture.layoutTree(font,x,y,width,height);
         texture.render(g,font,mx,my,pt);
-        if (!isEnabled()) g.fill(x,y,x+width,y+height,(theme().colors().surfaceRaised() & 0x00ffffff) | 0x99000000);
+        if (!isEnabled() && width>2 && height>2) g.fill(x+1,y+1,x+width-1,y+height-1,(theme().colors().surfaceRaised() & 0x00ffffff) | 0x99000000);
     }
 }

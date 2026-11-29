@@ -3,9 +3,8 @@ package com.nstut.simplyscreens.client.screens;
 import com.nstut.openui.api.ButtonWidget;
 import com.nstut.openui.api.UIComponent;
 import com.nstut.openui.debug.ActionAudit;
-import com.nstut.openui.debug.ButtonVisualAudit;
 import com.nstut.openui.debug.ButtonVisualAudit.Role;
-import com.nstut.openui.theme.ButtonAppearance;
+import com.nstut.openui.debug.ButtonRenderProbe;
 import com.nstut.openui.runtime.UiRuntime;
 import com.nstut.openui.runtime.NativeWidgetHost;
 import com.nstut.openui.minecraft.UiScreen;
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -114,15 +112,9 @@ class ActionVisibilityTest {
                     Paint paint=new Paint(button.getWidth(),button.getHeight(),background);
                     button.render(paint.graphics,font,hover?button.getWidth()/2:-1,hover?button.getHeight()/2:-1,0);
                     String label=name+" hover="+hover+" enabled="+button.isEnabled();
-                    assertTrue(paint.fills>0,label+" emitted no button surface");
-                    int fill=paint.pixel(paint.width/2,paint.height/2),border=paint.pixel(paint.width/2,0);
                     boolean text=!(button instanceof ScreenIconButton) && !button.getLabel().getString().isEmpty();
-                    if(text) assertFalse(paint.textColors.isEmpty(),label+" did not draw its label");
-                    int textColor=paint.textColors.isEmpty()?fill:paint.textColors.get(0);
-                    if(button.isEnabled()) {
-                        var resolved=new ButtonAppearance.Paint(fill,border,textColor,textColor);
-                        assertEquals(java.util.Collections.emptyList(),ButtonVisualAudit.inspect(expected,resolved,background,true,text),label);
-                    }
+                    assertEquals(java.util.Collections.emptyList(),
+                            paint.probe.inspect(expected,button.isEnabled(),text,button.theme().colors()),label);
                 }
             }
         }
@@ -131,7 +123,9 @@ class ActionVisibilityTest {
 
     // Dismissal and destructive roles are checked independently of the chosen widget variant.
     private static Role expectedRole(ButtonWidget button) {
-        String label=button.getLabel().getString();
+        var component=button.getLabel();
+        String label=component.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents translated
+                ? translated.getKey() : component.getString();
         if(label.equals("gui.simplyscreens.cancel")) return Role.CANCEL;
         if(label.equals("gui.simplyscreens.close")||label.equals("gui.simplyscreens.controller.close"))return Role.CLOSE;
         if(label.equals("gui.simplyscreens.screen.remove")||label.equals("gui.simplyscreens.access.remove")||
@@ -148,28 +142,35 @@ class ActionVisibilityTest {
 
     @Test
     void realDialogsUseVisibleNeutralDismissalAndSemanticActions() throws Exception {
-        for(UiThemeMode mode:UiThemeMode.values())
-        for(int[] size:new int[][]{{320,240},{640,360}}) {
-            ImageLoadScreen screen=fixture(true);
-            screen.width=size[0];screen.height=size[1];
-            Font font=font();
-            try(var runtime=new UiRuntime(font,mock(NativeWidgetHost.class))) {
-                runtime.theme(mode.toOpenUiTheme().withReducedMotion(true));
-                runtime.setViewport(0,0,size[0],size[1]);
-                var field=UiScreen.class.getDeclaredField("uiRuntime");
-                field.setAccessible(true);field.set(screen,runtime);
-                auditDialog(screen,runtime,mode,size,"choosePlaylist",new Class<?>[]{UUID.class},new Object[]{null},Role.CANCEL);
-                auditDialog(screen,runtime,mode,size,"playlistNameDialog",new Class<?>[]{String.class},new Object[]{"CREATE"},Role.CANCEL,Role.CONFIRM);
-                auditDialog(screen,runtime,mode,size,"confirmDeletePlaylist",new Class<?>[]{},new Object[]{},Role.CANCEL,Role.DESTRUCTIVE);
-                auditDialog(screen,runtime,mode,size,"playerPolicyDialog",new Class<?>[]{boolean.class},new Object[]{true},Role.CANCEL,Role.CONFIRM);
-                auditDialog(screen,runtime,mode,size,"playerPolicyDialog",new Class<?>[]{boolean.class},new Object[]{false},Role.CANCEL,Role.CONFIRM);
-                auditDialog(screen,runtime,mode,size,"manageTrustedPlayers",new Class<?>[]{},new Object[]{},Role.CLOSE,Role.DESTRUCTIVE);
-                Class<?> imageEntry=Class.forName(ImageLoadScreen.class.getName()+"$ImageEntry");
-                var constructor=imageEntry.getDeclaredConstructor(String.class,UUID.class);
-                constructor.setAccessible(true);
-                auditDialog(screen,runtime,mode,size,"confirmRemove",new Class<?>[]{imageEntry},
-                        new Object[]{constructor.newInstance("Test image",UUID.randomUUID())},Role.CANCEL,Role.DESTRUCTIVE);
+        String previous=System.getProperty("simplyscreens.ui.config.dir");
+        System.setProperty("simplyscreens.ui.config.dir",preferences.toString());
+        try {
+            for(UiThemeMode mode:UiThemeMode.values())
+            for(int[] size:new int[][]{{320,240},{640,360}}) {
+                ImageLoadScreen screen=fixture(true);
+                screen.width=size[0];screen.height=size[1];
+                Font font=font();
+                try(var runtime=new UiRuntime(font,mock(NativeWidgetHost.class))) {
+                    runtime.theme(mode.toOpenUiTheme().withReducedMotion(true));
+                    runtime.setViewport(0,0,size[0],size[1]);
+                    var field=UiScreen.class.getDeclaredField("uiRuntime");
+                    field.setAccessible(true);field.set(screen,runtime);
+                    auditDialog(screen,runtime,mode,size,"choosePlaylist",new Class<?>[]{UUID.class},new Object[]{null},Role.CANCEL);
+                    auditDialog(screen,runtime,mode,size,"playlistNameDialog",new Class<?>[]{String.class},new Object[]{"CREATE"},Role.CANCEL,Role.CONFIRM);
+                    auditDialog(screen,runtime,mode,size,"confirmDeletePlaylist",new Class<?>[]{},new Object[]{},Role.CANCEL,Role.DESTRUCTIVE);
+                    auditDialog(screen,runtime,mode,size,"playerPolicyDialog",new Class<?>[]{boolean.class},new Object[]{true},Role.CANCEL,Role.CONFIRM);
+                    auditDialog(screen,runtime,mode,size,"playerPolicyDialog",new Class<?>[]{boolean.class},new Object[]{false},Role.CANCEL,Role.CONFIRM);
+                    auditDialog(screen,runtime,mode,size,"manageTrustedPlayers",new Class<?>[]{},new Object[]{},Role.CLOSE,Role.DESTRUCTIVE);
+                    Class<?> imageEntry=Class.forName(ImageLoadScreen.class.getName()+"$ImageEntry");
+                    var constructor=imageEntry.getDeclaredConstructor(String.class,UUID.class);
+                    constructor.setAccessible(true);
+                    auditDialog(screen,runtime,mode,size,"confirmRemove",new Class<?>[]{imageEntry},
+                            new Object[]{constructor.newInstance("Test image",UUID.randomUUID())},Role.CANCEL,Role.DESTRUCTIVE);
+                }
             }
+        } finally {
+            if(previous==null)System.clearProperty("simplyscreens.ui.config.dir");
+            else System.setProperty("simplyscreens.ui.config.dir",previous);
         }
     }
     private static void auditDialog(ImageLoadScreen screen,UiRuntime runtime,UiThemeMode mode,int[] size,
@@ -202,30 +203,19 @@ class ActionVisibilityTest {
     }
 
     private static final class Paint {
-        final int width,height;
-        final int[] pixels;
         final GuiGraphicsExtractor graphics;
-        final List<Integer> textColors=new ArrayList<>();
-        int fills;
+        final ButtonRenderProbe probe;
         Paint(int width,int height,int background) {
-            this.width=width;this.height=height;pixels=new int[width*height];
-            java.util.Arrays.fill(pixels,background);
+            probe=new ButtonRenderProbe(width,height,background);
             graphics=mock(GuiGraphicsExtractor.class, invocation->{
                 Object[] a=invocation.getArguments();
                 String method=invocation.getMethod().getName();
-                if(method.equals("fill") && a.length==5 && a[0] instanceof Integer) {
-                    int x0=(Integer)a[0],y0=(Integer)a[1],x1=(Integer)a[2],y1=(Integer)a[3],color=(Integer)a[4];
-                    fills++;
-                    for(int y=Math.max(0,y0);y<Math.min(height,y1);y++)
-                    for(int x=Math.max(0,x0);x<Math.min(width,x1);x++)
-                        pixels[y*width+x]=ButtonAppearance.over(color,pixels[y*width+x]);
-                }
+                if(method.equals("fill") && a.length==5 && a[0] instanceof Integer)
+                    probe.fill((Integer)a[0],(Integer)a[1],(Integer)a[2],(Integer)a[3],(Integer)a[4]);
                 if(method.equals("text") && a.length==6 && a[4] instanceof Integer)
-                    textColors.add((Integer)a[4]);
+                    probe.text((Integer)a[4]);
                 return org.mockito.Answers.RETURNS_DEFAULTS.answer(invocation);
             });
         }
-        int pixel(int x,int y){return pixels[y*width+x];}
     }
-
 }
