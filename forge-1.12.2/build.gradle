@@ -91,7 +91,7 @@ task compileLegacyJava(type:Exec) {
 }
 compileJava { enabled=false;dependsOn compileLegacyJava }
 task generateLegacyResources(type:Exec) {
-    ['../common/src/main/resources','src/main/resources'].each { inputs.dir it };inputs.files '../tools/port_resources.py','../tools/forge_1122_sources.py';outputs.dir "$buildDir/generated/resources"
+    ['../common/src/main/resources','../common-1.20.1/src/main/resources','src/main/resources'].each { inputs.dir it };inputs.files '../tools/port_resources.py','../tools/forge_1122_sources.py';outputs.dir "$buildDir/generated/resources"
     commandLine 'python3','../tools/forge_1122_sources.py','--resources','--output',"$buildDir/generated/resources"
 }
 processResources { dependsOn generateLegacyResources;from("$buildDir/generated/resources");duplicatesStrategy=DuplicatesStrategy.EXCLUDE;inputs.property 'version',project.version;filesMatching('mcmod.info') { expand version:project.version } }

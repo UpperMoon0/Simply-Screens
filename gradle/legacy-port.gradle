@@ -21,7 +21,7 @@ if(project.name.startsWith('forge'))sourceSets.main.java.setSrcDirs([generateLeg
 else sourceSets.main.java.srcDir generateLegacySources
 
 def generatePortResources=tasks.register('generatePortResources', Exec) {
-    ['../common/src/main/resources','src/main/resources'].each { inputs.dir it }
+    ['../common/src/main/resources','../common-1.20.1/src/main/resources','src/main/resources'].each { inputs.dir it }
     inputs.file '../tools/port_resources.py'
     outputs.dir layout.buildDirectory.dir('generated/portResources')
     commandLine 'python3','../tools/port_resources.py','--version','1.16.5','--loader',project.name.split('-')[0],'--output',layout.buildDirectory.dir('generated/portResources').get().asFile

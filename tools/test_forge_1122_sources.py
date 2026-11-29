@@ -51,6 +51,29 @@ class Forge1122SourceTests(unittest.TestCase):
   for data in [{'a=1,b=2':{},'b=2,a=1':{}},{'a=1,a=2':{}},{'a=1,b=':{}},{'a=1=b':{}}]:
    with self.assertRaises(ValueError):port_resources.legacy_variant_keys(data)
   self.assertEqual({'normal':{},'inventory':{}},port_resources.legacy_variant_keys({'normal':{},'inventory':{}}))
+ def test_controller_native_lifecycle_and_resources(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=pathlib.Path(directory);port.generate(root/'sources');port.generate_resources(root/'resources')
+   package=root/'sources/com/nstut/simplyscreens'
+   tile=(package/'blocks/entities/ScreenControllerBlockEntity.java').read_text()
+   self.assertIn('extends com.nstut.simplyscreens.compat.LegacyBlockEntity',tile)
+   self.assertIn('void tick()',tile);self.assertIn('getRedstonePowerFromNeighbors(pos)',tile)
+   self.assertIn('!player.isEntityAlive()',tile)
+   self.assertNotIn('BlockEntityRegistries.SCREEN_CONTROLLER',tile)
+   self.assertIn('player.capabilities.allowEdit && !player.isSpectator()',tile)
+   update=tile.split('getUpdateTag() {',1)[1].split('return tag;',1)[0]
+   self.assertIn('tag.setString("id", "simply_screens:screen_controller")',update)
+   self.assertNotIn('"Owner"',update);self.assertNotIn('"Actor"',update)
+   gui=(package/'client/screens/ScreenControllerScreen.java').read_text()
+   self.assertIn('void initGui()',gui);self.assertIn('void updateScreen()',gui)
+   assets=root/'resources/assets/simply_screens'
+   self.assertTrue((assets/'recipes/screen_controller.json').is_file())
+   variants=json.loads((assets/'blockstates/screen_controller.json').read_text())['variants']
+   self.assertEqual({'facing=north','facing=south','facing=east','facing=west'},set(variants))
+   self.assertTrue(all(v['model']=='simply_screens:screen_controller' for v in variants.values()))
+  native=ROOT/'forge-1.12.2/src/main/java/com/nstut/simplyscreens'
+  self.assertIn('new ScreenControllerBlockEntity()', (native/'blocks/ScreenControllerBlock.java').read_text())
+  self.assertIn('registerTileEntity(com.nstut.simplyscreens.blocks.entities.ScreenControllerBlockEntity.class',(native/'forge/SimplyScreensForge.java').read_text())
  def test_complete_shared_service_surface(self):
   with tempfile.TemporaryDirectory() as directory:
    output=pathlib.Path(directory);port.generate(output)
@@ -91,6 +114,7 @@ class Forge1122SourceTests(unittest.TestCase):
   source=ROOT/'common-1.20.1/src/main/java/com/nstut/simplyscreens/blocks/entities/ScreenBlockEntity.java'
   result=port.convert(source.read_text(),source.name)
   self.assertIn('NBTTagCompound tag = super.writeToNBT(new NBTTagCompound());',result)
+  self.assertIn('ControllerCoordinator.isBlanked(contentKey())) tag.removeTag("imageId");',result)
   self.assertIn('public void onLoad()',result)
   self.assertIn('if(anchorPos!=null && anchorPos.equals(previous))anchorPos=next;',result)
   self.assertIn('} else anchorPos = this.pos;',result)

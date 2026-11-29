@@ -16,8 +16,10 @@ class RequestedGenerationsTest(unittest.TestCase):
             ft=(fabric/name).read_text();gt=(forge/name).read_text()
             self.assertIn('extends com.nstut.simplyscreens.compat.FabricBlockEntity',ft)
             self.assertNotIn('getUpdatePacket()',ft)
-            self.assertIn('return save(new CompoundTag());',ft)
-            self.assertIn('return save(new CompoundNBT());',gt)
+            self.assertIn('CompoundTag tag = save(new CompoundTag());',ft)
+            self.assertIn('ControllerCoordinator.isBlanked(contentKey())) tag.remove("imageId");',ft)
+            self.assertIn('CompoundNBT tag = save(new CompoundNBT());',gt)
+            self.assertIn('ControllerCoordinator.isBlanked(contentKey())) tag.remove("imageId");',gt)
             self.assertNotIn('FabricBlockEntity',gt)
             helper=(forge/'com/nstut/simplyscreens/compat/LegacyBlockEntity.java').read_text()
             self.assertIn('onDataPacket(net.minecraft.network.NetworkManager network',helper)
@@ -66,6 +68,42 @@ class RequestedGenerationsTest(unittest.TestCase):
         self.assertIn('WorldRenderer;renderLevel(Lcom/mojang/blaze3d/matrix/MatrixStack;',transformed)
         self.assertIn('Lnet/minecraft/client/renderer/ActiveRenderInfo;',transformed)
         self.assertNotIn('com/mojang/math/Matrix4f',transformed)
+    def test_legacy_controller_assets_and_private_sync(self):
+        for loader in ('fabric', 'forge'):
+            with self.subTest(loader=loader), tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp); generated=root/'sources'; assets=root/'resources'
+                (legacy_screen_sources.generate if loader=='fabric' else forge_1165_sources.generate)(generated)
+                port_resources.generate('1.16.5',loader,assets)
+                package=generated/'com/nstut/simplyscreens'
+                tile=(package/'blocks/entities/ScreenControllerBlockEntity.java').read_text()
+                block=(package/'blocks/ScreenControllerBlock.java').read_text()
+                self.assertIn('public ScreenControllerBlockEntity()',tile)
+                self.assertIn('void tick()',tile)
+                self.assertIn('getBestNeighborSignal',tile)
+                self.assertIn('!player.isAlive()',tile)
+                tag=tile.split('getUpdateTag() {',1)[1].split('return tag;',1)[0]
+                for key in ('"id"', '"x"', '"y"', '"z"'):
+                    self.assertIn(key,tag)
+                for secret in ('"Owner"', '"Actor"', '"Target"', '"Value"'):
+                    self.assertNotIn(secret,tag)
+                self.assertNotIn('BlockEntityTicker',block)
+                self.assertIn('new ScreenControllerBlockEntity()',block)
+                recipe=json.loads((assets/'data/simply_screens/recipes/screen_controller.json').read_text())
+                self.assertEqual('simply_screens:screen_controller',recipe['result']['item'])
+                self.assertTrue((assets/'data/simply_screens/loot_tables/blocks/screen_controller.json').is_file())
+                for relative in ('blockstates/screen_controller.json','models/block/screen_controller.json',
+                                 'models/item/screen_controller.json','textures/block/screen_controller_front.png'):
+                    self.assertTrue((assets/'assets/simply_screens'/relative).is_file(),relative)
+
+    def test_26_2_controller_registrations_follow_native_targets(self):
+        for module in ('fabric-26.2','neoforge-26.2'):
+            package=ROOT/module/'src/main/java/com/nstut/simplyscreens'
+            for relative in ('blocks/BlockRegistries.java','blocks/entities/BlockEntityRegistries.java','items/ItemRegistries.java'):
+                source=(package/relative).read_text()
+                self.assertIn('SCREEN_CONTROLLER',source)
+                self.assertIn('"screen_controller"',source)
+            self.assertIn('SCREEN_CONTROLLER', (package/'items/ItemRegistries.java').read_text().split('ITEM_LIST',1)[1])
+
     def test_native_recipes_and_language(self):
         for version,loader in [('1.16.5','fabric'),('1.16.5','forge'),('1.12.2','forge')]:
             with self.subTest(version=version,loader=loader), tempfile.TemporaryDirectory() as tmp:
@@ -91,7 +129,13 @@ class RequestedGenerationsTest(unittest.TestCase):
     def test_legacy_direction_is_checked_before_packet_decode(self):
         source=(ROOT/'common-1.20.1/src/main/java/com/nstut/simplyscreens/network/PacketRegistries.java').read_text()
         generated=legacy_screen_sources.convert(source,'PacketRegistries.java')
-        self.assertEqual(20,generated.count('DirectionalReceivers.register('))
+        import re
+        source_receivers = re.findall(r'NetworkManager\.registerReceiver\(NetworkManager\.(c2s|s2c)\(\), (.*?), \(buf, ctx\)', source)
+        generated_receivers = re.findall(r'DirectionalReceivers\.register\(NetworkManager\.(c2s|s2c)\(\), (.*?), \(buf, ctx\)', generated)
+        self.assertEqual(source_receivers, generated_receivers)
+        self.assertEqual(22, len(set(generated_receivers)))
+        self.assertIn(('c2s', 'CONTROLLER_C2S'), generated_receivers)
+        self.assertIn(('s2c', 'CONTROLLER_S2C'), generated_receivers)
         guard=(ROOT/'common-1.16.5/src/main/java/com/nstut/simplyscreens/compat/DirectionalReceivers.java').read_text()
         self.assertIn('context.getEnvironment() == expected',guard)
         self.assertLess(guard.index('context.getEnvironment() == expected'),guard.index('receiver.receive(buffer, context)'))

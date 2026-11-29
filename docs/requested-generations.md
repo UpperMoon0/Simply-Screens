@@ -58,7 +58,15 @@ can require a separate compiler JDK from their runtime/test launcher.
   not provide the newer shaped-book serializer. Missing Patchouli never enables
   a recipe with an invalid result.
 - Legacy packet receivers check the receiving environment before decoding, in
-  addition to the native direction-specific channel registration.
+  addition to the native direction-specific channel registration. Controller
+  packets use the same direction guard; deserialized Java 8 controller requests
+  and responses are explicitly revalidated.
+- The 1.12.2 and 1.16.5 controller adapters use native tile ticking, horizontal
+  facing, persisted private configuration and shared permission/edge/gate logic.
+  Screen update tags preserve tile identity while masking transient blanking;
+  persistent saves retain the selected image. The 26.2 loader registrations
+  include the controller and its creative-tab item. Native compilation and
+  live-world controller acceptance are separate from generator checks.
 - 26.2 rendering uses Blaze3D bind groups, transient vertex uploads and render
   passes for OpenGL/Vulkan compatibility. It honors 26.2 reversed-Z depth testing
   and positive polygon bias; it never bypasses world occlusion.

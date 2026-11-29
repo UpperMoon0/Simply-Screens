@@ -37,11 +37,21 @@ class ControllerSignalTest {
         assertThrows(RuntimeException.class, () -> ControllerWire.Request.parse("x".repeat(1025)));
         assertThrows(RuntimeException.class, () -> new ControllerWire.Request(0, 0, false, "", "", ""));
     }
+    @Test void decodedWireValuesAlwaysPassConstructorValidation() {
+        // Old Gson decodes lowered Java 8 records by allocating instances without
+        // invoking constructors; both native and legacy paths must reject these.
+        assertThrows(RuntimeException.class, () -> ControllerWire.Request.parse(
+                "{\"requestId\":0,\"revision\":0,\"write\":false,\"target\":\"\",\"action\":\"\",\"value\":\"\"}"));
+        assertThrows(RuntimeException.class, () -> ControllerWire.Request.parse(
+                "{\"requestId\":1,\"revision\":0,\"write\":false,\"target\":\"unexpected\",\"action\":\"\",\"value\":\"\"}"));
+        assertThrows(RuntimeException.class, () -> ControllerWire.View.parse(
+                "{\"requestId\":1,\"revision\":0,\"signal\":16,\"target\":\"\",\"action\":\"NEXT\",\"value\":\"\",\"status\":\"ready\"}"));
+    }
     @Test void conflictOrderingIsIndependentOfInputOrder() {
         var next = new Pulse("minecraft:overworld", 3, Action.NEXT, 15);
         var stop = new Pulse("minecraft:overworld", 9, Action.STOP, 15);
         var otherStop = new Pulse("minecraft:the_nether", 1, Action.STOP, 15);
-        assertEquals(stop, List.of(next, otherStop, stop).stream().min(WINNER).orElseThrow());
-        assertEquals(stop, List.of(stop, next, otherStop).stream().min(WINNER).orElseThrow());
+        assertEquals(stop, List.of(next, otherStop, stop).stream().min(WINNER).orElseThrow(AssertionError::new));
+        assertEquals(stop, List.of(stop, next, otherStop).stream().min(WINNER).orElseThrow(AssertionError::new));
     }
 }

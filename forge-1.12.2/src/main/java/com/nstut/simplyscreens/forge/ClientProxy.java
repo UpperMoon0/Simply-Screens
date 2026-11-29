@@ -21,9 +21,11 @@ public final class ClientProxy extends CommonProxy {
   com.nstut.simplyscreens.helpers.ClientImageManager.initialize();
   ClientRegistry.bindTileEntitySpecialRenderer(ScreenBlockEntity.class,new com.nstut.simplyscreens.client.renderers.ScreenBlockEntityRenderer());
   ModelLoader.setCustomModelResourceLocation(com.nstut.simplyscreens.items.ItemRegistries.SCREEN,0,new ModelResourceLocation("simply_screens:screen","inventory"));
+  ModelLoader.setCustomModelResourceLocation(com.nstut.simplyscreens.items.ItemRegistries.SCREEN_CONTROLLER,0,new ModelResourceLocation("simply_screens:screen_controller","inventory"));
   net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(this);
  }
  @Override public void open(net.minecraft.util.math.BlockPos pos) { Minecraft.getMinecraft().displayGuiScreen(new com.nstut.simplyscreens.client.screens.ImageLoadScreen(pos)); }
+ @Override public void openController(net.minecraft.util.math.BlockPos pos) { Minecraft.getMinecraft().displayGuiScreen(new com.nstut.simplyscreens.client.screens.ScreenControllerScreen(pos)); }
  @SubscribeEvent public void tick(TickEvent.ClientTickEvent event) {
   if(event.phase!=TickEvent.Phase.END)return;
   Minecraft client=Minecraft.getMinecraft();com.nstut.simplyscreens.compat.ClientTickEvent.CLIENT_POST.fire(client);

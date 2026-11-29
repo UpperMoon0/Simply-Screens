@@ -13,7 +13,7 @@ public class BlockEntityRegistries {
 
     public static final RegistrySupplier<BlockEntityType<ScreenControllerBlockEntity>> SCREEN_CONTROLLER =
             BLOCK_ENTITIES.register("screen_controller", () ->
-                    Builder.of(ScreenControllerBlockEntity::new, BlockRegistries.SCREEN_CONTROLLER.get()).build(null));
+                    BlockEntityType.Builder.of(ScreenControllerBlockEntity::new, BlockRegistries.SCREEN_CONTROLLER.get()).build(null));
 
     public static final RegistrySupplier<BlockEntityType<ScreenBlockEntity>> SCREEN =
             BLOCK_ENTITIES.register("screen", () ->

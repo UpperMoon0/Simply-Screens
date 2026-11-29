@@ -20,7 +20,8 @@ public final class ControllerWire {
         public String json() { return JSON.toJson(this); }
         public static Request parse(String json) {
             if (json == null || json.length() > LIMIT) throw new IllegalArgumentException("Controller request too long");
-            return Objects.requireNonNull(JSON.fromJson(json, Request.class));
+            Request raw = Objects.requireNonNull(JSON.fromJson(json, Request.class));
+            return new Request(raw.requestId(), raw.revision(), raw.write(), raw.target(), raw.action(), raw.value());
         }
     }
     public record View(long requestId, long revision, boolean permitted, boolean success, String target,
@@ -34,7 +35,8 @@ public final class ControllerWire {
         public String json() { return JSON.toJson(this); }
         public static View parse(String json) {
             if (json == null || json.length() > LIMIT) throw new IllegalArgumentException("Controller response too long");
-            return Objects.requireNonNull(JSON.fromJson(json, View.class));
+            View raw = Objects.requireNonNull(JSON.fromJson(json, View.class));
+            return new View(raw.requestId(), raw.revision(), raw.permitted(), raw.success(), raw.target(), raw.action(), raw.value(), raw.signal(), raw.status());
         }
     }
 }
