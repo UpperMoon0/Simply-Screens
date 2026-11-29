@@ -39,6 +39,6 @@
   "suggests": {
     "computercraft": ">=1.120.2",
     "patchouli": "*",
-    "openui_mc": ">=0.0.19"
+    "openui_mc": ">=0.0.20"
   }
 }

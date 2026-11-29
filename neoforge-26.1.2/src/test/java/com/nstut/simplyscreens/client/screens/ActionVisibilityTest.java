@@ -265,6 +265,65 @@ class ActionVisibilityTest {
             else System.setProperty("simplyscreens.ui.config.dir",previous);
         }
     }
+    @Test
+    void controllerWrappedHelpPreservesSpacingBeforeAndAfterPicker() throws Exception {
+        String previous=System.getProperty("simplyscreens.ui.config.dir");
+        System.setProperty("simplyscreens.ui.config.dir",preferences.toString());
+        try {
+            for (UiThemeMode mode:UiThemeMode.values())
+            for (int[] size:new int[][]{{320,240},{640,360}}) {
+                ScreenControllerScreen screen=new ScreenControllerScreen(BlockPos.ZERO);
+                screen.width=size[0];screen.height=size[1];
+                Font font=font();
+                // Realistic multiline metrics, unlike the one-line paint fixture.
+                when(font.width(any(Component.class))).thenAnswer(a->a.getArgument(0,Component.class).getString().length()*6);
+                when(font.width(any(FormattedText.class))).thenAnswer(a->a.getArgument(0,FormattedText.class).getString().length()*6);
+                when(font.split(any(FormattedText.class),anyInt())).thenAnswer(a->{
+                    int chars=Math.max(1,a.getArgument(1,Integer.class)/6);
+                    int length=a.getArgument(0,FormattedText.class).getString().length();
+                    // Translation keys are unresolved headlessly; model a long translated help string.
+                    if(a.getArgument(0,FormattedText.class).getString().startsWith("gui.simplyscreens.controller.help."))length=140;
+                    return java.util.Collections.nCopies(Math.max(1,(length+chars-1)/chars),FormattedCharSequence.EMPTY);
+                });
+                try(var runtime=new UiRuntime(font,mock(NativeWidgetHost.class))) {
+                    runtime.theme(mode.toOpenUiTheme().withReducedMotion(true));
+                    runtime.setViewport(0,0,size[0],size[1]);
+                    var field=UiScreen.class.getDeclaredField("uiRuntime");
+                    field.setAccessible(true);field.set(screen,runtime);
+                    var actionField=ScreenControllerScreen.class.getDeclaredField("action");
+                    actionField.setAccessible(true);
+                    @SuppressWarnings("unchecked")
+                    var action=(com.nstut.openui.state.Signal<String>)actionField.get(screen);
+                    action.set("TOGGLE");
+                    var root=screen.buildUI();
+                    runtime.setRoot(root);
+                    root.layoutTree(font,0,0,size[0],size[1]);
+                    var help=(com.nstut.openui.api.TextWidget)findKey(root,"controller.mode_help");
+                    var actions=findKey(root,"controller.actions");
+                    assertNotNull(help);assertNotNull(actions);
+                    assertTrue(help.getHeight()>=help.preferredHeight(font),"First frame help must fit");
+                    assertEquals(help.getY()+help.preferredHeight(font)+8,actions.getY(),"Eight pixel gap required");
+                    int before=actions.getY();
+                    var opener=(ButtonWidget)findKey(root,"controller.mode");
+                    assertTrue(opener.keyPressed(257,0,0));
+                    runtime.overlays().closeTop();
+                    root.layoutTree(font,0,0,size[0],size[1]);
+                    assertEquals(before,actions.getY(),"Opening picker without a mode change must not shift layout");
+                    for(String next:List.of("PAUSE","SELECT_IMAGE","ENABLE","TOGGLE")) {
+                        action.set(next);
+                        root.layoutTree(font,0,0,size[0],size[1]);
+                        help=(com.nstut.openui.api.TextWidget)findKey(root,"controller.mode_help");
+                        assertTrue(help.getHeight()>=help.preferredHeight(font),next);
+                        assertTrue(actions.getY()>=help.getY()+help.preferredHeight(font)+8,next);
+                    }
+                }
+            }
+        } finally {
+            if(previous==null)System.clearProperty("simplyscreens.ui.config.dir");
+            else System.setProperty("simplyscreens.ui.config.dir",previous);
+        }
+    }
+
     private static UIComponent findKey(UIComponent root,String key) {
         if(key.equals(root.key()))return root;
         for(UIComponent child:root.children()) {
