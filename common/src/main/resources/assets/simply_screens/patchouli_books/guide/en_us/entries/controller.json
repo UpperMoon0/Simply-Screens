@@ -17,7 +17,7 @@
     {
       "type": "patchouli:text",
       "title": "Link a Controller",
-      "text": "Right-click the controller. Enter an existing Screen ID, choose an action, then Save. Leave the target empty to unlink. Refresh reads its status and signal."
+      "text": "Right-click the controller. Enter a Screen ID, open the redstone mode picker, then Save. Hover options for help. Leave the target empty to unlink. Refresh reads the signal and status."
     },
     {
       "type": "patchouli:text",

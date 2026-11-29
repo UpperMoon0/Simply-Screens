@@ -188,6 +188,75 @@ class ActionVisibilityTest {
         } finally {runtime.overlays().closeTop();}
     }
 
+    @Test
+    void controllerModePickerHasEveryActionAndOnlyRelevantFields() throws Exception {
+        String previous=System.getProperty("simplyscreens.ui.config.dir");
+        System.setProperty("simplyscreens.ui.config.dir",preferences.toString());
+        try {
+            for(UiThemeMode mode:UiThemeMode.values())
+            for(int[] size:new int[][]{{320,240},{640,360}}) {
+                ScreenControllerScreen screen=new ScreenControllerScreen(BlockPos.ZERO);
+                screen.width=size[0];screen.height=size[1];
+                Font font=font();
+                try(var runtime=new UiRuntime(font,mock(NativeWidgetHost.class))) {
+                    runtime.theme(mode.toOpenUiTheme().withReducedMotion(true));
+                    runtime.setViewport(0,0,size[0],size[1]);
+                    var field=UiScreen.class.getDeclaredField("uiRuntime");
+                    field.setAccessible(true);field.set(screen,runtime);
+                    var root=screen.buildUI();
+                    runtime.setRoot(root);
+                    root.layoutTree(font,0,0,size[0],size[1]);
+                    var opener=(ButtonWidget)findKey(root,"controller.mode");
+                    assertNotNull(opener);
+                    assertNull(findKey(root,"controller.value"));
+                    var actionField=ScreenControllerScreen.class.getDeclaredField("action");
+                    actionField.setAccessible(true);
+                    var valueField=ScreenControllerScreen.class.getDeclaredField("value");
+                    valueField.setAccessible(true);
+                    @SuppressWarnings("unchecked")
+                    var action=(com.nstut.openui.state.Signal<String>)actionField.get(screen);
+                    @SuppressWarnings("unchecked")
+                    var value=(com.nstut.openui.state.Signal<String>)valueField.get(screen);
+                    // Stale arguments must not be sent when switching to a different mode.
+                    value.set("stale");
+                    for(var choice:com.nstut.simplyscreens.control.ControllerSignal.Action.values()) {
+                        assertTrue(opener.keyPressed(257,0,0));
+                        assertEquals(1,runtime.overlays().size());
+                        var dialog=runtime.overlays().components().get(0);
+                        runtime.overlays().layout(font,0,0,size[0],size[1]);
+                        var buttons=ActionAudit.buttons(dialog);
+                        assertEquals(com.nstut.simplyscreens.control.ControllerSignal.Action.values().length+1,buttons.size());
+                        for(var option:com.nstut.simplyscreens.control.ControllerSignal.Action.values()) {
+                            var button=(ButtonWidget)findKey(dialog,"controller.mode."+option.name());
+                            assertNotNull(button,option.name());
+                            assertNotNull(button.tooltip(),option.name());
+                            assertEquals(java.util.Collections.emptyList(),ActionAudit.inspect(button,Role.SECONDARY),option.name());
+                        }
+                        var selected=(ButtonWidget)findKey(dialog,"controller.mode."+choice.name());
+                        assertTrue(selected.keyPressed(257,0,0));
+                        assertEquals(0,runtime.overlays().size());
+                        assertEquals(choice.name(),action.get());
+                        assertEquals("",value.get());
+                        root.layoutTree(font,0,0,size[0],size[1]);
+                        assertNotNull(findKey(root,"controller.mode_help"));
+                        assertEquals(choice.name().startsWith("SELECT_"),findKey(root,"controller.value")!=null,choice.name());
+                    }
+                }
+            }
+        } finally {
+            if(previous==null)System.clearProperty("simplyscreens.ui.config.dir");
+            else System.setProperty("simplyscreens.ui.config.dir",previous);
+        }
+    }
+    private static UIComponent findKey(UIComponent root,String key) {
+        if(key.equals(root.key()))return root;
+        for(UIComponent child:root.children()) {
+            UIComponent found=findKey(child,key);
+            if(found!=null)return found;
+        }
+        return null;
+    }
+
     private static Font font() {
         Font font=mock(Font.class);
         when(font.width(any(Component.class))).thenAnswer(a->Math.min(96,a.getArgument(0,Component.class).getString().length()*4));
