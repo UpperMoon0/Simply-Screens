@@ -1,7 +1,9 @@
 {
-  "parent": "minecraft:block/cube_column",
+  "parent": "minecraft:block/orientable",
   "textures": {
-    "side": "minecraft:block/iron_block",
-    "end": "minecraft:block/redstone_lamp"
+    "front": "simply_screens:block/screen_controller_front",
+    "side": "simply_screens:block/screen_side",
+    "top": "#side",
+    "bottom": "#side"
   }
 }
