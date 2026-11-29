@@ -73,7 +73,8 @@ class ActionVisibilityTest {
         screen.updatePlaylist(BlockPos.ZERO,new PlaylistWire.View("network/test",0,1,1,1,true,manager,list,
                 List.of(new PlaylistWire.Summary(list,"Test playlist",2)),slides,
                 "PLAYING",image,0,1000,"LIST",false,slides,List.of()).json());
-        screen.updateScreenState(image,true,"test");
+        // Empty native text fields avoid the headless font manager; network access is seeded above.
+        screen.updateScreenState(image,true,"");
         return screen;
     }
 
