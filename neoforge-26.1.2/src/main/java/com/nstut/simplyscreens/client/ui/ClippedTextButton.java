@@ -7,12 +7,12 @@ import net.minecraft.network.chat.Component;
 import java.util.function.Supplier;
 
 /** Playlist names are user supplied and must never paint over neighboring controls. */
-public final class ClippedTextButton extends ButtonWidget {
+public final class ClippedTextButton extends ScreenActionButton {
     private final Supplier<Component> label;
     private Component displayedLabel;
     private Supplier<Boolean> enabledCondition;
     public ClippedTextButton(Supplier<Component> label, Runnable action) {
-        super(label); this.label = label; onPress(action);
+        super(label, action); this.label = label;
     }
     public ClippedTextButton enabledWhen(Supplier<Boolean> condition) { enabledCondition=condition; return this; }
     @Override public Component getLabel() { return displayedLabel == null ? label.get() : displayedLabel; }

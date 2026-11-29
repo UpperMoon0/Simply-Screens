@@ -20,6 +20,14 @@ public abstract class SimplyScreensUiScreen extends UiScreen {
         uiRuntime().theme(themeMode.get().toOpenUiTheme());
     }
 
+    protected static ButtonWidget actionButton(Component label, Runnable action) {
+        return new ScreenActionButton(label, action);
+    }
+
+    protected static ButtonWidget actionButton(java.util.function.Supplier<Component> label, Runnable action) {
+        return new ScreenActionButton(label, action);
+    }
+
     protected ButtonWidget buildThemeToggle() {
         return new ScreenIconButton(() -> themeMode.get() == UiThemeMode.DARK ? ScreenIconButton.Icon.SUN : ScreenIconButton.Icon.MOON,
                 () -> Component.translatable(themeMode.get() == UiThemeMode.DARK

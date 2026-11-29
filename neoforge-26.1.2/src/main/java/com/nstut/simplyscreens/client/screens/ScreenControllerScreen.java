@@ -66,12 +66,12 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
                         .gap(8).align(Alignment.CENTER).fillWidth().key("controller.header"),
                 Ui.text(tr("target_help")).wrap(),
                 Ui.textField(target).maxLength(128).fillWidth(),
-                Ui.button(() -> tr("action", action.get()), this::cycle),
+                actionButton(() -> tr("action", action.get()), this::cycle),
                 Ui.text(tr("value_help")).wrap(),
                 Ui.textField(value).maxLength(36).fillWidth(),
-                Ui.row(Ui.button(tr("save"), () -> request(true)).primary(),
-                       Ui.button(tr("refresh"), () -> request(false)).secondary(),
-                       Ui.button(tr("close"), this::onClose).ghost()).gap(6),
+                Ui.row(actionButton(tr("save"), () -> request(true)).primary(),
+                       actionButton(tr("refresh"), () -> request(false)).secondary(),
+                       actionButton(tr("close"), this::onClose).secondary()).gap(6),
                 Ui.text(() -> Component.literal(status.get())).wrap()).gap(8).fillWidth()).padding(12).fillWidth()));
     }
 }
