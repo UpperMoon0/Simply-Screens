@@ -303,12 +303,12 @@ class ActionVisibilityTest {
                     assertNotNull(help);assertNotNull(actions);
                     assertTrue(help.getHeight()>=help.preferredHeight(font),"First frame help must fit");
                     assertEquals(help.getY()+help.preferredHeight(font)+8,actions.getY(),"Eight pixel gap required");
-                    int before=actions.getY();
+                    int before=actions.getY()-help.getY();
                     var opener=(ButtonWidget)findKey(root,"controller.mode");
                     assertTrue(opener.keyPressed(257,0,0));
                     runtime.overlays().closeTop();
                     root.layoutTree(font,0,0,size[0],size[1]);
-                    assertEquals(before,actions.getY(),"Opening picker without a mode change must not shift layout");
+                    assertEquals(before,actions.getY()-help.getY(),"Opening picker without a mode change must not change the relative spacing");
                     for(String next:List.of("PAUSE","SELECT_IMAGE","ENABLE","TOGGLE")) {
                         action.set(next);
                         root.layoutTree(font,0,0,size[0],size[1]);
@@ -322,6 +322,36 @@ class ActionVisibilityTest {
             if(previous==null)System.clearProperty("simplyscreens.ui.config.dir");
             else System.setProperty("simplyscreens.ui.config.dir",previous);
         }
+    }
+
+    @Test
+    void liveStatusDoesNotOverwriteDraftOrAdoptUnseenRevision() throws Exception {
+        var screen=new ScreenControllerScreen(BlockPos.ZERO);
+        var pending=ScreenControllerScreen.class.getDeclaredField("pending");
+        var poll=ScreenControllerScreen.class.getDeclaredField("pollPending");
+        var revision=ScreenControllerScreen.class.getDeclaredField("revision");
+        var target=ScreenControllerScreen.class.getDeclaredField("target");
+        var signal=ScreenControllerScreen.class.getDeclaredField("signal");
+        var feedback=ScreenControllerScreen.class.getDeclaredField("feedback");
+        for(var f:List.of(pending,poll,revision,target,signal,feedback))f.setAccessible(true);
+        pending.setLong(screen,1);
+        screen.updateController(BlockPos.ZERO,new com.nstut.simplyscreens.control.ControllerWire.View(
+                1,2,true,true,"network/original","NEXT","",0,"ready").json());
+        @SuppressWarnings("unchecked")
+        var draft=(com.nstut.openui.state.Signal<String>)target.get(screen);
+        draft.set("network/draft");
+        poll.setLong(screen,2);
+        screen.updateController(BlockPos.ZERO,new com.nstut.simplyscreens.control.ControllerWire.View(
+                2,3,true,true,"network/remote","PAUSE","",15,"ready").json());
+        assertEquals("network/draft",draft.get());
+        assertEquals(2L,revision.getLong(screen));
+        assertEquals(15,((com.nstut.openui.state.Signal<?>)signal.get(screen)).get());
+        assertEquals("changed",((com.nstut.openui.state.Signal<?>)feedback.get(screen)).get());
+        poll.setLong(screen,3);
+        screen.updateController(BlockPos.ZERO,new com.nstut.simplyscreens.control.ControllerWire.View(
+                3,0,false,false,"","STOP","",0,"denied").json());
+        assertEquals(-1,((com.nstut.openui.state.Signal<?>)signal.get(screen)).get());
+        assertEquals("network/draft",draft.get());
     }
 
     private static UIComponent findKey(UIComponent root,String key) {

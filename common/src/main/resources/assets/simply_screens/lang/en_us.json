@@ -220,5 +220,21 @@
   "gui.simplyscreens.controller.mode.CONTINUOUS_BLANK": "Blank while powered",
   "gui.simplyscreens.controller.help.CONTINUOUS_BLANK": "Power hides the output; removing power restores normal output. Does not pause playback. Overrides enable gates.",
   "gui.simplyscreens.controller.mode_search": "Search modes",
-  "gui.simplyscreens.controller.mode_empty": "No matching modes."
+  "gui.simplyscreens.controller.mode_empty": "No matching modes.",
+  "gui.simplyscreens.controller.status_label": "Controller status",
+  "gui.simplyscreens.controller.signal_label": "Redstone input",
+  "gui.simplyscreens.controller.signal_value": "%s / 15",
+  "gui.simplyscreens.controller.signal_unknown": "Unavailable",
+  "gui.simplyscreens.controller.powered": "Powered",
+  "gui.simplyscreens.controller.unpowered": "Unpowered",
+  "gui.simplyscreens.controller.state.loading": "Loading…",
+  "gui.simplyscreens.controller.state.timeout": "No response",
+  "gui.simplyscreens.controller.state.ready": "Ready",
+  "gui.simplyscreens.controller.state.unlinked": "Not linked",
+  "gui.simplyscreens.controller.state.denied": "Access denied",
+  "gui.simplyscreens.controller.state.denied_or_missing": "Target unavailable or access denied",
+  "gui.simplyscreens.controller.state.action_rejected": "Action rejected",
+  "gui.simplyscreens.controller.state.unknown": "Unknown status",
+  "gui.simplyscreens.controller.changed": "Configuration changed on the server. Refresh before saving.",
+  "gui.simplyscreens.controller.rejected_config": "Configuration not accepted. Check the target and permissions."
 }

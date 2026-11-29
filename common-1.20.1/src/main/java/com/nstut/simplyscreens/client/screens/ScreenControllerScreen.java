@@ -23,7 +23,11 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
     private static final java.util.concurrent.atomic.AtomicLong REQUEST_IDS = new java.util.concurrent.atomic.AtomicLong();
     private final BlockPos pos;
     private final Signal<String> target = Signals.of(""), value = Signals.of(""), action = Signals.of("NEXT");
-    private final Signal<String> status = Signals.of("");
+    private final Signal<String> status = Signals.of("loading");
+    private final Signal<String> feedback = Signals.of("");
+    private final Signal<Integer> signal = Signals.of(-1);
+    private long pollPending;
+    private int pollAge, pollClock;
     private long revision, pending;
     private int ticks;
     private boolean permitted;
@@ -38,7 +42,19 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
     @Override public boolean isPauseScreen() { return false; }
     @Override public void tick() {
         super.tick();
-        if (pending != 0 && ++ticks >= 80) { pending = 0; status.set(tr("timeout").getString()); }
+        if (pending != 0 && ++ticks >= 80) {
+            pending = 0; status.set("timeout"); signal.set(-1);
+            uiRuntime().requestLayout();
+        }
+        if (pollPending != 0 && ++pollAge >= 80) {
+            pollPending = 0; status.set("timeout"); signal.set(-1);
+            uiRuntime().requestLayout();
+        }
+        // One read per second while this editor is open. No writes, no draft replacement.
+        if (++pollClock >= 20) {
+            pollClock=0;
+            if (pending==0 && pollPending==0) pollStatus();
+        }
     }
     // Display order is independent of server-side conflict priority.
     private static final ControllerSignal.Action[] MODES = {
@@ -154,25 +170,72 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
         return details.fillWidth();
     }
 
+    private void pollStatus() {
+        try {
+            long id=REQUEST_IDS.incrementAndGet();
+            pollPending=id; pollAge=0;
+            PacketRegistries.sendToServer(new ScreenControllerC2SPacket(pos,
+                    new ControllerWire.Request(id,revision,false,"","","").json()));
+        } catch (RuntimeException unavailable) {
+            pollPending=0; status.set("timeout"); signal.set(-1);
+            uiRuntime().requestLayout();
+        }
+    }
+
     private void request(boolean write) {
         if (pending != 0 || write && !permitted) return;
+        pollPending=0; pollClock=0; feedback.set("");
         try {
             long id = REQUEST_IDS.incrementAndGet();
             var req = new ControllerWire.Request(id, revision, write,
                     write ? target.get().strip() : "", write ? action.get() : "", write ? value.get().strip() : "");
             pending = id; ticks = 0;
             PacketRegistries.sendToServer(new ScreenControllerC2SPacket(pos, req.json()));
-        } catch (RuntimeException invalid) { status.set(tr("invalid").getString()); pending = 0; }
+        } catch (RuntimeException invalid) { feedback.set("invalid"); pending = 0; if(uiRuntime()!=null)uiRuntime().requestLayout(); }
     }
     public void updateController(BlockPos responsePos, String json) {
         if (!pos.equals(responsePos)) return;
         try {
             var view = ControllerWire.View.parse(json);
-            if (view.requestId() != pending) return;
-            pending = 0; permitted = view.permitted(); revision = view.revision();
-            target.set(view.target()); action.set(view.action()); value.set(view.value());
-            status.set(tr(view.success() ? "status" : "rejected", view.status(), view.signal()).getString());
-        } catch (RuntimeException invalid) { pending = 0; status.set(tr("invalid").getString()); }
+            boolean live=view.requestId()==pollPending;
+            int oldSignal=signal.get();
+            String oldStatus=status.get();
+            if (!live && view.requestId()!=pending) return;
+            if (live) {
+                pollPending=0;
+                // Never adopt a newer configuration revision without loading its fields.
+                // Doing so would permit stale drafts to overwrite another player's changes.
+                if(view.permitted() && view.revision()!=revision) feedback.set("changed");
+            } else {
+                pending=0; revision=view.revision();
+                target.set(view.target()); action.set(view.action()); value.set(view.value());
+                feedback.set(view.success()?"":"rejected_config");
+            }
+            permitted=view.permitted();
+            signal.set(permitted?view.signal():-1);
+            status.set(switch(view.status()) {
+                case "ready","unlinked","denied","denied_or_missing","action_rejected" -> view.status();
+                default -> "unknown";
+            });
+            if(uiRuntime()!=null && (!live || oldSignal!=signal.get() || !oldStatus.equals(status.get())))uiRuntime().requestLayout();
+        } catch (RuntimeException invalid) {
+            pending=0; pollPending=0; feedback.set("invalid");
+            if(uiRuntime()!=null)uiRuntime().requestLayout();
+        }
+    }
+    private UIComponent statusPanel() {
+        return Ui.card(Ui.column(
+            Ui.heading(tr("status_label")),
+            Ui.text(() -> tr("state."+status.get())).wrap().fillWidth().key("controller.status_value"),
+            Ui.row(Ui.text(tr("signal_label")).flex(),
+                Ui.text(() -> signal.get()<0?tr("signal_unknown"):tr("signal_value",signal.get()))).gap(6),
+            Ui.progress(Signals.computed(() -> Math.max(0,signal.get())/15.0)).fillWidth().height(6).key("controller.signal_meter"),
+            Ui.text(() -> signal.get()<0?tr("signal_unknown"):tr(signal.get()==0?"unpowered":"powered")).wrap(),
+            Ui.switcher(feedback).when("",()->Ui.spacer().height(0))
+                .when("invalid",()->Ui.text(tr("invalid")).wrap())
+                .when("changed",()->Ui.text(tr("changed")).wrap())
+                .when("rejected_config",()->Ui.text(tr("rejected_config")).wrap())
+        ).gap(4)).padding(8).fillWidth().key("controller.status_panel");
     }
     @Override protected UIComponent buildUI() {
         return Ui.padding(8, Ui.scroll(Ui.card(Ui.column(
@@ -187,9 +250,9 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
                                 .key("controller.mode"))
                         .gap(6).align(Alignment.CENTER).fillWidth(),
                 modeDetails(),
-                Ui.row(Ui.confirmButton(tr("save"), () -> request(true)),
+                Ui.row(Ui.confirmButton(tr("save"), () -> request(true)).enabledWhen(() -> permitted && pending==0),
                        Ui.secondaryButton(tr("refresh"), () -> request(false)),
                        Ui.closeButton(tr("close"), this::onClose)).gap(6).key("controller.actions"),
-                Ui.text(() -> Component.literal(status.get())).wrap()).gap(8).fillWidth()).padding(12).fillWidth()));
+                statusPanel()).gap(8).fillWidth()).padding(12).fillWidth()));
     }
 }
