@@ -130,6 +130,19 @@ class ScreenControlServiceTest {
         assertNull(api.status("network/missing", owningPlayer));
     }
 
+    @Test void controllerRechecksBoundActorAndSelectsCanonicalAnalogSlots() {
+        var config = new com.nstut.simplyscreens.control.ControllerConfig(key,
+                com.nstut.simplyscreens.control.ControllerSignal.Action.ANALOG_SELECT, "");
+        assertFalse(api.controllerAction(stranger, config, 2, id -> true));
+        assertTrue(api.play(owningPlayer, key, owner, playlist(), id -> true));
+        assertTrue(api.controllerAction(owner, config, 2, id -> true));
+        assertEquals(nextImage, playlists.snapshot(key).currentImage());
+        assertFalse(api.controllerAction(owner, config, 0, id -> true));
+        assertFalse(api.controllerAction(owner, config, 15, id -> true));
+        assertTrue(networks.access(key, owningPlayer, networks.snapshot(key).revision(), "TRANSFER", stranger.toString()));
+        assertFalse(api.controllerAction(owner, config, 1, id -> true));
+    }
+
     @Test void automationPlaylistDoesNotExposePrivateUnusedMediaOrHiddenPlayback() {
         UUID saved = playlist();
         assertTrue(api.play(owningPlayer, key, owner, saved, id -> true));

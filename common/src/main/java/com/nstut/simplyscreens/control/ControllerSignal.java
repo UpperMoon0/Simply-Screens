@@ -29,6 +29,11 @@ public final class ControllerSignal {
         return new Observation(signal, apply);
     }
 
+    /** Blank wins; multiple enable gates are ORed. No gates means normal output. */
+    public static boolean shouldBlank(boolean enablePresent, boolean enabled, boolean blank) {
+        return blank || enablePresent && !enabled;
+    }
+
     /** Stable across dimensions and tick order; higher action priority wins. */
     public static final Comparator<Pulse> WINNER = Comparator
             .comparingInt((Pulse p) -> p.action().priority).reversed()

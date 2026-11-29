@@ -43,13 +43,16 @@ at server tick end, across dimensions, deterministically. First observation
 after placement/load/retarget is a baseline. Continuous overrides must be
 transient (not destructive changes to persisted manual presentation).
 
-## Remaining integration acceptance
+## Implementation scope and acceptance gates
 
-* Dedicated registered block/item/entity, recipes/assets and OpenUI editor,
-  bounded packets and persistence for supported target families.
-* Rising-edge transport and image/preset selection, analog slots, continuous
-  enable/blank and deterministic removal/reload/permission-revocation handling.
-* Optional CC registration on four supported modern loader combinations;
+* Controller block/item/entity, recipes/assets, OpenUI editor, bounded packets
+  and persistence are implemented for Fabric/Forge 1.20.1, Fabric/NeoForge
+  1.21.1 and NeoForge 26.1.2. Native compilation and in-game acceptance remain open.
+* Rising-edge transport, image/preset selection, analog slots and continuous
+  enable/blank are implemented. Multiple enable gates are ORed; blank wins.
+  Blanking masks output without modifying the selected image or pausing playlists.
+  Physical targets require a standalone display or local override.
+* Optional CC registration code on four modern loader combinations;
   no mandatory CC linkage or bundled CC jars; no claims of support on versions
   without verified compatible APIs. Actual Lua runtime exercises attach/detach,
   public vs protected targets, event redaction, transport and server restart.

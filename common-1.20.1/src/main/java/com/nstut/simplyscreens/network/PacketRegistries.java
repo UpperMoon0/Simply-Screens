@@ -24,8 +24,10 @@ public final class PacketRegistries {
 
     private static final ResourceLocation ACCESS_C2S = id("screen_access_c2s");
     private static final ResourceLocation PLAYLIST_C2S = id("screen_playlist_c2s");
+    private static final ResourceLocation CONTROLLER_C2S = id("screen_controller_c2s");
     private static final ResourceLocation ACCESS_S2C = id("screen_access_s2c");
     private static final ResourceLocation PLAYLIST_S2C = id("screen_playlist_s2c");
+    private static final ResourceLocation CONTROLLER_S2C = id("screen_controller_s2c");
     private static final ResourceLocation PREFETCH_S2C = id("screen_prefetch_s2c");
 
 
@@ -37,6 +39,7 @@ public final class PacketRegistries {
         NetworkManager.registerReceiver(NetworkManager.c2s(), id("image_receipt_c2s"), (buf, ctx) -> new ImageTransferReceiptC2SPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.c2s(), ACCESS_C2S, (buf, ctx) -> new ScreenAccessC2SPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.c2s(), PLAYLIST_C2S, (buf, ctx) -> new ScreenPlaylistC2SPacket(buf).handle(() -> ctx));
+        NetworkManager.registerReceiver(NetworkManager.c2s(), CONTROLLER_C2S, (buf, ctx) -> new ScreenControllerC2SPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.c2s(), UPDATE_SELECTED, (buf, ctx) -> new UpdateScreenSelectedImageC2SPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.c2s(), UPDATE_ASPECT, (buf, ctx) -> new UpdateScreenAspectRatioC2SPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.c2s(), REQUEST_DOWNLOAD, (buf, ctx) -> new RequestImageDownloadC2SPacket(buf).handle(() -> ctx));
@@ -51,6 +54,7 @@ public final class PacketRegistries {
         NetworkManager.registerReceiver(NetworkManager.s2c(), id("image_receipt_s2c"), (buf, ctx) -> new ImageTransferReceiptS2CPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.s2c(), ACCESS_S2C, (buf, ctx) -> new ScreenAccessS2CPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.s2c(), PLAYLIST_S2C, (buf, ctx) -> new ScreenPlaylistS2CPacket(buf).handle(() -> ctx));
+        NetworkManager.registerReceiver(NetworkManager.s2c(), CONTROLLER_S2C, (buf, ctx) -> new ScreenControllerS2CPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.s2c(), PREFETCH_S2C, (buf, ctx) -> new ScreenPrefetchS2CPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.s2c(), UPDATE_SCREEN, (buf, ctx) -> new UpdateScreenS2CPacket(buf).handle(() -> ctx));
         NetworkManager.registerReceiver(NetworkManager.s2c(), UPDATE_LIST, (buf, ctx) -> new UpdateImageListS2CPacket(buf).handle(() -> ctx));
@@ -74,8 +78,10 @@ public final class PacketRegistries {
         if (packet instanceof ImageTransferReceiptS2CPacket) return id("image_receipt_s2c");
         if (packet instanceof ScreenAccessC2SPacket) return ACCESS_C2S;
         if (packet instanceof ScreenPlaylistC2SPacket) return PLAYLIST_C2S;
+        if (packet instanceof ScreenControllerC2SPacket) return CONTROLLER_C2S;
         if (packet instanceof ScreenAccessS2CPacket) return ACCESS_S2C;
         if (packet instanceof ScreenPlaylistS2CPacket) return PLAYLIST_S2C;
+        if (packet instanceof ScreenControllerS2CPacket) return CONTROLLER_S2C;
         if (packet instanceof ScreenPrefetchS2CPacket) return PREFETCH_S2C;
         if (packet instanceof UpdateScreenSelectedImageC2SPacket) return UPDATE_SELECTED;
         if (packet instanceof UpdateScreenS2CPacket) return UPDATE_SCREEN;
@@ -98,8 +104,10 @@ public final class PacketRegistries {
         if (packet instanceof ImageTransferReceiptS2CPacket p) { p.write(buf); return; }
         if (packet instanceof ScreenAccessC2SPacket p) p.write(buf);
         else if (packet instanceof ScreenPlaylistC2SPacket p) p.write(buf);
+        else if (packet instanceof ScreenControllerC2SPacket p) p.write(buf);
         else if (packet instanceof ScreenAccessS2CPacket p) p.write(buf);
         else if (packet instanceof ScreenPlaylistS2CPacket p) p.write(buf);
+        else if (packet instanceof ScreenControllerS2CPacket p) p.write(buf);
         else if (packet instanceof ScreenPrefetchS2CPacket p) p.write(buf);
         else if (packet instanceof UpdateScreenSelectedImageC2SPacket p) p.write(buf);
         else if (packet instanceof UpdateScreenS2CPacket p) p.write(buf);

@@ -120,6 +120,46 @@ public final class ScreenControlService {
         return playlists.command(key, action, playlists.snapshot(key).revision());
     }
 
+    /** Only a trusted native controller may supply its server-persisted configuring actor.
+     * Never persist or accept an operator bit; every action rechecks the live ACL.
+     */
+    public boolean controllerAllowed(UUID actorId, String key) {
+        return actorId != null && activeTarget(key)
+                && networks.allowed(networks.accessKey(key), new Actor(actorId, false), Permission.CONTROL);
+    }
+
+    public boolean controllerConfigAllowed(UUID actorId, com.nstut.simplyscreens.control.ControllerConfig config,
+                                           Predicate<UUID> mayReadImage) {
+        if (config == null || !controllerAllowed(actorId, config.target())) return false;
+        return switch (config.action()) {
+            case SELECT_IMAGE -> mayReadImage != null && mayReadImage.test(config.asset());
+            case SELECT_PRESET -> {
+                var saved = playlists == null ? null : playlists.library(actorId).find(config.asset());
+                yield saved != null && !saved.slides().isEmpty() && mayReadImage != null
+                        && saved.slides().stream().allMatch(slide -> mayReadImage.test(slide.image()));
+            }
+            default -> true;
+        };
+    }
+
+    public boolean controllerAction(UUID actorId, com.nstut.simplyscreens.control.ControllerConfig config,
+                                    int signal, Predicate<UUID> mayReadImage) {
+        if (config == null || !controllerAllowed(actorId, config.target())) return false;
+        Actor actor = new Actor(actorId, false);
+        String key = config.target();
+        return switch (config.action()) {
+            case SELECT_IMAGE -> select(actor, key, config.asset(), mayReadImage);
+            case SELECT_PRESET -> play(actor, key, actorId, config.asset(), mayReadImage);
+            case BLANK -> select(actor, key, null, mayReadImage);
+            case TOGGLE -> playlists != null && transport(actor, key,
+                    playlists.snapshot(key).playing() ? "PAUSE" : "RESUME");
+            case ANALOG_SELECT -> playlists != null && signal >= 1 && signal <= 15
+                    && playlists.selectSlot(key, signal, playlists.snapshot(key).revision());
+            case NEXT, PREVIOUS, PAUSE, RESUME, STOP, RESTART -> transport(actor, key, config.action().name());
+            case ENABLE, CONTINUOUS_BLANK -> false; // transient presentation gate, never persisted playback mutations
+        };
+    }
+
     public PlaybackSnapshot playback(String key, Actor actor) {
         return activeTarget(key) && playlists != null && networks.allowed(networks.accessKey(key),
                 actor == null ? Actor.automation() : actor, Permission.MANAGE)

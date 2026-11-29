@@ -13,6 +13,9 @@ public final class BlockEntityRegistries {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ScreenBlockEntity>> SCREEN =
             BLOCK_ENTITIES.register("screen", () -> new BlockEntityType<>(ScreenBlockEntity::new, BlockRegistries.SCREEN.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ScreenControllerBlockEntity>> SCREEN_CONTROLLER =
+            BLOCK_ENTITIES.register("screen_controller", () -> new BlockEntityType<>(ScreenControllerBlockEntity::new, BlockRegistries.SCREEN_CONTROLLER.get()));
+
     private BlockEntityRegistries() {
     }
 }

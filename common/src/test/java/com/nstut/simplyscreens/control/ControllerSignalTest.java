@@ -21,6 +21,22 @@ class ControllerSignalTest {
         assertFalse(observe(Action.ENABLE, true, 7, 7).apply());
         assertEquals(15, observe(Action.ENABLE, true, 0, 100).signal());
     }
+    @Test void blankAndEnableGatesReleaseWithoutPersistingOutput() {
+        assertFalse(shouldBlank(false, false, false));
+        assertTrue(shouldBlank(true, false, false));
+        assertFalse(shouldBlank(true, true, false));
+        assertTrue(shouldBlank(true, true, true));
+        assertFalse(shouldBlank(false, false, false));
+    }
+    @Test void wireRejectsMalformedInputAndRoundTrips() {
+        var request = new ControllerWire.Request(1, 0, true, "demo", "NEXT", "");
+        assertEquals(request, ControllerWire.Request.parse(request.json()));
+        assertEquals("network/demo", request.config().target());
+        assertThrows(RuntimeException.class, () -> new ControllerConfig("display/1-1-1-1-1", Action.NEXT, ""));
+        assertThrows(RuntimeException.class, () -> new ControllerConfig("demo", Action.SELECT_IMAGE, "invalid"));
+        assertThrows(RuntimeException.class, () -> ControllerWire.Request.parse("x".repeat(1025)));
+        assertThrows(RuntimeException.class, () -> new ControllerWire.Request(0, 0, false, "", "", ""));
+    }
     @Test void conflictOrderingIsIndependentOfInputOrder() {
         var next = new Pulse("minecraft:overworld", 3, Action.NEXT, 15);
         var stop = new Pulse("minecraft:overworld", 9, Action.STOP, 15);

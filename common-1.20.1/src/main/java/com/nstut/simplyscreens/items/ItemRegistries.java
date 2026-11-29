@@ -16,10 +16,13 @@ public class ItemRegistries {
 
     public static final RegistrySupplier<Item> SCREEN = ITEMS.register("screen", () -> new BlockItem(BlockRegistries.SCREEN.get(), new Item.Properties()));
 
+    public static final RegistrySupplier<Item> SCREEN_CONTROLLER = ITEMS.register("screen_controller", () -> new BlockItem(BlockRegistries.SCREEN_CONTROLLER.get(), new Item.Properties()));
+
     public static final List<RegistrySupplier<Item>> ITEM_LIST = new ArrayList<>();
 
     static {
         ITEM_LIST.add(SCREEN);
+        ITEM_LIST.add(SCREEN_CONTROLLER);
     }
 
 }

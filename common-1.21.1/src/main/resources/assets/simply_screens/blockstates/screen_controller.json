@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "simply_screens:block/screen_controller"
+    }
+  }
+}
