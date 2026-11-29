@@ -17,12 +17,12 @@
     {
       "type": "patchouli:text",
       "title": "Link a Controller",
-      "text": "Right-click the controller. Enter a Screen ID, search the redstone mode picker, then Save. The chosen mode is explained in the form. Leave the target empty to unlink. Refresh reads the signal and status."
+      "text": "Right-click the controller. Choose Screen network and enter its Screen ID. Choose a redstone mode, then Save. Leave the ID empty to unlink. The status panel updates automatically."
     },
     {
       "type": "patchouli:text",
       "title": "Physical Display",
-      "text": "Use display/<UUID> for an unlinked display or a linked display with Local image override on. Ask an operator for the display UUID using /screens display."
+      "text": "Choose Individual display and enter the display UUID, without a prefix. Use this for an unlinked display or a display with Local image override enabled. Ask an operator for the UUID using /screens display."
     },
     {
       "type": "patchouli:text",

@@ -178,7 +178,6 @@
   "gui.simplyscreens.gallery.elapsed.help": "Elapsed time on the current slide.",
   "gui.simplyscreens.playlist.queue_empty_help": "Use an image’s menu to show it next or add it here.",
   "block.simply_screens.screen_controller": "Screen Controller",
-  "gui.simplyscreens.controller.target_help": "Screen ID or display/<UUID>. Leave blank to unlink.",
   "gui.simplyscreens.controller.action": "Action: %s",
   "gui.simplyscreens.controller.value_help": "Image or saved playlist UUID for SELECT_IMAGE / SELECT_PRESET; otherwise leave empty. Analog inputs select playlist slots 1–15.",
   "gui.simplyscreens.controller.save": "Save",
@@ -236,5 +235,13 @@
   "gui.simplyscreens.controller.state.action_rejected": "Action rejected",
   "gui.simplyscreens.controller.state.unknown": "Unknown status",
   "gui.simplyscreens.controller.changed": "Configuration changed on the server. Refresh before saving.",
-  "gui.simplyscreens.controller.rejected_config": "Configuration not accepted. Check the target and permissions."
+  "gui.simplyscreens.controller.rejected_config": "Configuration not accepted. Check the target and permissions.",
+  "gui.simplyscreens.controller.target_type": "Target type",
+  "gui.simplyscreens.controller.target_network": "Screen network",
+  "gui.simplyscreens.controller.target_display": "Individual display",
+  "gui.simplyscreens.controller.target_id": "Screen ID",
+  "gui.simplyscreens.controller.target_uuid": "Display UUID",
+  "gui.simplyscreens.controller.target_network_help": "Controls displays that share this Screen ID.",
+  "gui.simplyscreens.controller.target_display_help": "Controls one unlinked display or a display with Local image override enabled.",
+  "gui.simplyscreens.controller.target_unlink": "Leave the ID empty to unlink."
 }

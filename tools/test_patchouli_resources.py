@@ -61,7 +61,8 @@ class PatchouliResourcesTest(unittest.TestCase):
         self.assertIn('anonymous', cc_text)
         controller_text = ' '.join(page['text'] for page in entries['controller']['pages'])
         self.assertIn('Other ports may differ', controller_text)
-        self.assertIn('display/<UUID>', controller_text)
+        self.assertIn('Individual display', controller_text)
+        self.assertIn('display UUID', controller_text)
 
     def test_generated_texture_is_exactly_64_by_64_rgba(self):
         validate_texture((SHARED / ASSETS / 'textures/item/guide_book.png').read_bytes())

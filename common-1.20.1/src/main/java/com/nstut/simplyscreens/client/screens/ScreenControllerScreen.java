@@ -23,6 +23,8 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
     private static final java.util.concurrent.atomic.AtomicLong REQUEST_IDS = new java.util.concurrent.atomic.AtomicLong();
     private final BlockPos pos;
     private final Signal<String> target = Signals.of(""), value = Signals.of(""), action = Signals.of("NEXT");
+    private enum TargetType { NETWORK, DISPLAY }
+    private final Signal<TargetType> targetType = Signals.of(TargetType.NETWORK);
     private final Signal<String> status = Signals.of("loading");
     private final Signal<String> feedback = Signals.of("");
     private final Signal<Integer> signal = Signals.of(-1);
@@ -170,6 +172,36 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
         return details.fillWidth();
     }
 
+    private void loadTarget(String wireTarget) {
+        boolean display=wireTarget.startsWith("display/");
+        targetType.set(display?TargetType.DISPLAY:TargetType.NETWORK);
+        target.set(wireTarget.startsWith("network/") || display ? wireTarget.substring(8) : wireTarget);
+    }
+
+    private String wireTarget() {
+        String id=target.get().strip();
+        if (id.isEmpty()) return "";
+        if (targetType.get()==TargetType.DISPLAY)
+            return "display/"+com.nstut.simplyscreens.control.ControllerConfig.parseId(id);
+        return com.nstut.simplyscreens.ScreenNetworkService.network(id);
+    }
+
+    private UIComponent targetEditor() {
+        var selector=Ui.select(targetType)
+                .option(tr("target_network"),TargetType.NETWORK)
+                .option(tr("target_display"),TargetType.DISPLAY)
+                .onChange(type -> target.set(""))
+                .width(Math.max(96,Math.min(180,width-100)));
+        return Ui.column(
+                Ui.row(Ui.text(tr("target_type")).flex(),selector.key("controller.target_type"))
+                        .gap(6).align(Alignment.CENTER).fillWidth(),
+                Ui.text(() -> tr(targetType.get()==TargetType.DISPLAY?"target_uuid":"target_id")).wrap(),
+                Ui.textField(target).maxLength(120).fillWidth().key("controller.target_id"),
+                Ui.text(() -> tr(targetType.get()==TargetType.DISPLAY?"target_display_help":"target_network_help")).wrap().fillWidth(),
+                Ui.text(tr("target_unlink")).wrap().fillWidth()
+        ).gap(4).fillWidth();
+    }
+
     private void pollStatus() {
         try {
             long id=REQUEST_IDS.incrementAndGet();
@@ -188,7 +220,7 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
         try {
             long id = REQUEST_IDS.incrementAndGet();
             var req = new ControllerWire.Request(id, revision, write,
-                    write ? target.get().strip() : "", write ? action.get() : "", write ? value.get().strip() : "");
+                    write ? wireTarget() : "", write ? action.get() : "", write ? value.get().strip() : "");
             pending = id; ticks = 0;
             PacketRegistries.sendToServer(new ScreenControllerC2SPacket(pos, req.json()));
         } catch (RuntimeException invalid) { feedback.set("invalid"); pending = 0; if(uiRuntime()!=null)uiRuntime().requestLayout(); }
@@ -208,7 +240,7 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
                 if(view.permitted() && view.revision()!=revision) feedback.set("changed");
             } else {
                 pending=0; revision=view.revision();
-                target.set(view.target()); action.set(view.action()); value.set(view.value());
+                loadTarget(view.target()); action.set(view.action()); value.set(view.value());
                 feedback.set(view.success()?"":"rejected_config");
             }
             permitted=view.permitted();
@@ -242,8 +274,7 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
                 Ui.row(Ui.heading(Component.translatable("block.simply_screens.screen_controller")).flex(),
                         buildThemeToggle().key("controller.theme"))
                         .gap(8).align(Alignment.CENTER).fillWidth().key("controller.header"),
-                Ui.text(tr("target_help")).wrap(),
-                Ui.textField(target).maxLength(128).fillWidth(),
+                targetEditor(),
                 Ui.row(Ui.text(tr("mode_label")).flex(),
                         Ui.secondaryButton(() -> tr("mode_selected", modeName(action.get())), this::openModePicker)
                                 .width(Math.max(96, Math.min(180, width-100)))

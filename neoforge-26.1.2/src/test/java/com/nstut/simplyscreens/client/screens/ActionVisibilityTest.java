@@ -342,11 +342,12 @@ class ActionVisibilityTest {
                     1,2,true,true,"network/original","NEXT","",0,"ready").json());
             @SuppressWarnings("unchecked")
             var draft=(com.nstut.openui.state.Signal<String>)target.get(screen);
-            draft.set("network/draft");
+            assertEquals("original",draft.get());
+            draft.set("draft");
             poll.setLong(screen,2);
             screen.updateController(BlockPos.ZERO,new com.nstut.simplyscreens.control.ControllerWire.View(
                     2,3,true,true,"network/remote","PAUSE","",15,"ready").json());
-            assertEquals("network/draft",draft.get());
+            assertEquals("draft",draft.get());
             assertEquals(2L,revision.getLong(screen));
             assertEquals(15,((com.nstut.openui.state.Signal<?>)signal.get(screen)).get());
             assertEquals("changed",((com.nstut.openui.state.Signal<?>)feedback.get(screen)).get());
@@ -354,7 +355,48 @@ class ActionVisibilityTest {
             screen.updateController(BlockPos.ZERO,new com.nstut.simplyscreens.control.ControllerWire.View(
                     3,0,false,false,"","STOP","",0,"denied").json());
             assertEquals(-1,((com.nstut.openui.state.Signal<?>)signal.get(screen)).get());
-            assertEquals("network/draft",draft.get());
+            assertEquals("draft",draft.get());
+        } finally {
+            if(previous==null)System.clearProperty("simplyscreens.ui.config.dir");
+            else System.setProperty("simplyscreens.ui.config.dir",previous);
+        }
+    }
+
+    @Test
+    void targetEditorRoundTripsPlainIdsWithoutExposingRoutingPrefixes() throws Exception {
+        String previous=System.getProperty("simplyscreens.ui.config.dir");
+        System.setProperty("simplyscreens.ui.config.dir",preferences.toString());
+        try {
+            var screen=new ScreenControllerScreen(BlockPos.ZERO);
+            screen.width=320;screen.height=240;
+            var target=ScreenControllerScreen.class.getDeclaredField("target");
+            target.setAccessible(true);
+            var load=ScreenControllerScreen.class.getDeclaredMethod("loadTarget",String.class);
+            var wire=ScreenControllerScreen.class.getDeclaredMethod("wireTarget");
+            load.setAccessible(true);wire.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            var id=(com.nstut.openui.state.Signal<String>)target.get(screen);
+            load.invoke(screen,"network/1");
+            assertEquals("1",id.get());
+            assertEquals("network/1",wire.invoke(screen));
+            String uuid=UUID.randomUUID().toString();
+            load.invoke(screen,"display/"+uuid);
+            assertEquals(uuid,id.get());
+            assertEquals("display/"+uuid,wire.invoke(screen));
+            var root=screen.buildUI();
+            try {
+                assertNotNull(findKey(root,"controller.target_id"));
+                var selector=(com.nstut.openui.controls.Select<?>)findKey(root,"controller.target_type");
+                assertNotNull(selector);
+                assertEquals("DISPLAY",selector.getValue().toString());
+            } finally {root.dispose();}
+            id.set("not-a-uuid");
+            assertThrows(java.lang.reflect.InvocationTargetException.class,()->wire.invoke(screen));
+            id.set("");
+            assertEquals("",wire.invoke(screen));
+            load.invoke(screen,"");
+            assertEquals("",id.get());
+            assertEquals("",wire.invoke(screen));
         } finally {
             if(previous==null)System.clearProperty("simplyscreens.ui.config.dir");
             else System.setProperty("simplyscreens.ui.config.dir",previous);
