@@ -1,7 +1,15 @@
-// The standalone PacketWeave mod owns com.nstut.packetweave at runtime.
-// Compile and test against the exact pinned source, but never shade, include,
-// copy, or relocate it into a Screens artifact.
+// Compile/test against the pinned source-built API artifact, never bundle it.
+// Loom may flatten project dependencies and lose their producer task metadata.
+evaluationDependsOn(':packetweave-api')
+def packetWeaveApiJar = project(':packetweave-api').tasks.named('jar', Jar)
+def packetWeaveApiFiles = files(packetWeaveApiJar.flatMap { it.archiveFile }).builtBy(packetWeaveApiJar)
 dependencies {
-    compileOnly project(':packetweave-api')
-    testImplementation project(':packetweave-api')
+    compileOnly packetWeaveApiFiles
+    testImplementation packetWeaveApiFiles
+}
+tasks.withType(JavaCompile).configureEach {
+    dependsOn packetWeaveApiJar
+}
+tasks.withType(Test).configureEach {
+    dependsOn packetWeaveApiJar
 }
