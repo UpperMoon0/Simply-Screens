@@ -208,6 +208,7 @@ class ActionVisibilityTest {
                     root.layoutTree(font,0,0,size[0],size[1]);
                     var opener=(ButtonWidget)findKey(root,"controller.mode");
                     assertNotNull(opener);
+                    assertNull(opener.tooltip(), "Selected mode explanation belongs inline");
                     assertNull(findKey(root,"controller.value"));
                     var actionField=ScreenControllerScreen.class.getDeclaredField("action");
                     actionField.setAccessible(true);
@@ -232,13 +233,29 @@ class ActionVisibilityTest {
                             assertNotNull(button.tooltip(),option.name());
                             assertEquals(java.util.Collections.emptyList(),ActionAudit.inspect(button,Role.SECONDARY),option.name());
                         }
+                        assertNotNull(findKey(dialog,"controller.mode_search"));
+                        var scroll=(com.nstut.openui.controls.ScrollView)findKey(dialog,"controller.choices");
+                        var choices=(com.nstut.openui.api.VStack)scroll.content();
+                        ScreenControllerScreen.filterModeChoices(choices,"no_such_mode_123");
+                        assertTrue(findKey(dialog,"controller.mode_empty").isVisible());
+                        assertEquals(1,ActionAudit.buttons(dialog).size(),"Only Close remains visible");
+                        ScreenControllerScreen.filterModeChoices(choices,choice.name().toLowerCase(java.util.Locale.ROOT));
+                        assertFalse(findKey(dialog,"controller.mode_empty").isVisible());
                         var selected=(ButtonWidget)findKey(dialog,"controller.mode."+choice.name());
+                        assertTrue(selected.isVisible());
+                        // Clearing search restores all choices.
+                        ScreenControllerScreen.filterModeChoices(choices,"");
+                        assertEquals(com.nstut.simplyscreens.control.ControllerSignal.Action.values().length+1,ActionAudit.buttons(dialog).size());
+                        ScreenControllerScreen.filterModeChoices(choices,choice.name());
+                        runtime.overlays().layout(font,0,0,size[0],size[1]);
                         assertTrue(selected.keyPressed(257,0,0));
                         assertEquals(0,runtime.overlays().size());
                         assertEquals(choice.name(),action.get());
                         assertEquals("",value.get());
                         root.layoutTree(font,0,0,size[0],size[1]);
                         assertNotNull(findKey(root,"controller.mode_help"));
+                        assertNull(findKey(root,"controller.mode_help").tooltip());
+                        assertNull(opener.tooltip());
                         assertEquals(choice.name().startsWith("SELECT_"),findKey(root,"controller.value")!=null,choice.name());
                     }
                 }

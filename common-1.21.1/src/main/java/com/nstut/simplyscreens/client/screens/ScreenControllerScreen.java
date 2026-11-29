@@ -2,7 +2,10 @@ package com.nstut.simplyscreens.client.screens;
 
 import com.nstut.openui.api.UIComponent;
 import com.nstut.openui.api.ButtonWidget;
+import com.nstut.openui.api.VStack;
+import com.nstut.openui.state.Subscription;
 import com.nstut.openui.controls.Dialog;
+import com.nstut.openui.controls.ScrollView;
 import com.nstut.openui.overlay.OverlayHandle;
 import com.nstut.openui.api.Ui;
 import com.nstut.openui.layout.Alignment;
@@ -58,27 +61,78 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
         }
     }
 
+    // The filter owns no subscription beyond the lifetime of this picker.
     private void openModePicker() {
         OverlayHandle[] handle = {null};
-        java.util.List<UIComponent> rows = new java.util.ArrayList<>();
-        for (ControllerSignal.Action mode : MODES) {
+        Signal<String> query = Signals.of("");
+        VStack choices = new VStack() {
+            private Subscription searchSubscription = Subscription.EMPTY;
+            @Override protected void onMount() {
+                super.onMount();
+                searchSubscription = query.subscribe(term -> {
+                    filterModeChoices(this, term);
+                    if (parent() instanceof ScrollView) ((ScrollView) parent()).scrollTo(0);
+                });
+                filterModeChoices(this, query.get());
+            }
+            @Override protected void onUnmount() {
+                searchSubscription.close();
+                searchSubscription = Subscription.EMPTY;
+                super.onUnmount();
+            }
+        };
+        choices.gap(4).fillWidth();
+        ButtonWidget selectedOption = null;
+        for (var mode : MODES) {
+
             String id = mode.name();
             ButtonWidget option = Ui.secondaryButton(modeName(id), () -> {
                 chooseMode(mode);
                 handle[0].close();
             });
+
             option.alignLeft().activeIndicator();
             option.setActive(id.equals(action.get()));
-            rows.add(option.fillWidth().tooltip(modeHelp(id)).key("controller.mode."+id));
+            option.fillWidth().tooltip(modeHelp(id)).key("controller.mode."+id);
+            choices.addChild(option);
+            if (id.equals(action.get())) selectedOption = option;
         }
-        var choices = Ui.column(rows.toArray(new UIComponent[0])).gap(4).fillWidth();
+        var empty = Ui.text(tr("mode_empty")).wrap().key("controller.mode_empty");
+        empty.setVisible(false);
+        choices.addChild(empty);
+        ScrollView scroll = Ui.scroll(choices);
+        scroll.height(Math.max(24, Math.min(260, height-126))).fillWidth().key("controller.choices");
+        if (selectedOption != null) scroll.reveal(selectedOption);
         var card = Ui.card(Ui.column(
                 Ui.heading(tr("mode_picker")),
-                Ui.scroll(choices).height(Math.max(36, Math.min(260, height-100))).fillWidth().key("controller.mode_choices"),
+                Ui.textField(query).maxLength(96).placeholder(tr("mode_search").getString()).fillWidth().key("controller.mode_search"),
+                scroll,
                 Ui.closeButton(tr("close"), () -> handle[0].close()).fillWidth()
         ).gap(6)).padding(12);
         card.width(Math.max(100, Math.min(300, width-24)));
         handle[0] = Dialog.show(uiRuntime().overlays(), card);
+    }
+
+    static void filterModeChoices(VStack choices, String query) {
+        String term = query.trim().toLowerCase(java.util.Locale.ROOT);
+        UIComponent empty = null;
+        boolean found = false;
+        for (UIComponent child : choices.children()) {
+            if ("controller.mode_empty".equals(child.key())) {
+                empty = child;
+                continue;
+            }
+            if (!(child instanceof ButtonWidget)) continue;
+            ButtonWidget option = (ButtonWidget) child;
+            String searchable = (option.getLabel().getString() + " " + option.tooltip().getString()
+                    + " " + option.key().substring("controller.mode.".length())).toLowerCase(java.util.Locale.ROOT);
+            boolean match = true;
+            for (String word : term.split("\\s+"))
+                if (!searchable.contains(word)) { match = false; break; }
+            option.setVisible(match);
+            found |= match;
+        }
+        if (empty != null) empty.setVisible(!found);
     }
 
     private UIComponent modeDetails(String mode) {
@@ -130,7 +184,7 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
                 Ui.row(Ui.text(tr("mode_label")).flex(),
                         Ui.secondaryButton(() -> tr("mode_selected", modeName(action.get())), this::openModePicker)
                                 .width(Math.max(96, Math.min(180, width-100)))
-                                .tooltip(tr("mode_picker_help")).key("controller.mode"))
+                                .key("controller.mode"))
                         .gap(6).align(Alignment.CENTER).fillWidth(),
                 modeDetails(),
                 Ui.row(Ui.confirmButton(tr("save"), () -> request(true)),
