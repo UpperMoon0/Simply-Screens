@@ -24,6 +24,9 @@ public class SimplyScreensImpl {
         ItemRegistries.ITEMS.register();
 
         modEventBus.addListener(this::onCommonSetup);
+        if (net.neoforged.fml.ModList.get().isLoaded("computercraft"))
+            ScreenPeripheralRegistration.register(modEventBus);
+
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.RegisterCommandsEvent event) ->
                 com.nstut.simplyscreens.api.ScreenCommands.register(event.getDispatcher()));
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) ->

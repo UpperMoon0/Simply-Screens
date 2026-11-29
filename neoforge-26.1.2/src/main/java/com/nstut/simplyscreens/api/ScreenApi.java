@@ -120,6 +120,28 @@ public final class ScreenApi {
         return List.copyOf(allowed.subList(0, Math.min(allowed.size(), 512)));
     }
 
+    /** Anonymous computers can list only legacy public assets, never an owner's gallery. */
+    public static List<ImageInfo> automationLibrary(MinecraftServer server, String key) {
+        if (!ready(server)) return List.of();
+        var status = control().status(key, Actor.automation());
+        if (status == null || !status.canControl() || status.viewPolicy() != ScreenNetworkService.Policy.PUBLIC)
+            return List.of();
+        List<ImageInfo> allowed = new ArrayList<>();
+        for (ImageMetadata media : ServerImageManager.getImageList(server)) {
+            UUID id;
+            try { id = UUID.fromString(media.getId()); } catch (RuntimeException invalid) { continue; }
+            if (canReadMetadata(Actor.automation(), media))
+                allowed.add(new ImageInfo(id, media.getName()));
+        }
+        allowed.sort(Comparator.comparing(ImageInfo::displayName).thenComparing(ImageInfo::id));
+        return List.copyOf(allowed.subList(0, Math.min(allowed.size(), 512)));
+    }
+
+    public static List<ScreenControlService.AutomationSlide> automationPlaylist(MinecraftServer server, String key) {
+        if (!ready(server)) return List.of();
+        return control().automationPlaylist(key, id -> canUseImage(server, Actor.automation(), id));
+    }
+
     /** Inspect only an already-loaded block entity in a named dimension; never load a chunk. */
     public static DisplayInfo display(MinecraftServer server, ServerPlayer player,
                                       String dimension, BlockPos pos) {

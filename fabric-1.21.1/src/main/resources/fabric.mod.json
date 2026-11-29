@@ -34,6 +34,7 @@
     "packetweave": ">=${packetweave_version}"
   },
   "suggests": {
+    "computercraft": ">=1.120.2",
     "patchouli": "*",
     "sable": ">=2.0.5",
     "openui_mc": ">=0.0.14"

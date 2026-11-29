@@ -130,6 +130,17 @@ class ScreenControlServiceTest {
         assertNull(api.status("network/missing", owningPlayer));
     }
 
+    @Test void automationPlaylistDoesNotExposePrivateUnusedMediaOrHiddenPlayback() {
+        UUID saved = playlist();
+        assertTrue(api.play(owningPlayer, key, owner, saved, id -> true));
+        var filtered = api.automationPlaylist(key, id -> id.equals(image));
+        assertEquals(List.of(new ScreenControlService.AutomationSlide(1, image, 1000)), filtered);
+        assertEquals(List.of(), api.automationPlaylist(key, id -> false));
+        assertEquals(List.of(), api.automationPlaylist("network/missing", id -> true));
+        assertTrue(networks.access(key, owningPlayer, networks.snapshot(key).revision(), "VIEW", "OWNER_ONLY"));
+        assertEquals(List.of(), api.automationPlaylist(key, id -> true));
+    }
+
     @Test void playlistSourceAndEverySlideMustBeAuthorized() {
         UUID saved = playlist();
         assertFalse(api.play(visitor, key, owner, saved, id -> true));

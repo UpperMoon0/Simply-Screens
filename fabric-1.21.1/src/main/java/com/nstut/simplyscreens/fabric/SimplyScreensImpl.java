@@ -25,6 +25,9 @@ public class SimplyScreensImpl implements ModInitializer {
         ItemRegistries.ITEMS.register();
 
         SimplyScreens.initCommon();
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("computercraft"))
+            ScreenPeripheralRegistration.register();
+
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 com.nstut.simplyscreens.api.ScreenCommands.register(dispatcher));
         ServerLifecycleEvents.SERVER_STARTED.register(server ->

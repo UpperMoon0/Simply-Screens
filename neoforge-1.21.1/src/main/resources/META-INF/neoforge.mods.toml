@@ -65,3 +65,11 @@ type = "optional"
 versionRange = "[0,)"
 ordering = "AFTER"
 side = "BOTH"
+
+# Optional CC:Tweaked peripheral; absence must not affect normal launches.
+[[dependencies.simply_screens]]
+modId = "computercraft"
+type = "optional"
+versionRange = "[1.120.2,)"
+ordering = "AFTER"
+side = "BOTH"

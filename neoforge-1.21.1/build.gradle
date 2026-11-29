@@ -122,3 +122,21 @@ apply from: file('../packetweave-runtime.gradle')
 apply from: file('../shader-runtime.gradle')
 
 apply from: file('../patchouli.gradle')
+
+// CC:Tweaked is optional at runtime and is never shadowed into the mod.
+sourceSets.main.java.srcDir(rootProject.file('cc-integration/src/main/java'))
+repositories {
+    maven {
+        url = 'https://maven.squiddev.cc'
+        content { includeGroup 'cc.tweaked' }
+    }
+}
+dependencies {
+    compileOnly "cc.tweaked:cc-tweaked-1.21.1-common-api:1.120.2"
+    compileOnly "cc.tweaked:cc-tweaked-1.21.1-forge-api:1.120.2"
+    if (providers.gradleProperty('screensComputerCraft').orElse('false').get().toBoolean()) {
+        modLocalRuntime "cc.tweaked:cc-tweaked-1.21.1-forge:1.120.2"
+        forgeRuntimeLibrary "cc.tweaked:cobalt:0.9.9"
+        forgeRuntimeLibrary "com.jcraft:jzlib:1.1.3"
+    }
+}

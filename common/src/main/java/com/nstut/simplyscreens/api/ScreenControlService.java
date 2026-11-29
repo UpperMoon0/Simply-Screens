@@ -24,6 +24,23 @@ public final class ScreenControlService {
                          long networkRevision, PlaybackSnapshot.Status playbackStatus,
                          int slideIndex, long offsetMillis, long playbackRevision, boolean canControl) { }
 
+    /** Sanitized slot metadata: never include private unused image IDs. */
+    public record AutomationSlide(int slot, UUID image, long durationMillis) { }
+
+    public List<AutomationSlide> automationPlaylist(String key, Predicate<UUID> mayReadImage) {
+        if (playlists == null || mayReadImage == null || !activeTarget(key)
+                || !networks.allowed(networks.accessKey(key), Actor.automation(), Permission.VIEW))
+            return List.of();
+        var slides = playlists.snapshot(key).slides();
+        List<AutomationSlide> result = new ArrayList<>();
+        for (int i = 0; i < slides.size(); i++) {
+            var slide = slides.get(i);
+            if (mayReadImage.test(slide.image()))
+                result.add(new AutomationSlide(i + 1, slide.image(), slide.durationMillis()));
+        }
+        return List.copyOf(result);
+    }
+
     private final ScreenNetworkService networks;
     private final ScreenPlaylistService playlists;
 

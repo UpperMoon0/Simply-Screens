@@ -45,5 +45,8 @@ public class SimplyScreensImpl {
 
     public void onCommonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(SimplyScreens::initCommon);
+        if (net.minecraftforge.fml.ModList.get().isLoaded("computercraft"))
+            event.enqueueWork(ScreenPeripheralRegistration::register);
+
     }
 }
