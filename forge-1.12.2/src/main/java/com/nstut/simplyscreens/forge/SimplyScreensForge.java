@@ -13,7 +13,7 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 import net.minecraft.block.Block;
 import net.minecraft.item.Item;
 import net.minecraft.server.MinecraftServer;
-@Mod(modid="simply_screens",name="Simply Screens",useMetadata=true,acceptedMinecraftVersions="[1.12.2]",dependencies="required-after:packetweave@[0.1.5,);after:openui_mc@[0.0.18,)")
+@Mod(modid="simply_screens",name="Simply Screens",useMetadata=true,acceptedMinecraftVersions="[1.12.2]",dependencies="required-after:packetweave@[0.1.5,);after:openui_mc@[0.0.19,)")
 public final class SimplyScreensForge {
  @SidedProxy(clientSide="com.nstut.simplyscreens.forge.ClientProxy",serverSide="com.nstut.simplyscreens.forge.CommonProxy") public static CommonProxy proxy;
  private MinecraftServer server;

@@ -37,7 +37,7 @@ side = "BOTH"
 [[dependencies.simply_screens]]
 modId = "openui_mc"
 type = "required"
-versionRange = "[0.0.18,)"
+versionRange = "[0.0.19,)"
 ordering = "AFTER"
 side = "CLIENT"
 

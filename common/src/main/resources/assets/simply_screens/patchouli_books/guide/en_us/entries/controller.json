@@ -37,7 +37,7 @@
     {
       "type": "patchouli:text",
       "title": "Pulse Actions",
-      "text": "NEXT, PREVIOUS, PAUSE, RESUME, TOGGLE, STOP, RESTART and BLANK react to a rising redstone edge. BLANK clears the selected image and cancels playback."
+      "text": "NEXT, PREVIOUS, PAUSE, RESUME, TOGGLE, STOP, RESTART and BLANK run once when redstone power turns on. Turn power off and on again to repeat. BLANK clears the selected image and cancels playback."
     },
     {
       "type": "patchouli:text",
