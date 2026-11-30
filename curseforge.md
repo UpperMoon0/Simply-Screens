@@ -9,6 +9,8 @@ Simply Screens adds configurable screen blocks that display images from your loc
 - **Synchronized Screen Networks:** Link multiple screens across your world using a shared **Screen ID** so all connected screens display the same image simultaneously.
 - **Aspect Ratio Control:** Toggle between stretching the image to fill the screen or maintaining its original aspect ratio.
 - **Ownership and Access:** Own displays and networks, trust players, transfer ownership, and choose separate view/control policies. Manage these settings in the existing Settings tab.
+- **Screen Controllers:** Link a controller to a Screen ID or standalone/local-override display. Choose redstone pulse, analog slideshow selection, or continuous enable/blank; access rules still apply.
+- **Optional ComputerCraft:** On supported builds, CC:Tweaked peripherals expose permission-checked image and slideshow automation. See the [Lua API](https://github.com/UpperMoon0/Simply-Screens/blob/main/docs/cc_api.md) for the supported target list.
 - **Local Image Override:** Show different content on one linked display without changing the network. Aspect ratio remains local to each display.
 - **Local File Uploads:** Upload PNG, JPG, and JPEG images directly from your computer via an in-game file picker.
 - **Safe Web Downloads:** Download images directly from URLs with built-in security protections.
@@ -25,11 +27,7 @@ Simply Screens adds configurable screen blocks that display images from your loc
 
 ## Supported Platforms
 
-- Fabric 1.20.1
-- Forge 1.20.1
-- Fabric 1.21.1
-- NeoForge 1.21.1
-- NeoForge 26.1.2
+Choose the released file matching both your Minecraft version and loader. See the [controller and integration target matrix](https://github.com/UpperMoon0/Simply-Screens#screen-automation-and-target-support) for differences between native and standalone adapters. Not every target includes CC:Tweaked integration.
 
 ## Required Dependencies
 
