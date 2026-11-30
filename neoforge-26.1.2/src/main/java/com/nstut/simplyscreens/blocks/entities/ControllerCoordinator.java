@@ -35,15 +35,13 @@ public final class ControllerCoordinator {
     }
     private static boolean eligible(ScreenControllerBlockEntity c, MinecraftServer server) {
         if (!live(c, server)) return false;
-        if (!c.config().linked()) { c.status("unlinked"); return false; }
-        if (!ScreenApi.controllerAllowed(server, c.actor(), c.config().target())) { c.status("denied_or_missing"); return false; }
-        c.status("ready"); return true;
+        return c.refreshEligibility(server);
     }
     public static void flush(MinecraftServer server) {
         LOADED.removeIf(c -> !live(c, server));
         Map<String, Gate> gates = new HashMap<>();
         for (var c : LOADED) {
-            if (!c.config().action().continuous() || !eligible(c, server)) continue;
+            if (!eligible(c, server) || !c.config().action().continuous()) continue;
             Gate gate = gates.computeIfAbsent(c.config().target(), ignored -> new Gate());
             if (c.config().action() == ControllerSignal.Action.ENABLE) {
                 gate.enablePresent = true; gate.enabled |= c.signal() > 0;

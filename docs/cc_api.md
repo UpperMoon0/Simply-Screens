@@ -1,6 +1,6 @@
 # Optional ComputerCraft integration (development)
 
-This API is implemented for review in the stacked automation PR. Native
+This API is implemented in the 0.10.3 candidate on Fabric/Forge 1.20.1 and Fabric/NeoForge 1.21.1 only. Other targets have controller adapters but no CC peripheral registration. Native
 compile and real Lua acceptance are required before advertising release support.
 
 CC:Tweaked discovers only live screen anchors as `simply_screen`. All calls

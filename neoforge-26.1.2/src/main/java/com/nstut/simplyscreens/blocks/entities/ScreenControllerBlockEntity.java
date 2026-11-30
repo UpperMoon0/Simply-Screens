@@ -54,7 +54,7 @@ public final class ScreenControllerBlockEntity extends BlockEntity {
                 success = true;
             }
         }
-        if (permitted && config.linked() && !ScreenApi.controllerAllowed(((ServerLevel)level).getServer(), actor, config.target())) status = "denied_or_missing";
+        if (permitted) refreshEligibility(((ServerLevel)level).getServer());
         ControllerConfig shown = permitted ? config : ControllerConfig.UNLINKED;
         return new ControllerWire.View(request.requestId(), permitted ? revision : 0, permitted, success,
                 shown.target(), shown.action().name(), shown.value(), permitted ? signal : 0, permitted ? status : "denied");
@@ -72,6 +72,17 @@ public final class ScreenControllerBlockEntity extends BlockEntity {
     int signal() { return signal; }
     UUID actor() { return actor; }
     void status(String status) { this.status = status; }
+    String status() { return status; }
+    boolean refreshEligibility(net.minecraft.server.MinecraftServer server) {
+        if (!config().linked()) { status("unlinked"); return false; }
+        if (!ScreenApi.controllerAllowed(server, actor(), config().target())) {
+            status("denied_or_missing"); return false;
+        }
+        // Keep the last rejected action while access stays valid, but clear it
+        // after an eligibility transition. Never synthesize a pulse on recovery.
+        if (!"action_rejected".equals(status)) status("ready");
+        return true;
+    }
     @Override public void setRemoved() {
         ControllerCoordinator.remove(this); initialized = false; super.setRemoved();
     }

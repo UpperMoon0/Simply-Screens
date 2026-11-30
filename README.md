@@ -32,6 +32,21 @@ Sable integration is optional on supported Fabric and NeoForge builds. Check the
   - Per-player upload concurrency and rate limits, bounded processing queues, and full image decode checks.
   - Atomic registry operations with automated `.bak` backups and crash recovery.
 
+## Screen automation and target support
+
+The candidate adds craftable controllers linked to a network Screen ID or individual standalone/local-override display. Rising edges trigger configured pulse actions; analog selection and continuous enable/blank are separate modes. Permission and target availability are revalidated even while the redstone signal is unchanged. Recovery does not replay a missed pulse.
+
+| Minecraft / loader | Controller implementation | Optional CC:Tweaked peripheral |
+| --- | --- | --- |
+| Forge 1.12.2 | Legacy adapter | No |
+| Fabric / Forge 1.16.5 | Legacy adapter | No |
+| Fabric / Forge 1.20.1 | Native | Yes |
+| Fabric / NeoForge 1.21.1 | Native | Yes |
+| NeoForge 26.1.2 | Native | No |
+| Fabric / NeoForge 26.2 | Generated modern adapter | No |
+
+Implementation availability is not live acceptance. See [controller behavior](docs/screen-automation-design.md), [Lua API](docs/cc_api.md) and [target verification](docs/requested-generations.md). CC is optional and not bundled.
+
 ## Installation and upgrades
 
 Install the artifact matching **both** your Minecraft version and loader. The following mods are required:
