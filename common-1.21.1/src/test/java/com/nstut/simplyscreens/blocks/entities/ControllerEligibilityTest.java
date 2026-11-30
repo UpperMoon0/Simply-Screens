@@ -14,6 +14,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ControllerEligibilityTest {
+    @org.junit.jupiter.api.BeforeAll static void bootstrap() {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+    }
     @Test void idlePulseRevalidatesPermissionAndMissingTargetWithoutReplaying() {
         var server=mock(MinecraftServer.class);
         var level=mock(ServerLevel.class);
