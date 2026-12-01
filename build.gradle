@@ -5,7 +5,7 @@ plugins {
 }
 
 architectury {
-    minecraft = rootProject.findProperty('minecraft_version')
+    minecraft = gradle.ext.mcVersionMapping[':common']
 }
 
 allprojects {
