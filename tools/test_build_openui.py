@@ -89,6 +89,12 @@ class BuildOpenUiTest(unittest.TestCase):
                 self.assertEqual(1, run.call_count)
 
 
+    def test_target_scope_retains_shared_fabric_compile_dependencies(self):
+        self.assertEqual(("fabric-1.20.1", "forge-1.20.1"), build_openui.required_targets("forge-1.20.1"))
+        self.assertEqual(("fabric-1.21.1", "neoforge-1.21.1"), build_openui.required_targets("neoforge-1.21.1"))
+        self.assertEqual(("neoforge-26.1.2",), build_openui.required_targets("neoforge-26.1.2"))
+        self.assertEqual(build_openui.TARGETS, build_openui.required_targets(None))
+
     def test_expected_artifacts_cover_every_supported_target(self):
         paths = build_openui.artifact_paths("0.0.8", Path("/m2"))
         self.assertEqual(len(build_openui.TARGETS), len(paths))

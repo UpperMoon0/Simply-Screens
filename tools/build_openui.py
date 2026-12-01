@@ -51,16 +51,28 @@ def required_version() -> str:
     return property_value(ROOT / "gradle.properties", "openui_version")
 
 
-def artifact_paths(version: str, maven_root: Path) -> tuple[Path, ...]:
+def required_targets(target: str | None) -> tuple[str, ...]:
+    if target is None:
+        return TARGETS
+    if target == "forge-1.20.1":
+        return ("fabric-1.20.1", target)
+    if target == "neoforge-1.21.1":
+        return ("fabric-1.21.1", target)
+    if target not in TARGETS:
+        raise ValueError(f"Unsupported OpenUI target: {target}")
+    return (target,)
+
+
+def artifact_paths(version: str, maven_root: Path, targets: tuple[str, ...] = TARGETS) -> tuple[Path, ...]:
     return tuple(
         maven_root / "com" / "nstut" / f"openui-mc-{target}" / version
         / f"openui-mc-{target}-{version}.jar"
-        for target in TARGETS
+        for target in targets
     )
 
 
-def verify_artifacts(version: str, maven_root: Path) -> None:
-    missing = [path for path in artifact_paths(version, maven_root) if not path.is_file()]
+def verify_artifacts(version: str, maven_root: Path, targets: tuple[str, ...] = TARGETS) -> None:
+    missing = [path for path in artifact_paths(version, maven_root, targets) if not path.is_file()]
     if missing:
         formatted = "\n".join(f"  - {path}" for path in missing)
         raise RuntimeError(f"OpenUI Maven-local cache is incomplete:\n{formatted}")
@@ -109,7 +121,7 @@ def transient_failure(output: str) -> bool:
     return any(marker in lowered for marker in TRANSIENT_MARKERS)
 
 
-def build(project: Path, attempts: int, retry_delay: float) -> None:
+def build(project: Path, attempts: int, retry_delay: float, targets: tuple[str, ...] = TARGETS) -> None:
     required = required_version()
     actual = property_value(project / "gradle.properties", "mod_version")
     if actual != required:
@@ -121,7 +133,7 @@ def build(project: Path, attempts: int, retry_delay: float) -> None:
     # Architectury/Loom transform state must not cross Minecraft versions in
     # one Gradle invocation. The release workflow already publishes separately.
     # Override the pinned source's org.gradle.parallel=true as well.
-    for target in TARGETS:
+    for target in targets:
         command = gradle_command(project, target)
         for attempt in range(1, attempts + 1):
             print(f"OpenUI {target} publish attempt {attempt}/{attempts}", flush=True)
@@ -141,15 +153,17 @@ def main() -> int:
     parser.add_argument("--attempts", type=int, default=3)
     parser.add_argument("--retry-delay", type=float, default=5.0)
     parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--target", choices=TARGETS, help="Prepare only this loader and any shared compile dependency")
     args = parser.parse_args()
     if args.attempts < 1:
         parser.error("--attempts must be at least 1")
 
     version = required_version()
+    targets = required_targets(args.target)
     if not args.verify_only:
-        build(args.project.resolve(), args.attempts, args.retry_delay)
-    verify_artifacts(version, args.maven_root.expanduser().resolve())
-    print(f"Verified all {len(TARGETS)} OpenUI {version} Maven-local artifacts.")
+        build(args.project.resolve(), args.attempts, args.retry_delay, targets)
+    verify_artifacts(version, args.maven_root.expanduser().resolve(), targets)
+    print(f"Verified {len(targets)} OpenUI {version} Maven-local artifacts.")
     return 0
 
 
