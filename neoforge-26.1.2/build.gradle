@@ -69,6 +69,11 @@ sourceSets.test.java.srcDir('../common/src/test/java')
 
 repositories {
     mavenLocal()
+    maven {
+        name = 'OpenUIPublicMaven'
+        url = 'https://nstut.cloud/maven'
+        content { includeModuleByRegex 'com\\.nstut', 'openui-mc-.+' }
+    }
     maven { url = 'https://maven.architectury.dev/' }
 }
 
