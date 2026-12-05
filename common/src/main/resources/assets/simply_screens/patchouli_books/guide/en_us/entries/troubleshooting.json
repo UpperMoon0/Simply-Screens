@@ -43,6 +43,16 @@
       "type": "patchouli:text",
       "title": "Server Configuration",
       "text": "Keep backups of worlds, image files, and registry data before upgrades."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Blank or Stopped?",
+      "text": "Check slideshow status and local overrides. On controller-enabled versions, an unpowered ENABLE gate or powered CONTINUOUS_BLANK gate can hide the output."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Controller Rejected",
+      "text": "Check the target ID, existing slideshow, configuring player’s access and image or playlist UUID. Refresh the controller to read the server’s status."
     }
   ]
 }

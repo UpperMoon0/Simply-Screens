@@ -13,15 +13,15 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 import net.minecraft.block.Block;
 import net.minecraft.item.Item;
 import net.minecraft.server.MinecraftServer;
-@Mod(modid="simply_screens",name="Simply Screens",useMetadata=true,acceptedMinecraftVersions="[1.12.2]",dependencies="required-after:packetweave@[0.1.5,);after:openui_mc@[0.0.15,)")
+@Mod(modid="simply_screens",name="Simply Screens",useMetadata=true,acceptedMinecraftVersions="[1.12.2]",dependencies="required-after:packetweave@[0.1.5,);after:openui_mc@[0.0.20,)")
 public final class SimplyScreensForge {
  @SidedProxy(clientSide="com.nstut.simplyscreens.forge.ClientProxy",serverSide="com.nstut.simplyscreens.forge.CommonProxy") public static CommonProxy proxy;
  private MinecraftServer server;
  @Mod.EventHandler public void preInit(FMLPreInitializationEvent event) {
   MinecraftForge.EVENT_BUS.register(this);com.nstut.simplyscreens.compat.NetworkManager.init();SimplyScreens.initCommon();
-  GameRegistry.registerTileEntity(com.nstut.simplyscreens.blocks.entities.ScreenBlockEntity.class,new net.minecraft.util.ResourceLocation("simply_screens","screen"));proxy.initialize();
+  GameRegistry.registerTileEntity(com.nstut.simplyscreens.blocks.entities.ScreenBlockEntity.class,new net.minecraft.util.ResourceLocation("simply_screens","screen"));GameRegistry.registerTileEntity(com.nstut.simplyscreens.blocks.entities.ScreenControllerBlockEntity.class,new net.minecraft.util.ResourceLocation("simply_screens","screen_controller"));proxy.initialize();
  }
- @SubscribeEvent public void blocks(RegistryEvent.Register<Block> event) { event.getRegistry().register(com.nstut.simplyscreens.blocks.BlockRegistries.SCREEN.get()); }
+ @SubscribeEvent public void blocks(RegistryEvent.Register<Block> event) { event.getRegistry().register(com.nstut.simplyscreens.blocks.BlockRegistries.SCREEN.get()); event.getRegistry().register(com.nstut.simplyscreens.blocks.BlockRegistries.SCREEN_CONTROLLER.get()); }
  @SubscribeEvent public void recipes(RegistryEvent.Register<net.minecraft.item.crafting.IRecipe> event) {
   if(!net.minecraftforge.fml.common.Loader.isModLoaded("patchouli"))return;
   net.minecraft.item.Item guide=net.minecraft.item.Item.getByNameOrId("patchouli:guide_book");if(guide==null)return;
@@ -29,7 +29,7 @@ public final class SimplyScreensForge {
   net.minecraft.util.NonNullList<net.minecraft.item.crafting.Ingredient> ingredients=net.minecraft.util.NonNullList.from(net.minecraft.item.crafting.Ingredient.EMPTY,net.minecraft.item.crafting.Ingredient.fromItem(net.minecraft.init.Items.BOOK),net.minecraft.item.crafting.Ingredient.fromItem(net.minecraft.init.Items.QUARTZ));
   event.getRegistry().register(new net.minecraft.item.crafting.ShapelessRecipes("simply_screens",result,ingredients).setRegistryName("simply_screens","guide_book"));
  }
- @SubscribeEvent public void items(RegistryEvent.Register<Item> event) { event.getRegistry().register(com.nstut.simplyscreens.items.ItemRegistries.SCREEN); }
+ @SubscribeEvent public void items(RegistryEvent.Register<Item> event) { event.getRegistry().register(com.nstut.simplyscreens.items.ItemRegistries.SCREEN); event.getRegistry().register(com.nstut.simplyscreens.items.ItemRegistries.SCREEN_CONTROLLER); }
  @Mod.EventHandler public void starting(FMLServerAboutToStartEvent event) { server=event.getServer();com.nstut.simplyscreens.compat.LifecycleEvent.SERVER_BEFORE_START.fire(server); }
  @Mod.EventHandler public void started(FMLServerStartingEvent event) { SimplyScreens.initializeScreens(com.nstut.simplyscreens.compat.NativeWorld.root(event.getServer()));event.registerServerCommand(new com.nstut.simplyscreens.api.ScreenCommands()); }
  @Mod.EventHandler public void stopping(FMLServerStoppingEvent event) { if(server!=null)com.nstut.simplyscreens.compat.LifecycleEvent.SERVER_STOPPING.fire(server); }

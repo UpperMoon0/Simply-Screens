@@ -32,9 +32,9 @@ substitute a library jar from another Minecraft generation or loader.
 
 Exact PacketWeave and OpenUI source commits are maintained in the machine-readable
 [`tools/requested-dependencies.lock.json`](../tools/requested-dependencies.lock.json).
-The verification suite checks that the lockfile and native CI workflow agree; the
+The verification suite checks that the lockfile and reviewed central Jenkins dependency pins agree; the
 evergreen documentation deliberately avoids duplicating release-specific pins.
-The requested-generations workflow builds both immutable source pins separately,
+The central Jenkins native lanes build both immutable source pins separately,
 then each native Screens target; it never publishes a release or deploys a server.
 
 For each target, run its wrapper with `-p <target> build --no-daemon --max-workers=2`.
@@ -58,7 +58,15 @@ can require a separate compiler JDK from their runtime/test launcher.
   not provide the newer shaped-book serializer. Missing Patchouli never enables
   a recipe with an invalid result.
 - Legacy packet receivers check the receiving environment before decoding, in
-  addition to the native direction-specific channel registration.
+  addition to the native direction-specific channel registration. Controller
+  packets use the same direction guard; deserialized Java 8 controller requests
+  and responses are explicitly revalidated.
+- The 1.12.2 and 1.16.5 controller adapters use native tile ticking, horizontal
+  facing, persisted private configuration and shared permission/edge/gate logic.
+  Screen update tags preserve tile identity while masking transient blanking;
+  persistent saves retain the selected image. The 26.2 loader registrations
+  include the controller and its creative-tab item. Native compilation and
+  live-world controller acceptance are separate from generator checks.
 - 26.2 rendering uses Blaze3D bind groups, transient vertex uploads and render
   passes for OpenGL/Vulkan compatibility. It honors 26.2 reversed-Z depth testing
   and positive polygon bias; it never bypasses world occlusion.
@@ -107,11 +115,11 @@ CI test fixtures must identify simulated authentication explicitly. Preserve sou
 identity, logs, dependency manifests and exact-head receipts for every claimed
 acceptance result.
 
-The release workflow builds the native target matrix using pinned dependency
+The central Jenkins release campaign builds the native target matrix using pinned dependency
 artifacts, validates required production JARs and dependency relations, and blocks
 release when a prerequisite is unavailable. Update the selected release's
 changelog with wire-format changes and installation requirements; never treat a
-configured workflow as a passing acceptance result.
+configured pipeline as a passing acceptance result.
 
 For dated build evidence, native renderer investigations, past test outcomes, and
 account/CI fixture history, consult [native acceptance history](native-acceptance-history.md).

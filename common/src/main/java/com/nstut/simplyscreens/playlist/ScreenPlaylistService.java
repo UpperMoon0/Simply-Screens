@@ -234,6 +234,25 @@ public final class ScreenPlaylistService {
         commitSession(key, next, true);
         return true;
     }
+    /** Select a canonical one-based slide, independent of the shuffled play order. */
+    public synchronized boolean selectSlot(String key, int slot, long expectedRevision) {
+        if (slot < 1 || !validPlaybackMutation(key, expectedRevision)) return false;
+        Session old = sessions.get(key);
+        if (old == null || old.announcement || slot > old.slides.size()) return false;
+        Session next = old.copy();
+        int cursor = next.order.indexOf(slot - 1);
+        if (cursor < 0) return false;
+        if (next.cursor == cursor && next.queuedSlide == null && next.status != Status.STOPPED) return true;
+        next.cursor = cursor;
+        next.queuedSlide = null;
+        next.advanceCanonicalOnce = false;
+        next.offset = 0;
+        if (next.status == Status.STOPPED) next.status = Status.PLAYING;
+        next.revision = increment(next.revision);
+        commitSession(key, next);
+        return true;
+    }
+
     public synchronized boolean command(String key, String action, long expectedRevision) {
         if (action == null || !validPlaybackMutation(key, expectedRevision)) return false;
         Session next = sessions.getOrDefault(key, new Session()).copy();

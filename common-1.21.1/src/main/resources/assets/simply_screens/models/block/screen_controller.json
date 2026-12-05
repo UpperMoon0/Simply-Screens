@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "simply_screens:block/screen_controller_front",
+    "side": "simply_screens:block/screen_side",
+    "top": "#side",
+    "bottom": "#side"
+  }
+}

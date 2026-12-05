@@ -48,6 +48,16 @@
       "type": "patchouli:text",
       "title": "Image access",
       "text": "Use images from your own library. Screen control and image-view permissions still apply.$(br2)Selecting a static gallery image ends that display’s current slideshow."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Stop Playback",
+      "text": "Stop ends playback and clears temporary slides. Start a saved list again or choose another static gallery image."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Playlist Management",
+      "text": "Use playlist actions to rename, duplicate or delete a saved list. Playlist names are limited to 64 characters. Saved lists are separate from running snapshots."
     }
   ]
 }

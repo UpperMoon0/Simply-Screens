@@ -16,8 +16,10 @@ class RequestedGenerationsTest(unittest.TestCase):
             ft=(fabric/name).read_text();gt=(forge/name).read_text()
             self.assertIn('extends com.nstut.simplyscreens.compat.FabricBlockEntity',ft)
             self.assertNotIn('getUpdatePacket()',ft)
-            self.assertIn('return save(new CompoundTag());',ft)
-            self.assertIn('return save(new CompoundNBT());',gt)
+            self.assertIn('CompoundTag tag = save(new CompoundTag());',ft)
+            self.assertIn('ControllerCoordinator.isBlanked(contentKey())) tag.remove("imageId");',ft)
+            self.assertIn('CompoundNBT tag = save(new CompoundNBT());',gt)
+            self.assertIn('ControllerCoordinator.isBlanked(contentKey())) tag.remove("imageId");',gt)
             self.assertNotIn('FabricBlockEntity',gt)
             helper=(forge/'com/nstut/simplyscreens/compat/LegacyBlockEntity.java').read_text()
             self.assertIn('onDataPacket(net.minecraft.network.NetworkManager network',helper)
@@ -66,6 +68,42 @@ class RequestedGenerationsTest(unittest.TestCase):
         self.assertIn('WorldRenderer;renderLevel(Lcom/mojang/blaze3d/matrix/MatrixStack;',transformed)
         self.assertIn('Lnet/minecraft/client/renderer/ActiveRenderInfo;',transformed)
         self.assertNotIn('com/mojang/math/Matrix4f',transformed)
+    def test_legacy_controller_assets_and_private_sync(self):
+        for loader in ('fabric', 'forge'):
+            with self.subTest(loader=loader), tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp); generated=root/'sources'; assets=root/'resources'
+                (legacy_screen_sources.generate if loader=='fabric' else forge_1165_sources.generate)(generated)
+                port_resources.generate('1.16.5',loader,assets)
+                package=generated/'com/nstut/simplyscreens'
+                tile=(package/'blocks/entities/ScreenControllerBlockEntity.java').read_text()
+                block=(package/'blocks/ScreenControllerBlock.java').read_text()
+                self.assertIn('public ScreenControllerBlockEntity()',tile)
+                self.assertIn('void tick()',tile)
+                self.assertIn('getBestNeighborSignal',tile)
+                self.assertIn('!player.isAlive()',tile)
+                tag=tile.split('getUpdateTag() {',1)[1].split('return tag;',1)[0]
+                for key in ('"id"', '"x"', '"y"', '"z"'):
+                    self.assertIn(key,tag)
+                for secret in ('"Owner"', '"Actor"', '"Target"', '"Value"'):
+                    self.assertNotIn(secret,tag)
+                self.assertNotIn('BlockEntityTicker',block)
+                self.assertIn('new ScreenControllerBlockEntity()',block)
+                recipe=json.loads((assets/'data/simply_screens/recipes/screen_controller.json').read_text())
+                self.assertEqual('simply_screens:screen_controller',recipe['result']['item'])
+                self.assertTrue((assets/'data/simply_screens/loot_tables/blocks/screen_controller.json').is_file())
+                for relative in ('blockstates/screen_controller.json','models/block/screen_controller.json',
+                                 'models/item/screen_controller.json','textures/block/screen_controller_front.png'):
+                    self.assertTrue((assets/'assets/simply_screens'/relative).is_file(),relative)
+
+    def test_26_2_controller_registrations_follow_native_targets(self):
+        for module in ('fabric-26.2','neoforge-26.2'):
+            package=ROOT/module/'src/main/java/com/nstut/simplyscreens'
+            for relative in ('blocks/BlockRegistries.java','blocks/entities/BlockEntityRegistries.java','items/ItemRegistries.java'):
+                source=(package/relative).read_text()
+                self.assertIn('SCREEN_CONTROLLER',source)
+                self.assertIn('"screen_controller"',source)
+            self.assertIn('SCREEN_CONTROLLER', (package/'items/ItemRegistries.java').read_text().split('ITEM_LIST',1)[1])
+
     def test_native_recipes_and_language(self):
         for version,loader in [('1.16.5','fabric'),('1.16.5','forge'),('1.12.2','forge')]:
             with self.subTest(version=version,loader=loader), tempfile.TemporaryDirectory() as tmp:
@@ -91,7 +129,13 @@ class RequestedGenerationsTest(unittest.TestCase):
     def test_legacy_direction_is_checked_before_packet_decode(self):
         source=(ROOT/'common-1.20.1/src/main/java/com/nstut/simplyscreens/network/PacketRegistries.java').read_text()
         generated=legacy_screen_sources.convert(source,'PacketRegistries.java')
-        self.assertEqual(20,generated.count('DirectionalReceivers.register('))
+        import re
+        source_receivers = re.findall(r'NetworkManager\.registerReceiver\(NetworkManager\.(c2s|s2c)\(\), (.*?), \(buf, ctx\)', source)
+        generated_receivers = re.findall(r'DirectionalReceivers\.register\(NetworkManager\.(c2s|s2c)\(\), (.*?), \(buf, ctx\)', generated)
+        self.assertEqual(source_receivers, generated_receivers)
+        self.assertEqual(22, len(set(generated_receivers)))
+        self.assertIn(('c2s', 'CONTROLLER_C2S'), generated_receivers)
+        self.assertIn(('s2c', 'CONTROLLER_S2C'), generated_receivers)
         guard=(ROOT/'common-1.16.5/src/main/java/com/nstut/simplyscreens/compat/DirectionalReceivers.java').read_text()
         self.assertIn('context.getEnvironment() == expected',guard)
         self.assertLess(guard.index('context.getEnvironment() == expected'),guard.index('receiver.receive(buffer, context)'))
@@ -110,10 +154,6 @@ class RequestedGenerationsTest(unittest.TestCase):
         self.assertIn('flatDir',source)
         self.assertIn('includeModule',source)
         self.assertIn('fg.deobf("com.nstut.portdeps:',source)
-    def test_ci_version_parser_accepts_repository_properties(self):
-        workflow=(ROOT/'.github/workflows/requested-generations.yml').read_text()
-        self.assertIn("mod_version[[:space:]]*=[[:space:]]*",workflow)
-        self.assertIn('test -n "$version"',workflow)
     def test_gradle_inputs_use_supported_directory_api(self):
         self.assertNotIn('inputs.dirs', (ROOT/'gradle/legacy-port.gradle').read_text())
     def test_neoforge_runtime_configuration_is_explicit(self):
@@ -125,12 +165,6 @@ class RequestedGenerationsTest(unittest.TestCase):
         self.assertRegex(modern,r'sourcesJar \{[^}]*duplicatesStrategy=DuplicatesStrategy.EXCLUDE')
         legacy=(ROOT/'gradle/legacy-port.gradle').read_text()
         self.assertEqual(2,legacy.count('singleFile}".toString()'))
-    def test_legacy_asset_retry_never_retries_runtime_or_assertions(self):
-        workflow=(ROOT/'.github/workflows/requested-generations.yml').read_text()
-        retry=workflow.split('name: Prefetch official legacy assets',1)[1].split('      - name:',1)[0]
-        self.assertIn(' downloadAssets ',retry)
-        self.assertIn('SocketTimeoutException',retry)
-        self.assertNotIn('runLiveJoinTest',retry)
     def test_fabric_legacy_declared_refmap_is_actually_generated(self):
         self.assertIn('useLegacyMixinAp = true',(ROOT/'fabric-1.16.5/build.gradle').read_text())
     def test_forge_runs_inherit_after_native_userdev_configuration(self):
@@ -139,10 +173,6 @@ class RequestedGenerationsTest(unittest.TestCase):
             self.assertIn('child minecraft.runs.server',build)
             self.assertIn('child minecraft.runs.client',build)
             self.assertNotIn('parent minecraft.runs.server',build)
-    def test_asset_prefetch_log_directory_exists(self):
-        workflow=(ROOT/'.github/workflows/requested-generations.yml').read_text()
-        retry=workflow.split('name: Prefetch official legacy assets',1)[1].split('      - name:',1)[0]
-        self.assertLess(retry.index('mkdir -p build'),retry.index('> build/legacy-assets.log'))
     def test_legacy_texture_cleanup_uses_owned_removal_and_single_error_registration(self):
         import forge_1122_sources
         source=(ROOT/'common-1.20.1/src/main/java/com/nstut/simplyscreens/helpers/ClientImageManager.java').read_text()
@@ -189,25 +219,12 @@ class RequestedGenerationsTest(unittest.TestCase):
         lock=json.loads((ROOT/'tools/requested-dependencies.lock.json').read_text())
         self.assertEqual(1,lock['schema'])
         self.assertEqual({'packetweave','openui'},set(lock['dependencies']))
-        workflow=(ROOT/'.github/workflows/requested-generations.yml').read_text()
         docs=(ROOT/'docs/requested-generations.md').read_text()
         self.assertIn('tools/requested-dependencies.lock.json',docs)
         for dependency in lock['dependencies'].values():
             self.assertRegex(dependency['commit'],r'^[a-f0-9]{40}$')
-            expression=r'repository: '+re.escape(dependency['repository'])+r'\n\s+ref: ([a-f0-9]{40})'
-            self.assertEqual([dependency['commit']],re.findall(expression,workflow))
             self.assertNotIn(dependency['commit'],docs,
                              'Evergreen guidance must not duplicate source pins')
-    def test_representative_visual_ci_requires_full_receipt_and_preserves_evidence(self):
-        workflow=(ROOT/'.github/workflows/requested-generations.yml').read_text()
-        step=workflow.split('name: Calibrated native framebuffer acceptance',1)[1].split('      - name:',1)[0]
-        self.assertIn("matrix.target == 'fabric-26.2'",step)
-        self.assertIn('tools/requested_visual.py --target fabric-26.2',step)
-        self.assertNotIn('--probe',step)
-        self.assertNotIn('--compile-only',step)
-        self.assertIn('--verify-receipt',step)
-        self.assertIn('--head "$EXPECTED_HEAD"',step)
-        self.assertIn('Simply-Screens/build/requested-visual-evidence/${{ matrix.target }}/**',workflow)
     def test_fabric_116_external_display_keeps_java8_native_classpath(self):
         build=(ROOT/'fabric-1.16.5/build.gradle').read_text()
         self.assertIn('JavaLanguageVersion.of(8)',build)
@@ -215,12 +232,6 @@ class RequestedGenerationsTest(unittest.TestCase):
         runner=(ROOT/'tools/requested_live_join.py').read_text()
         self.assertIn("prefix=[xvfb,'-a']",runner)
         self.assertIn('return prefix+cmd',runner)
-    def test_native_build_runs_the_complete_requested_contract_suite(self):
-        workflow=(ROOT/'.github/workflows/requested-generations.yml').read_text()
-        step=workflow.split('name: Build complete Screens native target',1)[1].split('      - name:',1)[0]
-        self.assertIn("python3 -m unittest discover -s tools -p 'test_requested*.py' -v",step)
-        self.assertIn('-p test_modern_screen_sources.py',step)
-        self.assertIn('-p test_forge_1122_sources.py',step)
     def test_legacy_prejoin_diagnostics_do_not_dismiss_native_error_screens(self):
         source=(ROOT/'common-1.16.5/src/main/java/com/nstut/simplyscreens/client/testing/NativeClientAcceptance.java').read_text()
         self.assertIn('if (!LiveJoinTestProtocol.isEnabled() && !integrated) return;',source)

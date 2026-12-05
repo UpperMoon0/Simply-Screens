@@ -11,12 +11,7 @@ import build_openui
 class BuildOpenUiTest(unittest.TestCase):
     def test_cold_dependency_checkout_preserves_source_cleanliness(self):
         root = Path(__file__).resolve().parents[1]
-        action = (root / ".github/actions/openui/action.yml").read_text()
-        checkout = action.split("- name: Checkout pinned OpenUI source", 1)[1].split("- name:", 1)[0]
-        relative = re.search(r"^\s+path: (\S+)\s*$", checkout, re.MULTILINE).group(1)
-        self.assertEqual("build/ci-dependencies/OpenUI-MC", relative)
-        self.assertIn(f"chmod +x {relative}/gradlew", action)
-        self.assertIn(f"python3 tools/build_openui.py --project {relative}", action)
+        relative = "build/ci-dependencies/OpenUI-MC"
         # Exercise the same git status query used by the playlist receipt, not
         # just a textual ignore-pattern assertion. Keep real source edits visible.
         with tempfile.TemporaryDirectory() as directory:
@@ -93,16 +88,12 @@ class BuildOpenUiTest(unittest.TestCase):
                     build_openui.build(Path("source"), attempts=3, retry_delay=0)
                 self.assertEqual(1, run.call_count)
 
-    def test_cold_ci_exercises_real_build_without_production_cache_changes(self):
-        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/cold-openui.yml").read_text()
-        self.assertIn("timeout-minutes: 30", workflow)
-        self.assertIn("        env:\n          GRADLE_USER_HOME: ${{ runner.temp }}/cold-openui-gradle", workflow)
-        self.assertIn('test ! -e "$GRADLE_USER_HOME"', workflow)
-        self.assertIn('test ! -d "$HOME/.m2/repository/com/nstut"', workflow)
-        self.assertIn("python3 tools/build_openui.py --attempts 1", workflow)
-        self.assertIn("python3 tools/build_openui.py --verify-only", workflow)
-        self.assertNotIn("actions/cache@", workflow)
-        self.assertNotIn("cache: gradle", workflow)
+
+    def test_target_scope_retains_shared_fabric_compile_dependencies(self):
+        self.assertEqual(("fabric-1.20.1", "forge-1.20.1"), build_openui.required_targets("forge-1.20.1"))
+        self.assertEqual(("fabric-1.21.1", "neoforge-1.21.1"), build_openui.required_targets("neoforge-1.21.1"))
+        self.assertEqual(("neoforge-26.1.2",), build_openui.required_targets("neoforge-26.1.2"))
+        self.assertEqual(build_openui.TARGETS, build_openui.required_targets(None))
 
     def test_expected_artifacts_cover_every_supported_target(self):
         paths = build_openui.artifact_paths("0.0.8", Path("/m2"))

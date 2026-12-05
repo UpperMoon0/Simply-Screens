@@ -73,12 +73,8 @@ class IntegratedAcceptanceTest(unittest.TestCase):
         self.assertEqual(IMAGE,native.media_evidence([SERVER],[CLIENT])['image'])
         for server,client in [([], [CLIENT]),([SERVER],[CLIENT,CLIENT]),([SERVER],[CLIENT.replace(IMAGE,SESSION)]),([SERVER],[CLIENT.replace('geometrySubmitted=true','geometrySubmitted=false')])]:
             with self.assertRaises(RuntimeError):native.media_evidence(server,client)
-    def test_ci_keeps_failed_dedicated_job_and_exact_boundary_gate(self):
-        root=Path(__file__).resolve().parents[1];workflow=(root/'.github/workflows/requested-generations.yml').read_text()
-        self.assertIn("steps.native_join.outcome == 'failure'",workflow)
-        self.assertIn("steps.integrated_boundary.outputs.accepted == 'true'",workflow)
-        self.assertIn('--check-boundary --github-output "$GITHUB_OUTPUT"',workflow)
-        self.assertNotIn('continue-on-error',workflow)
+    def test_integrated_gradle_task_is_separate_from_dedicated_join(self):
+        root=Path(__file__).resolve().parents[1]
         for target in integrated.TARGETS:
             build=(root/target/'build.gradle').read_text().split('integratedAcceptance {',1)[1]
             self.assertIn("property 'simplyscreens.integratedAcceptance','true'",build)

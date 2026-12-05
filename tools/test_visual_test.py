@@ -32,9 +32,6 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual("minecraft_version = 1.20.1" if target.endswith("1.20.1") else "minecraft_version = 1.21.1", root_mc)
 
     def test_production_build_is_target_scoped_before_gradle_starts(self):
-        workflow = (ROOT / ".github/workflows/screen-visual.yml").read_text()
-        self.assertIn("python tools/verify_production_build.py --target '${{ matrix.target }}'", workflow)
-        self.assertNotIn("./gradlew :${{ matrix.target }}:build", workflow)
 
         verifier = (ROOT / "tools/verify_production_build.py").read_text()
         scope = verifier.index("scope_gradle(stage, target)")
@@ -50,8 +47,6 @@ class EvidenceTests(unittest.TestCase):
         self.assertLess(clean, install)
         self.assertLess(install, launch)
         self.assertIn("run_variant(stage, target, variant, evidence / variant, standalone, probe)", harness)
-        workflow = (ROOT / ".github/workflows/screen-visual.yml").read_text()
-        self.assertIn("working-directory: vendor/PacketWeave/targets/${{ matrix.target }}", workflow)
 
     def test_depth_fixture_isolates_faces_and_keeps_explicit_cross_chunk_cases(self):
         server = (ROOT / "tools/visual/VisualServer.java").read_text()

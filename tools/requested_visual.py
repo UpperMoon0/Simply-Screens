@@ -46,7 +46,7 @@ def validate_wrong_depth(results):
 def dependency_paths(root,target):
     paths={
         'packetweave':root.parent/'PacketWeave/targets'/target/'build/libs'/f'packetweave-{target}-0.1.5.jar',
-        'openui':root.parent/'OpenUI-MC'/target/'build/libs'/f'openui-mc-{target}-0.0.15.jar',
+        'openui':root.parent/'OpenUI-MC'/target/'build/libs'/f'openui-mc-{target}-0.0.20.jar',
     }
     for name,path in paths.items():
         if not path.is_file():raise RuntimeError(f'Build the pinned native {name} dependency first: {path}')

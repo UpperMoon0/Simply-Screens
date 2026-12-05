@@ -37,6 +37,8 @@ public final class ServerTickScheduler {
         LifecycleEvent.SERVER_BEFORE_START.register(server -> {
             TASKS.clear();
             com.nstut.simplyscreens.api.ScreenEvents.resetPending();
+            com.nstut.simplyscreens.blocks.entities.ControllerCoordinator.reset();
+            com.nstut.simplyscreens.helpers.ScreenControllerRuntime.reset();
             activeServer = server;
         });
 
@@ -46,6 +48,8 @@ public final class ServerTickScheduler {
                 catch (RuntimeException failure) { SimplyScreens.LOGGER.error("Could not save slideshow state on shutdown", failure); }
                 TASKS.clear();
                 com.nstut.simplyscreens.api.ScreenEvents.resetPending();
+            com.nstut.simplyscreens.blocks.entities.ControllerCoordinator.reset();
+            com.nstut.simplyscreens.helpers.ScreenControllerRuntime.reset();
                 activeServer = null;
             }
         });
@@ -75,6 +79,8 @@ public final class ServerTickScheduler {
                 }
             }
         }
+        try { com.nstut.simplyscreens.blocks.entities.ControllerCoordinator.flush(server); }
+        catch (RuntimeException failure) { SimplyScreens.LOGGER.error("Controller coordination failed", failure); }
         com.nstut.simplyscreens.api.ScreenEvents.flush(
                 failure -> SimplyScreens.LOGGER.error("Screen event subscriber failed", failure));
     }

@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import unittest
-from check_patchouli_jar import TARGETS, ASSETS, BOOK, CONTENT, validate_recipe, validate_metadata, validate_texture
+from check_patchouli_jar import TARGETS, ASSETS, BOOK, CONTENT, validate_recipe, validate_metadata, validate_texture, validate_content, GUIDE_CATEGORIES, GUIDE_ENTRIES
 
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = ROOT / 'common/src/main/resources'
@@ -41,18 +41,28 @@ class PatchouliResourcesTest(unittest.TestCase):
         self.assertEqual('simply_screens:tab', book['creative_tab'])
         content = SHARED / CONTENT
         categories = {p.stem for p in (content / 'categories').glob('*.json')}
-        entries = list((content / 'entries').glob('*.json'))
-        self.assertEqual(3, len(categories)); self.assertEqual(11, len(entries))
-        for path in entries:
-            entry = json.loads(path.read_text())
-            self.assertIn(entry['category'].split(':')[1], categories)
-            for page in entry['pages']:
-                if page['type'] == 'patchouli:text':
-                    self.assertLessEqual(len(page['text']), 230, path.name)
-                    self.assertLessEqual(len(page['title']), 22, path.name)
-                else:
-                    self.assertEqual('patchouli:crafting', page['type'])
-                    self.assertIn(page['recipe'], ('simply_screens:screen', 'simply_screens:guide_book'))
+        entries = {p.stem: json.loads(p.read_text()) for p in (content / 'entries').glob('*.json')}
+        self.assertEqual(GUIDE_CATEGORIES, categories)
+        self.assertEqual(GUIDE_ENTRIES, set(entries))
+        validate_content(categories, entries)
+        for missing in ('controller', 'controller_gates', 'computercraft', 'admin'):
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, 'Missing guide'):
+                validate_content(categories, {k: v for k, v in entries.items() if k != missing})
+        # Shared book resources are also ported to other game generations.
+        # New entries use vanilla icons and do not reference unregistered controller recipes.
+        for name in ('controller', 'controller_gates', 'computercraft', 'admin'):
+            entry = entries[name]
+            self.assertTrue(entry['icon'].startswith('minecraft:'))
+            self.assertTrue(all(page['type'] == 'patchouli:text' for page in entry['pages']))
+        cc_text = ' '.join(page['text'] for page in entries['computercraft']['pages'])
+        self.assertIn('Fabric/Forge 1.20.1', cc_text)
+        self.assertIn('Fabric/NeoForge 1.21.1', cc_text)
+        self.assertNotIn('setBrightness(', cc_text)
+        self.assertIn('anonymous', cc_text)
+        controller_text = ' '.join(page['text'] for page in entries['controller']['pages'])
+        self.assertIn('Other ports may differ', controller_text)
+        self.assertIn('Individual display', controller_text)
+        self.assertIn('display UUID', controller_text)
 
     def test_generated_texture_is_exactly_64_by_64_rgba(self):
         validate_texture((SHARED / ASSETS / 'textures/item/guide_book.png').read_bytes())

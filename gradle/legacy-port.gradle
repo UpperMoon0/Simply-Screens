@@ -2,7 +2,7 @@
 def shared=new Properties(); file('../gradle.properties').withInputStream { shared.load(it) }
 group=shared.getProperty('maven_group'); version=shared.getProperty('mod_version')
 base { archivesName="simply_screens-${project.name}" }
-ext.openuiPortVersion='0.0.15'; ext.packetweavePortVersion='0.1.5'
+ext.openuiPortVersion='0.0.20'; ext.packetweavePortVersion='0.1.5'
 ext.portOpenuiJar=file(providers.gradleProperty('openuiJar').getOrElse("../../OpenUI-MC/${project.name}/build/libs/openui-mc-${project.name}-${openuiPortVersion}.jar"))
 ext.portPacketweaveJar=file(providers.gradleProperty('packetweaveJar').getOrElse("../../PacketWeave/targets/${project.name}/build/libs/packetweave-${project.name}-${packetweavePortVersion}.jar"))
 repositories { mavenCentral(); maven { url='https://maven.architectury.dev/' } }
@@ -21,7 +21,7 @@ if(project.name.startsWith('forge'))sourceSets.main.java.setSrcDirs([generateLeg
 else sourceSets.main.java.srcDir generateLegacySources
 
 def generatePortResources=tasks.register('generatePortResources', Exec) {
-    ['../common/src/main/resources','src/main/resources'].each { inputs.dir it }
+    ['../common/src/main/resources','../common-1.20.1/src/main/resources','src/main/resources'].each { inputs.dir it }
     inputs.file '../tools/port_resources.py'
     outputs.dir layout.buildDirectory.dir('generated/portResources')
     commandLine 'python3','../tools/port_resources.py','--version','1.16.5','--loader',project.name.split('-')[0],'--output',layout.buildDirectory.dir('generated/portResources').get().asFile

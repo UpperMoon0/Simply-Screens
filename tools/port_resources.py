@@ -34,13 +34,20 @@ def legacy_variant_keys(variants):
 def generate(version,loader,output):
     output.mkdir(parents=True,exist_ok=True)
     legacy=version=='1.12.2'
-    for root in [ROOT/'common/src/main/resources',ROOT/f'{loader}-{version}/src/main/resources']:
+    # The legacy ports use the maintained 1.20.1 controller assets, while their
+    # loader overlays still have priority for native recipe/loot formats.
+    roots = [ROOT/'common/src/main/resources']
+    roots.append(ROOT/'common-1.20.1/src/main/resources')
+    roots.append(ROOT/f'{loader}-{version}/src/main/resources')
+    for root in roots:
         for source in root.rglob('*'):
             if not source.is_file() or source.suffix=='.bbmodel':continue
             relative=source.relative_to(root);name=relative.as_posix()
+            if root == ROOT/'common-1.20.1/src/main/resources' and relative.stem != 'screen_controller':
+                continue
             if legacy:
-                if name.startswith('data/') and '/recipe/' not in name:continue
-                name=name.replace('data/simply_screens/recipe/', 'assets/simply_screens/recipes/')
+                if name.startswith('data/') and '/recipe/' not in name and '/recipes/' not in name:continue
+                name=name.replace('data/simply_screens/recipe/', 'assets/simply_screens/recipes/').replace('data/simply_screens/recipes/', 'assets/simply_screens/recipes/')
             else:
                 name=name.replace('/recipe/', '/recipes/').replace('/loot_table/', '/loot_tables/').replace('/tags/block/', '/tags/blocks/')
             target=output/name;target.parent.mkdir(parents=True,exist_ok=True)

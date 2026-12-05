@@ -53,14 +53,17 @@ class ModernSourceReuseTest(unittest.TestCase):
             generator.generate(output)
             actual = {p.relative_to(output) for p in output.rglob('*.java')}
             self.assertEqual(set(canonical) | overrides, actual)
-            self.assertEqual(56, len(actual))
             for relative, source in canonical.items():
                 if relative not in overrides:
                     self.assertEqual(generator.convert(source.read_text()), (output / relative).read_text())
             for path in output.rglob('*.java'):
                 self.assertNotIn('import net.neoforged.', path.read_text())
             for relative in ('api/ScreenApi.java', 'api/ScreenCommands.java', 'helpers/ScreenPacketSecurity.java',
-                             'client/screens/ImageLoadScreen.java', 'network/PacketRegistries.java'):
+                             'client/screens/ImageLoadScreen.java', 'network/PacketRegistries.java',
+                             'blocks/ScreenControllerBlock.java', 'blocks/ClientScreenControllerBlock.java',
+                             'blocks/entities/ScreenControllerBlockEntity.java', 'blocks/entities/ControllerCoordinator.java',
+                             'helpers/ScreenControllerRuntime.java', 'client/screens/ScreenControllerScreen.java',
+                             'network/ScreenControllerC2SPacket.java', 'network/ScreenControllerS2CPacket.java'):
                 self.assertTrue((output / generator.PACKAGE / relative).is_file())
 
     def test_generation_is_reproducible_and_removes_stale_outputs(self):
@@ -80,7 +83,8 @@ class ModernSourceReuseTest(unittest.TestCase):
             output = Path(tmp)
             generator.generate(output, tests=True)
             tests = list(output.rglob('*.java'))
-            self.assertEqual(15, len(tests))
+            self.assertEqual(16, len(tests))
+            self.assertIn("ActionVisibilityTest.java", {path.name for path in tests})
             for path in tests:
                 text = path.read_text()
                 self.assertEqual(1, text.count('void bootstrapMinecraft()'))

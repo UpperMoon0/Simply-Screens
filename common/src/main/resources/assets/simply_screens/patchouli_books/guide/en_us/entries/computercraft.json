@@ -1,0 +1,53 @@
+{
+  "name": "ComputerCraft",
+  "category": "simply_screens:automation",
+  "icon": "minecraft:comparator",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Optional Integration",
+      "text": "CC:Tweaked integration targets Fabric/Forge 1.20.1 and Fabric/NeoForge 1.21.1. Install compatible CC:Tweaked separately; it is not required by Screens."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Connect a Computer",
+      "text": "Connect a computer or wired modem to a live screen anchor. The peripheral type is simply_screen. Find it with peripheral.find(\"simply_screen\")."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Control and View",
+      "text": "Computers are anonymous. Set Control access to Public to allow changes. Public viewing is required for image and playback details. No private unused library access."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Read Methods",
+      "text": "getStatus(), getNetwork() and getImage() inspect the target. getLibrary() lists permitted legacy public assets. getPlaylist() lists authorized current playlist slots."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Write Methods",
+      "text": "setImage(uuid) selects a legacy public image. setImage(\"\") clears it. play(), pause(), stop(), next(), previous() and restart() control an existing slideshow."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Lua Example",
+      "text": "Start a playlist in the screen UI. Then on the computer:$(br2)local s = peripheral.find(\"simply_screen\")$(br)if s then s.next() end"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Events",
+      "text": "Listen for screen_image_changed, screen_slide_changed or screen_slideshow_started, paused, resumed, stopped and completed events (all use the screen_slideshow_ prefix)."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Event Arguments",
+      "text": "Events give the attachment name, content key, visible image UUID, slide slot and revision. Hidden targets emit no events; stale image details are redacted."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Limitations",
+      "text": "Computers cannot import URLs, start a player’s private saved playlist, manage owners or edit brightness. A false mutation result means the action was rejected."
+    }
+  ]
+}
