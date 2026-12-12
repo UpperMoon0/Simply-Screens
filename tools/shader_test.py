@@ -372,6 +372,31 @@ def suppress_world_image(source, module):
     if sum(line.startswith(prefix) for line in lines) != 4: raise ValueError('world-image quad control changed')
     return '\n'.join(line for line in lines if not line.startswith(prefix))+'\n'
 
+def run_shader_variant(stage, target, directory, standalone, **kwargs):
+    def launch():
+        return visual.run_variant(stage, target, 'fixed', directory, standalone, **kwargs)
+
+    try:
+        return launch()
+    except TimeoutError as exc:
+        # Fabric API 2.3.5 waits 30s for the render thread. A cold Iris
+        # pipeline can occupy it longer. Reuse only the driver cache.
+        if target != 'fabric-1.20.1' or str(exc) != 'visual scenario deadline expired':
+            raise
+        log = (directory / 'client-process.log').read_text(errors='replace')
+        if not ('(Iris) Creating pipeline' in log
+                and '(FabricRegistryClientInit) Registry remapping failed!' in log
+                and 'java.util.concurrent.TimeoutException' in log
+                and 'RegistrySyncManager.receivePacket' in log):
+            raise
+        if any(directory.glob('*-00.*')) or any(directory.glob('*-fail.txt')):
+            raise
+        previous = directory.with_name(directory.name + '-cold-join')
+        directory.rename(previous)
+        print(f'Cold Iris registry timeout before first sample. Retrying once, logs in {previous}', flush=True)
+    return launch()
+
+
 def run(target, shard=None):
     import shader_pixels
     head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
@@ -416,7 +441,7 @@ def run(target, shard=None):
             def fixtures(directory):
                 shader_pixels.write_chart(directory)
                 visual.atomic_json(directory/'expected-mods.json',ids)
-            results=visual.run_variant(stage,target,'fixed',evidence/variant,standalone,
+            results=run_shader_variant(stage,target,evidence/variant,standalone,
                 scenario_list=variant_scenarios(variant),fixture_writer=fixtures,pixel_measure=lambda path, frame: shader_pixels.measure(path,frame,
                     tolerance=12 if variant=='shader-off' and frame['distance']>=32 else shader_pixels.TOLERANCE),
                 runtime_setup=configure,client_args=(f'-PscreensShaderStack={cache}',),validate_outcome=False)
