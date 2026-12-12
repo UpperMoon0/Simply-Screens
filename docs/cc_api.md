@@ -35,9 +35,27 @@ assert(status.canControl, "Set Control to Public in the screen GUI")
 assert(screen.next(), "No configured presentation")
 ```
 
-Build dependency pins follow the inspected Simply Speakers implementation:
-Fabric 1.20.1 and 1.21.1 / NeoForge 1.21.1 1.120.2; Forge 1.20.1 1.109.2.
-CC is compile-only in release builds, never bundled; use
-`-PscreensComputerCraft=true` for the matching optional development runtime.
-There is no integration registration on other targets. Test both CC present
-and absent on each supported loader using central Jenkins.
+## Verifying the adapter
+
+The Fabric 1.20.1, Fabric 1.21.1 and NeoForge 1.21.1 integrations target
+CC:Tweaked 1.120.2. Forge 1.20.1 uses 1.109.2. Install CC:Tweaked separately
+or use `-PscreensComputerCraft=true` for a matching development runtime.
+
+After [staging the verified dependencies](requested-generations.md#verified-maven-dependencies),
+run the two shared adapter suites from the repository root.
+
+```sh
+./gradlew :common-1.20.1:test --tests '*ComputerCraftLuaTest' \
+          :common-1.21.1:test --tests '*ComputerCraftLuaTest'
+```
+
+These tests also run with `testAllVersions`. They execute Lua in Cobalt and
+exercise CC:Tweaked's annotated method dispatch against the production
+peripheral. They check playlist transport, access changes, suppression of
+private events and rejection of stale or unloaded anchors. The world and
+server thread are simulated.
+
+For loader acceptance, start each supported loader with and without
+CC:Tweaked. With it installed, attach a computer to a live screen anchor and
+run the Lua example above against a public presentation. Without it installed,
+confirm the screen still loads and its native controller works.
