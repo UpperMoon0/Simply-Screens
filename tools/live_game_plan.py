@@ -1,0 +1,58 @@
+"""Resolve native game commands before occupying a PID-limited Jenkins worker."""
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+TOOLS = Path(__file__).resolve().parent
+
+
+@dataclass
+class Launch:
+    argv: list[str]
+    cwd: Path
+    env: dict[str, str]
+
+
+def read_plan(path, expected, env):
+    # No shell interpretation. JVM arguments, including empty arguments and
+    # paths containing spaces, are delimited by the one byte argv cannot use.
+    fields = path.read_bytes().decode("utf-8").split("\0")
+    if len(fields) < 7 or fields[-1] != "" or Path(fields[0]) != expected.resolve():
+        raise RuntimeError(f"Invalid native launch plan for {expected}")
+    argv = fields[2:-1]
+    java = Path(argv[0])
+    if not java.is_absolute() or not os.access(java, os.X_OK) or "-cp" not in argv:
+        raise RuntimeError("Missing native Java launcher or classpath")
+    cp = argv.index("-cp")
+    if len(argv) <= cp + 2 or not argv[cp + 1] or argv[cp + 2] in ("", "LiveGamePlan"):
+        raise RuntimeError("Missing game classpath or main class")
+    if any(arg.startswith("-Xbootclasspath/a:" + str(path.parent)) for arg in argv):
+        raise RuntimeError("Preflight bootstrap escaped into a game command")
+    return Launch(argv, expected, env | ({"MOD_CLASSES": fields[1]} if fields[1] else {}))
+
+
+def prepare_pair(cwd, module, server, client, *, env=None, timeout=600):
+    """Keep the actual loader task graphs but release Gradle before the games overlap."""
+    env = dict(os.environ if env is None else env)
+    if sys.platform != "linux" or not env.get("CI_SUITE", "").startswith(("modern-", "legacy-")):
+        return Launch(server, cwd, env), Launch(client, cwd, env)
+    # All Jenkins lanes have this compiler, including ForgeGradle 3 on JDK 8.
+    javac = Path(env["JAVA_HOME_17"]) / "bin/javac"
+    with tempfile.TemporaryDirectory(prefix="screens-games-") as tmp:
+        subprocess.run([str(javac), "--release", "8", "-d", tmp, str(TOOLS / "LiveGamePlan.java")],
+                       cwd=cwd, env=env, check=True, timeout=timeout)
+        extra = ["--no-parallel", "--init-script", str(TOOLS / "prepare_live_games.gradle"),
+                 "-PscreensGamePlans=" + tmp]
+        # Keep shader and native service fixture properties client-only.
+        commands = [server, client]
+        if server[0] == client[0] and server[2:] == client[2:]:
+            commands = [[server[0], server[1], client[1], *server[2:]]]
+        for cmd in commands:
+            subprocess.run([*cmd, *extra], cwd=cwd, env=env, check=True, timeout=timeout)
+        runtime = module / "run/live-join"
+        return (read_plan(Path(tmp) / "runLiveJoinTestServer", runtime / "server", env),
+                read_plan(Path(tmp) / "runLiveJoinTestClient", runtime / "client", env))

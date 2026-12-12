@@ -460,6 +460,8 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
     if native_commands is not None:
         server_cmd = native_commands(stage, target, 'runLiveJoinTestServer')
         client_cmd = [*native_commands(stage, target, 'runLiveJoinTestClient'), *client_args]
+    server_run, client_run = live.prepare_pair(stage, stage / target, server_cmd, client_cmd, env=env)
+    client_cmd = client_run.argv
     if os.name != "nt" and not os.environ.get("DISPLAY"):
         client_cmd = ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", *client_cmd]
     results = {}
@@ -467,13 +469,13 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
     server = client = None
     with (directory / "server-process.log").open("w", encoding="utf-8") as server_log, (directory / "client-process.log").open("w", encoding="utf-8") as client_log:
         try:
-            server = launch(server_cmd, stage, server_log, env)
+            server = launch(server_run.argv, server_run.cwd, server_log, server_run.env)
             deadline = time.monotonic()+360
             while "Done (" not in (directory / "server-process.log").read_text(errors="replace"):
                 if server.poll() is not None: raise RuntimeError("server failed during startup")
                 if time.monotonic() > deadline: raise TimeoutError("server startup timeout")
                 time.sleep(0.5)
-            client = launch(client_cmd, stage, client_log, env)
+            client = launch(client_cmd, client_run.cwd, client_log, client_run.env)
             selected = cases(variant) if scenario_list is None else scenario_list
             if probe:
                 selected = [c for c in selected if c["occluded"] or c.get("reload")

@@ -2,6 +2,7 @@
 """Native standalone development launch; distinct from jar/unit and visual acceptance."""
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tomllib
 from pathlib import Path
+from live_game_plan import prepare_pair
 from live_join_test import OutputPump, PASS_MARKER, SERVER_READY_MARKERS, prepare_server, prepare_client, popen, stop_tree
 TARGETS=('forge-1.12.2','fabric-1.16.5','forge-1.16.5','fabric-26.2','neoforge-26.2')
 LEGACY_TARGETS=TARGETS[:3]
@@ -90,12 +91,16 @@ def command(module, task):
     return [str(module/('gradlew.bat' if os.name=='nt' else 'gradlew')),task,
             '--no-daemon','--console=plain','--max-workers=2','-Dorg.gradle.jvmargs=-Xmx1024m']
 
-def client_command(module,fixture_url=None):
+def client_gradle(module,fixture_url=None):
     cmd=command(module,'runLiveJoinTestClient')
     if fixture_url is not None:
         if module.name not in ('fabric-1.16.5','forge-1.16.5'):
             raise ValueError('Service fixture is restricted to the two 1.16.5 CI clients')
         cmd.append('-PnativeServiceFixture='+fixture_url)
+    return cmd
+
+def client_command(module,fixture_url=None,*,resolved=None):
+    cmd=client_gradle(module,fixture_url) if resolved is None else resolved
     if os.name=='nt':return cmd
     legacy=module.name=='forge-1.12.2'
     # LWJGL 2 invokes the real xrandr executable. Supply and observe that
@@ -148,12 +153,14 @@ def run_native(root,target,timeout,head,fixture_url=None,evidence_dir=None):
     prepare_server(module);prepare_client(module);verify_loader_warning_visibility(module)
     properties=module/'run/live-join/server/server.properties'
     properties.write_text(properties.read_text()+'server-ip=127.0.0.1\nmax-players=2\n')
-    server=popen(command(module,'runLiveJoinTestServer'),module)
+    server_run,client_run=prepare_pair(module,module,command(module,'runLiveJoinTestServer'),client_gradle(module,fixture_url))
+    server=popen(server_run.argv,server_run.cwd,env=server_run.env)
     server_output=OutputPump(server,target+'/server');client=None;client_output=None;passed=False
     try:
         if server_output.wait_for(SERVER_READY_MARKERS,timeout) is None:
             raise RuntimeError(target+': native dedicated server did not become ready')
-        client=popen(client_command(module,fixture_url),module);client_output=OutputPump(client,target+'/client')
+        client=popen(client_command(module,resolved=client_run.argv),client_run.cwd,env=client_run.env)
+        client_output=OutputPump(client,target+'/client')
         if client_output.wait_for((PASS_MARKER,),timeout,line_check=reject_native_ineligibility) is None:
             raise RuntimeError(target+': client did not complete a real join and UI smoke phase')
         try:code=client.wait(timeout=60)

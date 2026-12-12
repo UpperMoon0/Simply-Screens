@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from assert_production_jar import production_jars
+from live_game_plan import prepare_pair
 from packetweave_runtime import native_version, check_dependency_rejections
 from build_openui import TRANSIENT_MARKERS
 
@@ -81,9 +82,10 @@ def command(root: Path, task: str) -> list[str]:
     ]
 
 
-def popen(cmd: list[str], root: Path) -> subprocess.Popen[str]:
+def popen(cmd: list[str], root: Path, *, env=None) -> subprocess.Popen[str]:
     kwargs: dict[str, object] = {
         "cwd": root,
+        "env": env,
         "stdin": subprocess.PIPE,
         "stdout": subprocess.PIPE,
         "stderr": subprocess.STDOUT,
@@ -246,14 +248,17 @@ def run_target(root: Path, target: str, timeout: int, check_dependencies: bool =
         "--packetweave-jar", str(standalone),
     ], cwd=root, check=True)
 
-    server = popen(command(root, f":{module}:runLiveJoinTestServer"), root)
+    server_run, client_run = prepare_pair(
+        root, root / module, command(root, f":{module}:runLiveJoinTestServer"),
+        command(root, f":{module}:runLiveJoinTestClient"))
+    server = popen(server_run.argv, server_run.cwd, env=server_run.env)
     server_output = OutputPump(server, f"{target}/server")
     client: subprocess.Popen[str] | None = None
     try:
         if server_output.wait_for(SERVER_READY_MARKERS, timeout) is None:
             raise RuntimeError(f"{target}: server did not become ready")
 
-        client_cmd = command(root, f":{module}:runLiveJoinTestClient")
+        client_cmd = client_run.argv
         if os.name != "nt" and not os.environ.get("DISPLAY"):
             xvfb = shutil.which("xvfb-run")
             if xvfb is None:
@@ -261,7 +266,7 @@ def run_target(root: Path, target: str, timeout: int, check_dependencies: bool =
             client_cmd = [xvfb, "-a", *client_cmd]
 
         for attempt in range(1, CLIENT_START_ATTEMPTS + 1):
-            client = popen(client_cmd, root)
+            client = popen(client_cmd, client_run.cwd, env=client_run.env)
             client_output = OutputPump(client, f"{target}/client")
             if client_output.wait_for((PASS_MARKER,), timeout) is not None:
                 try:
