@@ -32,6 +32,14 @@ def read_plan(path, expected, env):
         raise RuntimeError("Missing game classpath or main class")
     if any(arg.startswith("-Xbootclasspath/a:" + str(path.parent)) for arg in argv):
         raise RuntimeError("Preflight bootstrap escaped into a game command")
+    # The Linux workers mount /tmp noexec. Gradle has already exited and
+    # its plan directory is ephemeral. Keep native files with each game.
+    scratch = expected.resolve() / ".jvm-tmp"
+    natives = scratch / "lwjgl"
+    natives.mkdir(mode=0o700, parents=True, exist_ok=True)
+    options = ("-Djava.io.tmpdir=", "-Dorg.lwjgl.system.SharedLibraryExtractPath=")
+    argv[1:cp] = [arg for arg in argv[1:cp] if not arg.startswith(options)] + [
+        options[0] + str(scratch), options[1] + str(natives)]
     return Launch(argv, expected, env | ({"MOD_CLASSES": fields[1]} if fields[1] else {}))
 
 

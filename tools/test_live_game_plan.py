@@ -24,6 +24,7 @@ class GamePlanTests(unittest.TestCase):
         directory = self.module / "run/live-join" / role
         task = "runLiveJoinTest" + role.title()
         fields = [str(directory.resolve()), "mod classes " + role, sys.executable, "-Drole=" + role,
+                  "-Djava.io.tmpdir=/tmp", "-Dorg.lwjgl.system.SharedLibraryExtractPath=/tmp/lwjgl",
                   "-cp", "native classpath", "dev.architectury.TransformerRuntime", "arg with spaces",
                   "", "literal;argument", ""]
         path = folder / task
@@ -49,7 +50,12 @@ class GamePlanTests(unittest.TestCase):
         for role, game in zip(["server", "client"], pair):
             self.assertEqual(self.module / "run/live-join" / role, game.cwd)
             self.assertEqual(self.env | {"MOD_CLASSES": "mod classes " + role}, game.env)
-            self.assertEqual([sys.executable, "-Drole=" + role, "-cp", "native classpath",
+            scratch = game.cwd.resolve() / ".jvm-tmp"
+            self.assertTrue((scratch / "lwjgl").is_dir())
+            self.assertEqual([sys.executable, "-Drole=" + role,
+                              "-Djava.io.tmpdir=" + str(scratch),
+                              "-Dorg.lwjgl.system.SharedLibraryExtractPath=" + str(scratch / "lwjgl"),
+                              "-cp", "native classpath",
                               "dev.architectury.TransformerRuntime", "arg with spaces", "", "literal;argument"],
                              game.argv)
 
