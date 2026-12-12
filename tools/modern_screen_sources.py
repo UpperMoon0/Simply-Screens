@@ -42,7 +42,7 @@ def generate(output, tests=False):
     selected = paths | overrides
     written = set()
     for relative, path in sorted(selected.items()):
-        source = path.read_text()
+        source = path.read_text(encoding="utf-8")
         if relative not in overrides:
             source = convert(source)
             if tests:
@@ -52,7 +52,7 @@ def generate(output, tests=False):
                 source = source.replace(marker, marker + '\n    @org.junit.jupiter.api.BeforeAll static void bootstrapMinecraft() {\n        net.minecraft.SharedConstants.tryDetectVersion();\n        net.minecraft.server.Bootstrap.bootStrap();\n    }\n', 1)
         target = output / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(source)
+        target.write_text(source, encoding="utf-8")
         written.add(target)
     # Stale generated classes must not survive a canonical deletion or rename.
     for path in output.rglob('*.java'):

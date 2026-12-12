@@ -193,18 +193,14 @@ def prepare_client(module_dir: Path) -> None:
 
 
 def packetweave_jar(root: Path, target: str) -> Path:
-    libs = root / "vendor" / "PacketWeave" / "targets" / target / "build" / "libs"
-    jars = sorted(path for path in libs.glob(f"packetweave-{target}-*.jar")
-                  if not path.name.endswith("-sources.jar"))
-    if len(jars) != 1:
-        raise RuntimeError(f"Build the pinned standalone PacketWeave {target} target first; expected one native jar in {libs}, found {jars}")
-    return jars[0]
+    from packetweave_binary import packetweave_binary
+    return packetweave_binary(target)
 
 
 def install_packetweave(module_dir: Path, target: str, jar: Path) -> None:
     version = native_version(jar, target)
-    if not version.replace(".", "").isdigit() or tuple(map(int, version.split("."))) < (0, 1, 5):
-        raise RuntimeError(f"Standalone PacketWeave >=0.1.5 required, found {version}")
+    if not version.replace(".", "").isdigit() or tuple(map(int, version.split("."))) < (0, 1, 7):
+        raise RuntimeError(f"Standalone PacketWeave >=0.1.7 required, found {version}")
     for side in ("server", "client"):
         mods = module_dir / "run" / "live-join" / side / "mods"
         mods.mkdir(parents=True, exist_ok=True)

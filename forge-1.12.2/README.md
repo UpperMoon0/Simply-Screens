@@ -11,7 +11,7 @@ URL filtering, persistence, playlists, commands and the public API use the same
 implementation. Native adapters supply Forge events, packet transport, tile
 lifecycle, rendering, file selection and OpenUI's 1.12.2 graphics/text classes.
 
-Build the native PacketWeave and OpenUI dependencies at the source pins recorded
+Stage the native PacketWeave and OpenUI Maven artifacts matching the pins recorded
 in [`tools/requested-dependencies.lock.json`](../tools/requested-dependencies.lock.json).
 Follow the [native-port guide](../docs/requested-generations.md) for the required
 build steps. Development artifacts are not substitutes for published compatible
@@ -25,7 +25,6 @@ Architectury is not required for this target.
 export JAVA_HOME=/path/to/legacy-runtime-jdk
 export JAVA17_HOME=/path/to/backport-compiler-jdk
 ./gradlew build --no-daemon \
-  -PpacketweaveJar=/absolute/path/to/matching-native-packetweave.jar \
   -PopenuiJar=/absolute/path/to/matching-native-openui.jar
 ```
 

@@ -143,6 +143,6 @@ jar {
     }
 }
 
-apply from: file('../packetweave.gradle')
+apply from: file('../gradle/packetweave.gradle')
 
 loom { mixin { defaultRefmapName = 'simplyscreens-color.refmap.json' } }

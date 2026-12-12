@@ -20,7 +20,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.client.Minecraft;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
@@ -38,6 +42,22 @@ import static org.mockito.Mockito.*;
  * missing components or screenshot files.
  */
 class ActionVisibilityTest {
+    private MockedStatic<Minecraft> clientInstance;
+
+    @BeforeEach void provideHeadlessClient() throws ReflectiveOperationException {
+        // In 26.1.2, Screen reads the client font during construction, before init().
+        Minecraft client = mock(Minecraft.class);
+        var field = Minecraft.class.getDeclaredField("font");
+        field.setAccessible(true);
+        field.set(client, font());
+        clientInstance = mockStatic(Minecraft.class);
+        clientInstance.when(Minecraft::getInstance).thenReturn(client);
+    }
+
+    @AfterEach void releaseHeadlessClient() {
+        if (clientInstance != null) clientInstance.close();
+    }
+
     @TempDir Path preferences;
 
     @Test
@@ -425,6 +445,11 @@ class ActionVisibilityTest {
         when(font.plainSubstrByWidth(anyString(),anyInt())).thenAnswer(a->{
             String text=a.getArgument(0); int width=a.getArgument(1);
             return text.substring(0,Math.min(text.length(),Math.max(0,width/4)));
+        });
+        when(font.plainSubstrByWidth(anyString(),anyInt(),anyBoolean())).thenAnswer(a->{
+            String text=a.getArgument(0); int width=a.getArgument(1);
+            int length=Math.min(text.length(),Math.max(0,width/4));
+            return a.getArgument(2,Boolean.class) ? text.substring(text.length()-length) : text.substring(0,length);
         });
         return font;
     }

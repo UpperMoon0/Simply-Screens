@@ -86,18 +86,17 @@ Patchouli is optional. Install the matching loader/version on the server and cli
 
 CI and release orchestration are maintained centrally in [NsTut-CICD](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/migration/simply-screens). GitHub Actions is retired; this repository contains only the build and verification harnesses, not the publishing pipeline.
 
-The requested legacy and newer-generation ports are standalone native projects. Build them with the **matching source-pinned PacketWeave and OpenUI artifacts** defined by [the dependency lockfile](tools/requested-dependencies.lock.json) and their native target instructions. See [native port builds and verification levels](docs/requested-generations.md). Dependency minimums for existing and requested release targets must also follow their loader metadata; do not assume an earlier Screens release has identical requirements.
+The requested legacy and newer-generation ports are standalone native projects. Build them with the **matching Maven PacketWeave and OpenUI artifacts** defined by [the dependency lockfile](tools/requested-dependencies.lock.json) and their native target instructions. See [native port builds and verification levels](docs/requested-generations.md). Dependency minimums for existing and requested release targets must also follow their loader metadata; do not assume an earlier Screens release has identical requirements.
 
-Simply Screens uses Architectury Loom for the maintained Fabric/Forge/NeoForge targets and standalone Gradle projects for requested native ports. Use the JDK and toolchains specified by the selected target's build files and central Jenkins pipeline, then initialize pinned sources:
+Simply Screens uses Architectury Loom for the maintained Fabric/Forge/NeoForge targets and standalone Gradle projects for requested native ports. Use the JDK and toolchains specified by the selected target's build files and central Jenkins pipeline, then [stage the verified Maven binaries](docs/requested-generations.md#verified-maven-dependencies) before running these commands.
 
 ```bash
-git submodule update --init --recursive
-# Install the pinned OpenUI artifacts using tools/build_openui.py.
+python3 tools/build_openui.py --verify-only
 ./gradlew testAllVersions --no-daemon
 ./gradlew build --no-daemon
 ```
 
-The `packetweave-api` project compiles the pinned public API for compile-time and unit-test use only. It is never shipped in Screens. Production and development game launches need the matching native PacketWeave mod. Build it with the selected target's wrapper in `vendor/PacketWeave/targets/<loader-version>` using that target's configured JDK, then place the jar in the game's `mods` directory. For a Gradle development launch, alternatively pass `-PpacketweaveRuntimeJar=/absolute/path/to/the-native.jar`; do not also install the same jar in `mods`.
+The public Maven core is a compile-only dependency for production. Game launches require the matching standalone PacketWeave mod in the game's mods directory. For a Gradle development launch, alternatively pass `-PpacketweaveRuntimeJar=/absolute/path/to/the-native.jar`; do not also install the same jar in `mods`.
 
 See [TESTING.md](TESTING.md) for source/JVM contracts, missing/incompatible dependency checks, real client/server joins, and visual evidence.
 
@@ -115,7 +114,7 @@ This project is distributed under the MIT license.
 
 Screens calls the **standalone PacketWeave** public API for bounded upload/download transfers across supported targets. Screens jars contain neither a public nor a relocated copy of that API. This avoids split packages and gives every consuming mod one runtime library. Screens retains native packet registration, screen permissions, image validation, metadata, and storage policy.
 
-Clone with `git clone --recurse-submodules`, or initialize the submodule before building. The immutable source pin supplies a compile-only API without relying on unpublished Maven artifacts. The pinned version, loader minimum, and CurseForge required dependency must remain aligned; release PacketWeave's matching native artifacts before releasing Screens.
+The release lock, loader minimum and required CurseForge dependency must stay aligned. Publish matching native artifacts before releasing Screens.
 
 The media packet format can change between Screens releases; upgrade clients and servers together. PacketWeave's shared outbound scheduler limits active media sends and advances bounded chunks on **receiver receipts**, preventing pending file transfers from monopolizing gameplay traffic. Receivers enforce byte/session bounds, reject stale, duplicate or malformed packets, and release state on failure, expiry or disconnect. Uploads remain bound to the authenticated sender, world and original screen position. Download failures use a short bounded retry cooldown rather than retaining the full in-flight timeout.
 

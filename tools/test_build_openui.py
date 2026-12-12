@@ -49,45 +49,32 @@ class BuildOpenUiTest(unittest.TestCase):
             ))
         self.assertFalse(build_openui.transient_failure("Compilation failed with 12 errors"))
 
-    def test_each_target_has_an_isolated_serial_gradle_invocation(self):
-        with tempfile.TemporaryDirectory() as directory:
-            project = Path(directory)
-            (project / "gradlew").touch()
-            (project / "gradlew.bat").touch()
-            for target in build_openui.TARGETS:
-                command = build_openui.gradle_command(project, target)
-                self.assertEqual([f":{target}:publishToMavenLocal"], [arg for arg in command if arg.startswith(":")])
-                self.assertIn("--no-daemon", command)
-                self.assertIn("--no-parallel", command)
-                self.assertIn("--max-workers=1", command)
-            with self.assertRaises(ValueError):
-                build_openui.gradle_command(project, "unknown")
+    def test_verify_only_with_missing_corrupt_and_unreviewed_binaries(self):
+        import hashlib
+        target = "fabric-1.20.1"
+        with tempfile.TemporaryDirectory() as directory, patch.object(build_openui.subprocess, "Popen") as gradle:
+            root = Path(directory)
+            version = "0.0.20"
+            path, = build_openui.artifact_paths(version, root, (target,))
+            with self.assertRaisesRegex(RuntimeError, "Missing or corrupt"):
+                build_openui.verify_artifacts(version, root, (target,))
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"jar")
+            with self.assertRaisesRegex(RuntimeError, "Missing or corrupt"):
+                build_openui.verify_artifacts(version, root, (target,))
+            with patch.dict(build_openui.PUBLIC_SHA256, {target: hashlib.sha256(b"jar").hexdigest()}):
+                build_openui.verify_artifacts(version, root, (target,))
+            with self.assertRaisesRegex(RuntimeError, "Unreviewed"):
+                build_openui.verify_artifacts("0.0.19", root, (target,))
+            gradle.assert_not_called()
 
-    @patch.object(build_openui, "required_version", return_value="0.0.8")
-    @patch.object(build_openui, "property_value", return_value="0.0.8")
-    @patch.object(build_openui, "gradle_command", side_effect=lambda project, target: [target])
-    @patch.object(build_openui, "time")
-    def test_transient_retry_is_scoped_to_failed_target(self, time, command, actual, required):
-        outcomes = [(0, ""), (1, "connection reset"), (0, ""), (0, ""), (0, ""), (0, "")]
-        with patch.object(build_openui, "run_attempt", side_effect=outcomes) as run:
-            build_openui.build(Path("source"), attempts=3, retry_delay=1)
-        expected = list(build_openui.TARGETS)
-        expected.insert(1, expected[1])
-        self.assertEqual(expected, [call.args[0][0] for call in run.call_args_list])
-        time.sleep.assert_called_once_with(1)
+    def test_published_artifacts_cover_every_target(self):
+        self.assertEqual(set(build_openui.TARGETS), set(build_openui.PUBLIC_SHA256))
+        for digest in build_openui.PUBLIC_SHA256.values():
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
 
-    @patch.object(build_openui, "required_version", return_value="0.0.8")
-    @patch.object(build_openui, "property_value", return_value="0.0.8")
-    @patch.object(build_openui, "gradle_command", side_effect=lambda project, target: [target])
-    def test_mapping_or_compile_failure_stops_without_retry_or_later_targets(self, command, actual, required):
-        for failure in ("NoSuchFileException: mappings-srg.tiny", "Compilation failed",
-                        "Received status code 503; retry succeeded\nNoSuchFileException: mappings-srg.tiny",
-                        "connection reset; retry succeeded\nCompilation failed"):
-            with self.subTest(failure=failure), patch.object(build_openui, "run_attempt", return_value=(1, failure)) as run:
-                with self.assertRaises(subprocess.CalledProcessError):
-                    build_openui.build(Path("source"), attempts=3, retry_delay=0)
-                self.assertEqual(1, run.call_count)
-
+    def test_compile_error_is_not_transient_after_repository_recovery(self):
+        self.assertFalse(build_openui.transient_failure("connection reset; retry succeeded\\nCompilation failed"))
 
     def test_target_scope_retains_shared_fabric_compile_dependencies(self):
         self.assertEqual(("fabric-1.20.1", "forge-1.20.1"), build_openui.required_targets("forge-1.20.1"))

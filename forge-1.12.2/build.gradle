@@ -12,7 +12,8 @@ file('../gradle.properties').withInputStream { rootProperties.load(it) }
 group=rootProperties.getProperty('maven_group');version=rootProperties.getProperty('mod_version')
 archivesBaseName='simply_screens-forge-1.12.2'
 def portOpenuiJar=file(findProperty('openuiJar') ?: '../../OpenUI-MC/forge-1.12.2/build/libs/openui-mc-forge-1.12.2-0.0.20.jar')
-def portPacketweaveJar=file(findProperty('packetweaveJar') ?: '../../PacketWeave/targets/forge-1.12.2/build/libs/packetweave-forge-1.12.2-0.1.5.jar')
+apply from: file('../gradle/packetweave.gradle')
+def portPacketweaveJar=packetweaveNative(project.name)
 sourceCompatibility=targetCompatibility='1.8'
 repositories {
     mavenLocal();mavenCentral()
@@ -21,7 +22,7 @@ repositories {
 // FG3 only remaps ExternalModuleDependency, never a FileCollection. flatDir's
 // name.jar fallback resolves these exact immutable dependency artifacts.
 def nativeOpenui=[group:'com.nstut.portdeps',name:portOpenuiJar.name.replaceFirst(/\.jar$/,''),version:'0.0.20']
-def nativePacketweave=[group:'com.nstut.portdeps',name:portPacketweaveJar.name.replaceFirst(/\.jar$/,''),version:'0.1.5']
+def nativePacketweave=[group:'com.nstut.portdeps',name:portPacketweaveJar.name.replaceFirst(/\.jar$/,''),version:'0.1.7']
 minecraft {
     mappings channel:'stable',version:'39-1.12'
 // ForgeGradle merges parents in lexical order, before server has its userdev
@@ -54,7 +55,7 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.42'
     annotationProcessor 'org.projectlombok:lombok:1.18.42'
     compileOnly 'org.jetbrains:annotations:26.0.2'
-    implementation fg.deobf(nativePacketweave)
+    runtimeOnly fg.deobf(nativePacketweave)
     compileOnly fg.deobf(nativeOpenui)
     runtimeOnly fg.deobf(nativeOpenui)
     testImplementation 'junit:junit:4.13.2'
@@ -102,7 +103,7 @@ artifacts { archives sourcesJar }
 publishing { publications { mavenJava(MavenPublication) { artifactId=archivesBaseName;artifact jar;artifact sourcesJar } } }
 
 task verifyPortDependencies {
-    doLast { [portOpenuiJar,portPacketweaveJar].each { if(!it.isFile())throw new GradleException("Missing pinned native dependency: ${it}. Build the requested OpenUI/PacketWeave source pins, or pass -PopenuiJar and -PpacketweaveJar.") } }
+    doLast { [portOpenuiJar,portPacketweaveJar].each { if(!it.isFile())throw new GradleException("Missing pinned native dependency: ${it}. Stage the verified Maven binaries.") } }
 }
 compileLegacyJava { dependsOn verifyPortDependencies }
 

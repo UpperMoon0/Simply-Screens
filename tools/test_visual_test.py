@@ -18,7 +18,6 @@ class EvidenceTests(unittest.TestCase):
             "neoforge-1.21.1": {"common", "common-1.21.1", "neoforge-1.21.1"},
             "neoforge-26.1.2": {"neoforge-26.1.2"},
         }
-        expected = {target: projects | {"packetweave-api"} for target, projects in expected.items()}
         all_projects = sorted(set().union(*expected.values()))
         for target, wanted in expected.items():
             with self.subTest(target=target), tempfile.TemporaryDirectory() as directory:
@@ -281,7 +280,7 @@ class EvidenceTests(unittest.TestCase):
                 path = root / target / "result.json"
                 path.parent.mkdir()
                 payload = dict(target=target, head="abc", dirty=False, status="pass",
-                               packetweave={"version": "0.1.5", "sha256": "a" * 64},
+                               packetweave={"version": "0.1.7", "sha256": "a" * 64},
                                variants={v:"pass" for v in variants(target)})
                 atomic_json(path, payload)
             verify_receipts(root, "abc")

@@ -21,8 +21,6 @@ def target = loaderTargets.find { loader ->
     requestedTasks && requestedTasks.every { it.startsWith(":${loader}:") }
 }
 
-// Compile-only PacketWeave API from the pinned source checkout; never packaged.
-include 'packetweave-api'
 
 // Keep the literal includes compatible with the disposable visual snapshots.
 if (target != 'neoforge-26.1.2') {

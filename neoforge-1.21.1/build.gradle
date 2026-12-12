@@ -117,6 +117,7 @@ remapJar {
     inputFile.set shadowJar.archiveFile
 }
 
+apply from: file('../gradle/packetweave.gradle')
 apply from: file('../packetweave-runtime.gradle')
 
 apply from: file('../shader-runtime.gradle')

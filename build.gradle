@@ -41,7 +41,7 @@ def depVersionsFor(String mcVer) {
 }
 
 subprojects {
-    if (project.name in ['neoforge-26.1.2', 'packetweave-api']) {
+    if (project.name in ['neoforge-26.1.2']) {
         return
     }
 

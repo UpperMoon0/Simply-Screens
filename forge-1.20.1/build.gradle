@@ -79,6 +79,7 @@ remapJar {
     inputFile.set shadowJar.archiveFile
 }
 
+apply from: file('../gradle/packetweave.gradle')
 apply from: file('../packetweave-runtime.gradle')
 
 // This hook is client-only. A global Loom forge.mixinConfig adds -mixin.config

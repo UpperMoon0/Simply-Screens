@@ -47,4 +47,4 @@ tasks.withType(JavaCompile).configureEach {
     it.options.release = 17
 }
 
-apply from: file('../packetweave.gradle')
+apply from: file('../gradle/packetweave.gradle')

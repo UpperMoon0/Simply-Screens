@@ -44,19 +44,19 @@ def validate_wrong_depth(results):
 
 
 def dependency_paths(root,target):
+    from packetweave_binary import packetweave_binary
     paths={
-        'packetweave':root.parent/'PacketWeave/targets'/target/'build/libs'/f'packetweave-{target}-0.1.5.jar',
+        'packetweave':packetweave_binary(target),
         'openui':root.parent/'OpenUI-MC'/target/'build/libs'/f'openui-mc-{target}-0.0.20.jar',
     }
     for name,path in paths.items():
-        if not path.is_file():raise RuntimeError(f'Build the pinned native {name} dependency first: {path}')
+        if not path.is_file():raise RuntimeError(f'Stage the verified {name} dependency first: {path}')
     return {key:path.resolve() for key,path in paths.items()}
 
-def command(stage,target,task,dependencies,packetweave_source):
+def command(stage,target,task,dependencies):
     return [*native.command(stage/target,task),'-p',str(stage/target),
-            '-PopenuiJar='+str(dependencies['openui']),
-            '-PpacketweaveJar='+str(dependencies['packetweave']),
-            '-PpacketweaveSource='+str(packetweave_source)]
+            '-PopenuiJar='+str(dependencies['openui'])]
+
 
 def prepare_snapshot(stage,target):
     adapter.instrument(stage)
@@ -79,15 +79,14 @@ def run(root,target,compile_only=False,probe=False):
     started=time.monotonic()
     try:
         dependencies=dependency_paths(root,target)
-        if visual.live.native_version(dependencies['packetweave'],target)!='0.1.5':
+        if visual.live.native_version(dependencies['packetweave'],target)!='0.1.7':
             raise RuntimeError('Wrong native PacketWeave version')
         receipt['dependencies']={key:dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest(),file=path.name)
                                  for key,path in dependencies.items()}
         receipt['source_sha256']=visual.snapshot(root,stage)
         prepare_snapshot(stage,target)
         originals={path:(stage/path).read_text() for path in adapter.mutable_paths()}
-        packetweave_source=(root.parent/'PacketWeave/core/src/main/java').resolve()
-        native_command=lambda snapshot,name,task:command(snapshot,name,task,dependencies,packetweave_source)
+        native_command=lambda snapshot,name,task:command(snapshot,name,task,dependencies)
         for variant in (*variants(target),'wrong-depth'):
             adapter.set_variant(stage,originals,variant)
             if compile_only:

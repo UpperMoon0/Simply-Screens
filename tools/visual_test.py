@@ -57,7 +57,7 @@ def scope_gradle(stage, target):
     The production checkout stays untouched. This prevents Loom from remapping
     every loader/version before a single-target visual server can even start.
     """
-    allowed = TARGET_PROJECTS[target] | {"packetweave-api"}
+    allowed = TARGET_PROJECTS[target]
     settings = stage / "settings.gradle"
     lines = []
     include = re.compile(r"^\s*include\s+'([^']+)'\s*$")
@@ -114,8 +114,6 @@ def checkout_lock(root):
 
 def snapshot(root, destination=None):
     paths = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root).decode().split("\0")
-    # Gitlinks are directories, so the normal file list does not copy pinned library sources.
-    paths += subprocess.check_output(["git", "ls-files", "-z", "--cached", "--recurse-submodules"], cwd=root).decode().split("\0")
     digest = hashlib.sha256()
     for relative in sorted(set(p for p in paths if p)):
         source = root / relative
@@ -595,7 +593,7 @@ def verify_receipts(directory, head):
         if r.get("head") != head or r.get("dirty") is not False or r.get("status") != "pass":
             raise ValueError("stale, dirty or failed visual receipt")
         dependency = r.get("packetweave", {})
-        if dependency.get("version") != "0.1.5" or not re.fullmatch(r"[a-f0-9]{64}", dependency.get("sha256", "")):
+        if dependency.get("version") != "0.1.7" or not re.fullmatch(r"[a-f0-9]{64}", dependency.get("sha256", "")):
             raise ValueError("missing standalone PacketWeave runtime evidence")
         expected_variants = {v:"pass" for v in variants(r["target"])}
         if r.get("variants") != expected_variants:

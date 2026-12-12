@@ -54,7 +54,7 @@ class ReleaseBundleTests(unittest.TestCase):
                     collect(source, root / 'out', '0.10.1')
 
     def test_requested_dependencies_require_all_native_assets(self):
-        for artifact, version in [('packetweave', '0.1.5'), ('openui-mc', '0.0.15')]:
+        for artifact, version in [('packetweave', '0.1.7'), ('openui-mc', '0.0.15')]:
             release = {'tag_name': 'v' + version, 'draft': False, 'prerelease': False,
                        'assets': [{'name': f'{artifact}-{target}-{version}.jar', 'state': 'uploaded', 'size': 10} for target in REQUESTED_TARGETS]}
             verify_release(release, version, REQUESTED_TARGETS, artifact)

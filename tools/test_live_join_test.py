@@ -80,17 +80,8 @@ class LiveJoinHarnessTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for target in live_join_test.TARGETS:
-                libs = root / "vendor/PacketWeave/targets" / target / "build/libs"
-                libs.mkdir(parents=True)
-                jar = libs / f"packetweave-{target}-0.1.5.jar"
-                metadata = ("fabric.mod.json" if target.startswith("fabric-") else
-                            "META-INF/mods.toml" if target.startswith("forge-") else "META-INF/neoforge.mods.toml")
-                with zipfile.ZipFile(jar, "w") as archive:
-                    archive.writestr(metadata, json.dumps({"id": "packetweave", "version": "0.1.5"})
-                                     if target.startswith("fabric-") else '[[mods]]\nmodId="packetweave"\nversion="0.1.5"\n')
-                    archive.writestr("com/nstut/packetweave/api/TransferRegistry.class", b"class fixture")
-                (libs / f"packetweave-{target}-0.1.5-sources.jar").write_bytes(b"not a runtime artifact")
-                self.assertEqual(jar, live_join_test.packetweave_jar(root, target))
+                jar = live_join_test.packetweave_jar(root, target)
+                self.assertEqual(f"packetweave-{target}-0.1.7.jar", jar.name)
                 live_join_test.install_packetweave(root / target, target, jar)
                 for side in ("server", "client"):
                     installed = root / target / "run/live-join" / side / "mods" / jar.name
@@ -99,8 +90,9 @@ class LiveJoinHarnessTest(unittest.TestCase):
     def test_coinstallation_rejects_missing_native_jar_or_wrong_loader_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            with self.assertRaisesRegex(RuntimeError, "Build the pinned"):
-                live_join_test.packetweave_jar(root, "forge-1.20.1")
+            from packetweave_binary import packetweave_binary
+            with self.assertRaisesRegex(ValueError, "Missing or corrupt"):
+                packetweave_binary("forge-1.20.1", repo=root)
             jar = root / "packetweave.jar"
             with zipfile.ZipFile(jar, "w") as archive:
                 archive.writestr("fabric.mod.json", b"{}")
