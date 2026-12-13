@@ -1,3 +1,6 @@
+// Git Bash functions are unavailable to Gradle Exec on Windows.
+def generatorPython = System.getProperty('os.name').startsWith('Windows') ? 'python.exe' : 'python3'
+
 // Isolated native generation builds do not configure the existing Loom targets.
 def shared = new Properties()
 file('../gradle.properties').withInputStream { shared.load(it) }
@@ -12,20 +15,20 @@ def generateModernSources=tasks.register('generateModernSources', Exec) {
     ['../neoforge-26.1.2/src/main/java','../common-26.2/src/main/java'].each { inputs.dir it }
     inputs.file '../tools/modern_screen_sources.py'
     outputs.dir layout.buildDirectory.dir('generated/modernSources')
-    commandLine 'python3','../tools/modern_screen_sources.py','--output',layout.buildDirectory.dir('generated/modernSources').get().asFile
+    commandLine generatorPython,'../tools/modern_screen_sources.py','--output',layout.buildDirectory.dir('generated/modernSources').get().asFile
 }
 def generateModernTests=tasks.register('generateModernTests', Exec) {
     ['../neoforge-26.1.2/src/test/java','../common-26.2/src/test/java'].each { inputs.dir it }
     inputs.file '../tools/modern_screen_sources.py'
     outputs.dir layout.buildDirectory.dir('generated/modernTests')
-    commandLine 'python3','../tools/modern_screen_sources.py','--tests','--output',layout.buildDirectory.dir('generated/modernTests').get().asFile
+    commandLine generatorPython,'../tools/modern_screen_sources.py','--tests','--output',layout.buildDirectory.dir('generated/modernTests').get().asFile
 }
 def generateModernResources=tasks.register('generateModernResources', Exec) {
     ['../neoforge-26.1.2/src/main/resources','../common-26.2/src/main/resources'].each { inputs.dir it }
     inputs.file '../tools/modern_screen_resources.py'
     inputs.property 'loader', project.name.split('-')[0]
     outputs.dir layout.buildDirectory.dir('generated/modernResources')
-    commandLine 'python3','../tools/modern_screen_resources.py','--loader',project.name.split('-')[0],
+    commandLine generatorPython,'../tools/modern_screen_resources.py','--loader',project.name.split('-')[0],
             '--output',layout.buildDirectory.dir('generated/modernResources').get().asFile
 }
 sourceSets {

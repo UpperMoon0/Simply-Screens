@@ -84,11 +84,14 @@ sourceSets.each {
     def directory=file("$buildDir/sourceSets/$it.name")
     it.output.resourcesDir=directory;it.java.outputDir=directory
 }
+// Git Bash functions are unavailable to Gradle Exec on Windows.
+def generatorPython = System.getProperty('os.name').startsWith('Windows') ? 'python.exe' : 'python3'
+
 task generateLegacySources(type:Exec) {
     inputs.dir '../common/src/main/java';inputs.dir '../common-1.20.1/src/main/java';inputs.dir '../common-legacy/src/main/java';inputs.dir '../common-legacy-game/src/main/java'
     inputs.files '../tools/legacy_screen_sources.py','../tools/java8_records.py','../tools/forge_1122_sources.py'
     outputs.dir "$buildDir/generated/screens"
-    commandLine 'python3','../tools/forge_1122_sources.py','--output',"$buildDir/generated/screens"
+    commandLine generatorPython,'../tools/forge_1122_sources.py','--output',"$buildDir/generated/screens"
 }
 sourceSets.main.java.srcDir "$buildDir/generated/screens"
 // Gradle5 runs onJava8, but Jabel needs javac17. Use an explicit fork instead
@@ -113,7 +116,7 @@ task compileLegacyJava(type:Exec) {
 compileJava { enabled=false;dependsOn compileLegacyJava }
 task generateLegacyResources(type:Exec) {
     ['../common/src/main/resources','../common-1.20.1/src/main/resources','src/main/resources'].each { inputs.dir it };inputs.files '../tools/port_resources.py','../tools/forge_1122_sources.py';outputs.dir "$buildDir/generated/resources"
-    commandLine 'python3','../tools/forge_1122_sources.py','--resources','--output',"$buildDir/generated/resources"
+    commandLine generatorPython,'../tools/forge_1122_sources.py','--resources','--output',"$buildDir/generated/resources"
 }
 processResources { dependsOn generateLegacyResources;from("$buildDir/generated/resources");duplicatesStrategy=DuplicatesStrategy.EXCLUDE;inputs.property 'version',project.version;filesMatching('mcmod.info') { expand version:project.version } }
 
@@ -131,7 +134,7 @@ task generateLegacyTests(type:Exec) {
     ['../common/src/test/java','../common-legacy/src/test/java'].each { inputs.dir it }
     inputs.files '../tools/legacy_screen_tests.py','../tools/forge_1122_sources.py'
     outputs.dir "$buildDir/generated/tests"
-    commandLine 'python3','../tools/forge_1122_sources.py','--tests','--output',"$buildDir/generated/tests"
+    commandLine generatorPython,'../tools/forge_1122_sources.py','--tests','--output',"$buildDir/generated/tests"
 }
 sourceSets.test.java.srcDir "$buildDir/generated/tests"
 dependencies {
