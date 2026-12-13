@@ -34,7 +34,7 @@ Sable integration is optional on supported Fabric and NeoForge builds. Check the
 
 ## Screen automation and target support
 
-The candidate adds craftable controllers linked to a network Screen ID or individual standalone/local-override display. Rising edges trigger configured pulse actions; analog selection and continuous enable/blank are separate modes. Permission and target availability are revalidated even while the redstone signal is unchanged. Recovery does not replay a missed pulse.
+Craftable controllers can be linked to a network Screen ID or individual standalone/local-override display. Rising edges trigger configured pulse actions; analog selection and continuous enable/blank are separate modes. Permission and target availability are revalidated even while the redstone signal is unchanged. Recovery does not replay a missed pulse.
 
 | Minecraft / loader | Controller implementation | Optional CC:Tweaked peripheral |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ Implementation availability is not live acceptance. See [controller behavior](do
 Install the artifact matching **both** your Minecraft version and loader. The following mods are required:
 
 - **PacketWeave**, matching the selected Screens release, Minecraft version and loader, on the client **and** dedicated server. Check the release's enforced dependency minimum.
-- **Architectury API**, matching the same Minecraft version and loader, on both sides.
+- **Architectury API**, matching the same Minecraft version and loader, on both sides where required by the selected artifact (not the standalone legacy Forge build).
 - **Fabric API** on Fabric.
 - **OpenUI MC**, at the compatible minimum declared for the selected Screens build, on clients.
 
@@ -102,9 +102,7 @@ See [TESTING.md](TESTING.md) for source/JVM contracts, missing/incompatible depe
 
 ### Supported Minecraft Versions
 
-- **1.20.1** (Fabric & Forge)
-- **1.21.1** (Fabric & NeoForge)
-- **26.1.2** (NeoForge)
+See the [controller and integration target matrix](#screen-automation-and-target-support) for all ten configured builds. Select the released artifact matching your Minecraft version and loader; configured targets are not proof of runtime qualification.
 
 ## License
 
