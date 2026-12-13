@@ -12,31 +12,6 @@ import shader_pixels as pixels
 import shader_stack
 import shader_test
 
-class ColdJoinTests(unittest.TestCase):
-    def test_only_retry_cold_fabric_registry_timeout_once(self):
-        for target, frame, registry, calls in (
-                ('fabric-1.20.1', False, True, 2),
-                ('fabric-1.20.1', True, True, 1),
-                ('fabric-1.20.1', False, False, 1),
-                ('forge-1.20.1', False, True, 1)):
-            with self.subTest(target=target, frame=frame, registry=registry), tempfile.TemporaryDirectory() as tmp:
-                directory = Path(tmp) / 'original'
-                directory.mkdir()
-                log = '(Iris) Creating pipeline'
-                if registry:
-                    log += (' (FabricRegistryClientInit) Registry remapping failed!'
-                            ' java.util.concurrent.TimeoutException RegistrySyncManager.receivePacket')
-                (directory / 'client-process.log').write_text(log)
-                if frame:
-                    (directory / 'sample-00.json').touch()
-                with patch.object(shader_test.visual, 'run_variant',
-                                  side_effect=TimeoutError('visual scenario deadline expired')) as run:
-                    with self.assertRaises(TimeoutError):
-                        shader_test.run_shader_variant(None, target, directory, None)
-                    self.assertEqual(run.call_count, calls)
-                    self.assertEqual((Path(tmp) / 'original-cold-join').exists(), calls == 2)
-
-
 class ShaderOracleTests(unittest.TestCase):
     def setUp(self):
         self.frame=dict(camera=[0,0,-8],center=[0,0,0],normal=[0,0,-1],right=[-1,0,0],up=[0,1,0],
@@ -171,8 +146,17 @@ class ShaderStackTests(unittest.TestCase):
             stage=Path(d)
             shader_test.visual.snapshot(shader_test.ROOT,stage)
             shader_test.instrument(stage)
+            module = stage / 'common-1.20.1'
+            config = json.loads((module / 'src/main/resources/simplyscreens-color.mixins.json').read_text())
+            self.assertEqual(config['mixins'], ['ShaderReadTimeout', 'ShaderKeepAlive'])
+            self.assertIn('ShaderRegistryTimeout', config['client'])
+            self.assertIn('GameRendererMixin', config['client'])
+            self.assertTrue((module / shader_test.visual.PACKAGE / 'client/mixin/ShaderJoin.java').is_file())
             for module in shader_test.visual.MODULES:
                 base=stage/module/shader_test.visual.PACKAGE
+                join = (base/'client/mixin/ShaderJoin.java').read_text()
+                self.assertEqual((base/'client/mixin/ShaderRegistryTimeout.java').exists(), module == 'common-1.20.1')
+                self.assertEqual('keepConnectionAlive' in join, module != 'common-1.20.1')
                 self.assertIn('loadedShaderMods',(base/'testing/visual/VisualClient.java').read_text())
                 self.assertIn('Blocks.RED_CONCRETE',(base/'testing/visual/VisualClient.java').read_text())
                 self.assertIn('Blocks.BLACK_CONCRETE',(base/'testing/visual/VisualClient.java').read_text())
