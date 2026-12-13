@@ -1,6 +1,16 @@
 # Shader CI scheduling and provenance
 
-Historical GitHub Actions scheduling record, not the active CI configuration. Simply Screens now uses the centrally reviewed [NsTut-CICD Jenkins pipeline](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/migration/simply-screens). The shader oracle and provenance requirements remain applicable.
+## Current Jenkins scheduling
+
+The five modern and five legacy game stages share the interactive Windows GPU
+worker. Each requests 4096 MiB and records the worker and OpenGL renderer in
+`media-gpu.json`. The five modern stages also verify the in-game shader
+renderer. Software rendering fails qualification. A queued stage has not
+started its game tests, so measure runtime from worker assignment.
+
+Simply Screens now uses the centrally reviewed [NsTut-CICD Jenkins pipeline](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/migration/simply-screens). The shader oracle and provenance requirements remain applicable.
+
+## Historical GitHub Actions scheduling
 
 This change is based on main `6c33695c4305eb5ebcb2ca52412276a409c13780`.
 It does not contain the separate requested-generation port. Released dependency
@@ -61,7 +71,7 @@ available (omit `--shard`) for same-runner comparisons.
 Successful main workflow [39578384237](https://github.com/UpperMoon0/Simply-Screens/actions/runs/39578384237)
 took 50m36s end-to-end. Its NeoForge 1.21.1 job
 [119152253244](https://github.com/UpperMoon0/Simply-Screens/actions/runs/39578384237/job/119152253244)
-ran 09:43:45–10:25:06 UTC on 2026-10-21. The seven job log execution
+ran 09:43:45Ã¢â‚¬â€œ10:25:06 UTC on 2026-10-21. The seven job log execution
 windows sum to 11,611.536 seconds (193.526 runner-minutes), excluding queue
 time; this is execution time, not a claim about billable rounding. The prepare
 job had a cold OpenUI key miss and populated the cache for all five shader jobs. Its OpenUI cache was a verified
