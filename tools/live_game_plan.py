@@ -53,6 +53,14 @@ def read_plan(path, expected, env):
     argv[1:cp] = [arg for arg in argv[1:cp] if not arg.startswith(options)] + [
         options[0] + str(scratch), options[1] + str(natives)]
     if sys.platform == "win32":
+        if env.get("CI_GRAPHICS_AGENT") == "1":
+            # JVM ergonomics see host RAM rather than the shared Windows Job limit.
+            # Reserve room for native buffers, driver allocations and Jenkins.
+            heap = {"server": 768, "client": 1280}[expected.name]
+            sizes = ("-Xms", "-Xmx", "-XX:ActiveProcessorCount=", "-XX:InitialHeapSize=",
+                     "-XX:MaxHeapSize=", "-XX:ReservedCodeCacheSize=")
+            argv[1:cp] = [a for a in argv[1:cp] if not a.startswith(sizes)] + [
+                "-Xms96m", f"-Xmx{heap}m", "-XX:ActiveProcessorCount=2", "-XX:ReservedCodeCacheSize=128m"]
         argv = windows_java_args(argv, expected)
     return Launch(argv, expected, env | ({"MOD_CLASSES": fields[1]} if fields[1] else {}))
 
@@ -60,7 +68,19 @@ def read_plan(path, expected, env):
 def prepare_pair(cwd, module, server, client, *, env=None, timeout=600):
     """Keep the actual loader task graphs but release Gradle before the games overlap."""
     env = dict(os.environ if env is None else env)
-    hardware = sys.platform == "win32" and env.get("CI_GRAPHICS_AGENT") == "1" and env.get("CI_SUITE", "").startswith("modern-")
+    graphics = sys.platform == "win32" and env.get("CI_GRAPHICS_AGENT") == "1"
+    suite = env.get("CI_SUITE", "")
+    hardware = graphics and (suite.startswith("modern-") or
+                             suite in ("legacy-fabric-26.2", "legacy-neoforge-26.2"))
+    if graphics and suite.startswith("legacy-") and not hardware:
+        # Java 8 games cannot expand @files. Keep their Gradle supervisors
+        # small and give both the wrapper and game a low initial heap.
+        env["JAVA_TOOL_OPTIONS"] = (env.get("JAVA_TOOL_OPTIONS", "") +
+                                    " -Xms64m -Xmx768m -XX:ActiveProcessorCount=2").strip()
+        def bounded(cmd):
+            return ["-Dorg.gradle.jvmargs=-Xmx384m" if arg.startswith("-Dorg.gradle.jvmargs=")
+                    else arg for arg in cmd]
+        return Launch(bounded(server), cwd, env), Launch(bounded(client), cwd, env)
     if (sys.platform != "linux" and not hardware) or not env.get("CI_SUITE", "").startswith(("modern-", "legacy-")):
         return Launch(server, cwd, env), Launch(client, cwd, env)
     # All Jenkins lanes have this compiler, including ForgeGradle 3 on JDK 8.

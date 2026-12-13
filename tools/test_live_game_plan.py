@@ -84,6 +84,28 @@ class GamePlanTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 plan.prepare_pair(self.root, self.module, self.server, self.client, env=self.env)
 
+    def test_gpu_heaps_only_override_vm_options(self):
+        for role, limit in (("server", 768), ("client", 1280)):
+            path = self.write_plan(self.root, role)
+            path.write_bytes(path.read_bytes().replace(b"-cp\0", b"-Xmx8G\0-Xms500m\0-cp\0")
+                             .replace(b"literal;argument", b"-Xmx8G"))
+            directory = self.module / "run/live-join" / role
+            with patch.object(plan.sys, "platform", "win32"):
+                game = plan.read_plan(path, directory, {"CI_GRAPHICS_AGENT": "1"})
+            args = Path(game.argv[1][1:]).read_text().splitlines()
+            self.assertEqual(['"-Xms96m"', f'"-Xmx{limit}m"', '"-Xmx8G"'],
+                             [a for a in args if a.startswith('"-Xm')])
+
+    def test_legacy_java8_keeps_wrapper_with_small_supervisor(self):
+        env = {"CI_GRAPHICS_AGENT": "1", "CI_SUITE": "legacy-forge-1.12.2",
+               "JAVA_TOOL_OPTIONS": "-Duser.home=work"}
+        cmd = ["gradlew.bat", "-Dorg.gradle.jvmargs=-Xmx1024m"]
+        with patch.object(plan.sys, "platform", "win32"):
+            pair = plan.prepare_pair(self.root, self.module, cmd, cmd, env=env)
+        for game in pair:
+            self.assertEqual(["gradlew.bat", "-Dorg.gradle.jvmargs=-Xmx384m"], game.argv)
+            self.assertIn("-Duser.home=work -Xms64m -Xmx768m", game.env["JAVA_TOOL_OPTIONS"])
+
     def test_local_development_keeps_wrapper_commands(self):
         with patch.object(subprocess, "run") as run:
             pair = plan.prepare_pair(self.root, self.module, self.server, self.client, env={})
