@@ -12,6 +12,11 @@ import shader_stack
 
 
 class ShaderShardsTest(unittest.TestCase):
+    def test_windows_evidence_keys_match_linux_verifier(self):
+        from pathlib import PureWindowsPath, PurePosixPath
+        for root in (PureWindowsPath("D:/ci/receipt"), PurePosixPath("/ci/receipt")):
+            self.assertEqual(shader.evidence_key(root/"fixed"/"frame.png",root),"fixed/frame.png")
+
     def test_frozen_pre_optimization_manifest_is_identical(self):
         baseline=json.loads((shader.ROOT/'tools/shader/coverage-manifest.json').read_text())
         self.assertEqual(baseline,shader.coverage_manifest())

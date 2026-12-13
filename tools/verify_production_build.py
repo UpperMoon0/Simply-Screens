@@ -19,7 +19,7 @@ from visual_test import ROOT, checkout_lock, scope_gradle, snapshot
 
 
 def gradle_command(stage: Path, target: str) -> list[str]:
-    wrapper = "gradlew.bat" if os.name == "nt" else "./gradlew"
+    wrapper = str(stage / "gradlew.bat") if os.name == "nt" else "./gradlew"
     return [wrapper, f":{target}:build", "--no-daemon", "--console=plain"]
 
 

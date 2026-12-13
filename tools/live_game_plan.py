@@ -17,6 +17,18 @@ class Launch:
     env: dict[str, str]
 
 
+
+def windows_java_args(argv, directory):
+    """Keep long native Minecraft classpaths out of the Windows command line (Java 9+)."""
+    path = directory / ".jvm-tmp" / "minecraft.args"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if any("\r" in arg or "\n" in arg for arg in argv):
+        raise RuntimeError("Unexpected newline in native launch plan")
+    quoted = ['"' + arg.replace("\\", "\\\\").replace('"', '\\"') + '"' for arg in argv[1:]]
+    path.write_text("\n".join(quoted) + "\n", encoding="utf-8")
+    return [argv[0], "@" + str(path.resolve())]
+
+
 def read_plan(path, expected, env):
     # No shell interpretation. JVM arguments, including empty arguments and
     # paths containing spaces, are delimited by the one byte argv cannot use.
@@ -40,16 +52,19 @@ def read_plan(path, expected, env):
     options = ("-Djava.io.tmpdir=", "-Dorg.lwjgl.system.SharedLibraryExtractPath=")
     argv[1:cp] = [arg for arg in argv[1:cp] if not arg.startswith(options)] + [
         options[0] + str(scratch), options[1] + str(natives)]
+    if sys.platform == "win32":
+        argv = windows_java_args(argv, expected)
     return Launch(argv, expected, env | ({"MOD_CLASSES": fields[1]} if fields[1] else {}))
 
 
 def prepare_pair(cwd, module, server, client, *, env=None, timeout=600):
     """Keep the actual loader task graphs but release Gradle before the games overlap."""
     env = dict(os.environ if env is None else env)
-    if sys.platform != "linux" or not env.get("CI_SUITE", "").startswith(("modern-", "legacy-")):
+    hardware = sys.platform == "win32" and env.get("CI_GRAPHICS_AGENT") == "1" and env.get("CI_SUITE", "").startswith("modern-")
+    if (sys.platform != "linux" and not hardware) or not env.get("CI_SUITE", "").startswith(("modern-", "legacy-")):
         return Launch(server, cwd, env), Launch(client, cwd, env)
     # All Jenkins lanes have this compiler, including ForgeGradle 3 on JDK 8.
-    javac = Path(env["JAVA_HOME_17"]) / "bin/javac"
+    javac = Path(env["JAVA_HOME_17"]) / ("bin/javac.exe" if hardware else "bin/javac")
     with tempfile.TemporaryDirectory(prefix="screens-games-") as tmp:
         subprocess.run([str(javac), "--release", "8", "-d", tmp, str(TOOLS / "LiveGamePlan.java")],
                        cwd=cwd, env=env, check=True, timeout=timeout)
