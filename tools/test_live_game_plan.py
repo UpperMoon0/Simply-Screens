@@ -96,6 +96,18 @@ class GamePlanTests(unittest.TestCase):
             self.assertEqual(['"-Xms96m"', f'"-Xmx{limit}m"', '"-Xmx8G"'],
                              [a for a in args if a.startswith('"-Xm')])
 
+    def test_larger_verified_budget_raises_only_the_game_heaps(self):
+        for role, limit in (("server", 1024), ("client", 1536)):
+            path = self.write_plan(self.root, role)
+            directory = self.module / "run/live-join" / role
+            with patch.object(plan.sys, "platform", "win32"):
+                game = plan.read_plan(path, directory, {"CI_GRAPHICS_AGENT": "1", "CI_GRAPHICS_BUDGET_MIB": "5632"})
+                with self.assertRaisesRegex(RuntimeError, "Unreviewed"):
+                    plan.read_plan(path, directory, {"CI_GRAPHICS_AGENT": "1", "CI_GRAPHICS_BUDGET_MIB": "8192"})
+            args = Path(game.argv[1][1:]).read_text().splitlines()
+            self.assertEqual(['"-Xms96m"', f'"-Xmx{limit}m"'],
+                             [a for a in args if a.startswith('"-Xm')])
+
     def test_legacy_java8_keeps_wrapper_with_small_supervisor(self):
         env = {"CI_GRAPHICS_AGENT": "1", "CI_SUITE": "legacy-forge-1.12.2",
                "JAVA_TOOL_OPTIONS": "-Duser.home=work"}

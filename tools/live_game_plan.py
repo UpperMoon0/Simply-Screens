@@ -56,7 +56,12 @@ def read_plan(path, expected, env):
         if env.get("CI_GRAPHICS_AGENT") == "1":
             # JVM ergonomics see host RAM rather than the shared Windows Job limit.
             # Reserve room for native buffers, driver allocations and Jenkins.
-            heap = {"server": 768, "client": 1280}[expected.name]
+            budget = env.get("CI_GRAPHICS_BUDGET_MIB") or "4096"
+            heaps = {"4096": {"server": 768, "client": 1280},
+                     "5632": {"server": 1024, "client": 1536}}
+            if budget not in heaps:
+                raise RuntimeError("Unreviewed graphics Job Object budget")
+            heap = heaps[budget][expected.name]
             sizes = ("-Xms", "-Xmx", "-XX:ActiveProcessorCount=", "-XX:InitialHeapSize=",
                      "-XX:MaxHeapSize=", "-XX:ReservedCodeCacheSize=")
             argv[1:cp] = [a for a in argv[1:cp] if not a.startswith(sizes)] + [
