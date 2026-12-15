@@ -57,8 +57,10 @@ def read_plan(path, expected, env):
             # JVM ergonomics see host RAM rather than the shared Windows Job limit.
             # Reserve room for native buffers, driver allocations and Jenkins.
             budget = env.get("CI_GRAPHICS_BUDGET_MIB") or "4096"
+            # The 6 GiB envelope adds native headroom without larger Java heaps.
             heaps = {"4096": {"server": 768, "client": 1280},
-                     "5632": {"server": 1024, "client": 1536}}
+                     "5632": {"server": 1024, "client": 1536},
+                     "6144": {"server": 1024, "client": 1536}}
             if budget not in heaps:
                 raise RuntimeError("Unreviewed graphics Job Object budget")
             heap = heaps[budget][expected.name]
