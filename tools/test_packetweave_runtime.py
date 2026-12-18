@@ -65,6 +65,10 @@ class PacketWeaveRuntimeTests(unittest.TestCase):
             installed.write_bytes(native.read_bytes())
             launches = []
             def launch(command, cwd):
+                self.assertIn("-PscreensDependencyProbe=true", command)
+                self.assertIn("--max-workers=2", command)
+                self.assertIn("-Dorg.gradle.jvmargs=-Xmx1024m", command)
+                self.assertNotIn("-Dorg.gradle.jvmargs=-Xmx2048m", command)
                 jars = list(mods.glob("*.jar"))
                 mode = "missing" if not launches else "incompatible"
                 self.assertEqual(0 if mode == "missing" else 1, len(jars))

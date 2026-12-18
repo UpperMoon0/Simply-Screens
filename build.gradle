@@ -122,6 +122,18 @@ subprojects {
     }
 }
 
+// The missing/incompatible PacketWeave checks launch a real server under
+// Gradle, outside the paired launcher which normally sets the game heap.
+subprojects {
+    tasks.withType(JavaExec).configureEach {
+        if (name == 'runLiveJoinTestServer' && project.hasProperty('screensDependencyProbe')) {
+            minHeapSize = '64m'
+            maxHeapSize = '1G'
+            jvmArgs '-XX:ActiveProcessorCount=2', '-XX:ReservedCodeCacheSize=96m'
+        }
+    }
+}
+
 tasks.register('testAllVersions') {
     group = 'verification'
     description = 'Runs shared and version-specific tests for every supported Minecraft version.'

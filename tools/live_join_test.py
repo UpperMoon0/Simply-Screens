@@ -67,18 +67,20 @@ class OutputPump:
         return None
 
 
-def command(root: Path, task: str) -> list[str]:
+def command(root: Path, task: str, *, dependency_probe: bool = False) -> list[str]:
     wrapper = root / ("gradlew.bat" if os.name == "nt" else "gradlew")
-    # The server and client builds overlap. Keep their supervising Gradle JVMs
-    # bounded so they do not starve Minecraft's login/registry threads, but
-    # large enough that compiling the migrated screens does not OOM (768m did).
+    # Compilation and game-plan preparation run alone. Only the direct
+    # dependency probe keeps its Gradle JVM alive alongside Minecraft.
+    if dependency_probe and not task.endswith(":runLiveJoinTestServer"):
+        raise ValueError("Dependency probes require a dedicated test server")
     return [
         str(wrapper),
         task,
         "--no-daemon",
         "--console=plain",
-        "--max-workers=4",
-        "-Dorg.gradle.jvmargs=-Xmx2048m",
+        "--max-workers=2" if dependency_probe else "--max-workers=4",
+        "-Dorg.gradle.jvmargs=-Xmx1024m" if dependency_probe else "-Dorg.gradle.jvmargs=-Xmx2048m",
+        *(["-PscreensDependencyProbe=true"] if dependency_probe else []),
     ]
 
 

@@ -183,7 +183,7 @@ def check_dependency_rejections(root: Path, target: str, standalone: Path, timeo
                 if mode == "incompatible":
                     incompatible_jar(standalone, invalid, target)
                 log = evidence / f"{mode}-server.log"
-                process = live.popen(live.command(root, f":{target}:runLiveJoinTestServer"), root)
+                process = live.popen(live.command(root, f":{target}:runLiveJoinTestServer", dependency_probe=True), root)
                 lingering = wait_for_dependency_rejection(process, mode, timeout, log, f"{target}/{mode}")
                 cleanup = "; stopped lingering development launcher after fatal rejection" if lingering else ""
                 print(f"{target}: PASS real loader rejected {mode} PacketWeave{cleanup}; log: {log}", flush=True)
