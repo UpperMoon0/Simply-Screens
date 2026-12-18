@@ -40,34 +40,54 @@ public final class MediaDownloadReceiver {
     }
 
     public synchronized Download accept(UUID image, UUID request, int index, int count, byte[] bytes, String extension) {
-        if (!request.equals(generations.get(image))) return null;
-        Download result = accept(image, index, count, bytes, extension);
-        if (result != null) generations.remove(image, request);
-        return result;
+        return admit(image, request, index, count, bytes, extension) == 0 ? finish(image, request) : null;
     }
 
     public synchronized Download accept(UUID image, int index, int count, byte[] bytes, String extension) {
         reapExpired();
+        return store(image, index, count, bytes, extension) == 0 ? assemble(image) : null;
+    }
+
+    /** Positive credit follows a bounded copy. Zero defers the final receipt until cache publication. */
+    public synchronized long admit(UUID image, UUID request, int index, int count, byte[] bytes, String extension) {
+        reapExpired();
+        if (!request.equals(generations.get(image))) return -1;
+        return store(image, index, count, bytes, extension);
+    }
+
+    private long store(UUID image, int index, int count, byte[] bytes, String extension) {
         TransferId id = id(image);
         if ((index == 0 && !isImageExtension(extension)) || (index != 0 && extension != null)) {
             cancel(image);
-            return null;
+            return -1;
         }
         Header header = headers.get(image);
         if (header == null) {
-            if (!transfers.beginBounded(id, count, byteLimit)) return null;
+            if (!transfers.beginBounded(id, count, byteLimit)) return -1;
             header = new Header(count);
             headers.put(image, header);
         }
         if (header.count != count || !transfers.accept(id, index, bytes)) {
             cancel(image);
-            return null;
+            return -1;
         }
         if (index == 0) header.extension = extension;
-        byte[] result = transfers.complete(id);
+        header.receivedBytes += bytes.length;
+        return ++header.receivedChunks == count ? 0 : header.receivedBytes;
+    }
+
+    /** Only the cache worker joins the potentially large image, and only for its own request. */
+    public synchronized Download finish(UUID image, UUID request) {
+        if (!request.equals(generations.get(image))) return null;
+        Download result = assemble(image);
+        if (result != null) generations.remove(image, request);
+        return result;
+    }
+
+    private Download assemble(UUID image) {
+        byte[] result = transfers.complete(id(image));
         if (result == null) return null;
-        headers.remove(image);
-        return new Download(header.extension, result);
+        return new Download(headers.remove(image).extension, result);
     }
 
     /** Request timers cover a missing response; an active receiver uses its idle expiry instead. */
@@ -95,6 +115,8 @@ public final class MediaDownloadReceiver {
     }
     private static final class Header {
         final int count;
+        int receivedChunks;
+        long receivedBytes;
         String extension;
         Header(int count) { this.count = count; }
     }
