@@ -88,4 +88,34 @@ class MediaDownloadReceiverTest {
         assertNull(receiver.accept(image, retry, 0, 1, new byte[]{1}, "png"));
     }
 
+
+    @Test void creditOnlyCoversAdmittedBytesAndCompletionIsDeferred() {
+        var receiver = receiver();
+        UUID image = UUID.randomUUID(), request = UUID.randomUUID();
+        receiver.expect(image, request);
+        byte[] first = {1,2,3,4};
+        assertEquals(4, receiver.admit(image, request, 0, 3, first, "png"));
+        first[0] = 99;
+        assertNull(receiver.finish(image, request));
+        assertEquals(8, receiver.admit(image, request, 1, 3, new byte[]{5,6,7,8}, null));
+        assertEquals(0, receiver.admit(image, request, 2, 3, new byte[]{9}, null));
+        assertTrue(receiver.isPending(image));
+        assertArrayEquals(new byte[]{1,2,3,4,5,6,7,8,9}, receiver.finish(image, request).bytes());
+        assertNull(receiver.finish(image, request));
+        assertFalse(receiver.isPending(image));
+    }
+
+    @Test void staleWorkerAndRejectedChunksCannotCreditOrReplaceRetry() {
+        var receiver = receiver();
+        UUID image = UUID.randomUUID(), old = UUID.randomUUID(), retry = UUID.randomUUID();
+        receiver.expect(image, old);
+        assertEquals(0, receiver.admit(image, old, 0, 1, new byte[]{1}, "png"));
+        receiver.expect(image, retry);
+        assertEquals(-1, receiver.admit(image, old, 0, 1, new byte[]{2}, "png"));
+        assertEquals(4, receiver.admit(image, retry, 0, 2, new byte[]{3,4,5,6}, "jpg"));
+        assertNull(receiver.finish(image, old));
+        assertEquals(-1, receiver.admit(image, retry, 0, 2, new byte[]{3,4,5,6}, "jpg"));
+        assertFalse(receiver.isPending(image));
+        assertNull(receiver.finish(image, retry));
+    }
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Resolve real production jars together using pinned SecureJarHandler 3.0.8.
 
-The negative control compiles the pinned, unmodified core twice into separate
-module jars. This is a module-resolution regression, not a Minecraft launch.
+The negative control duplicates the verified core bytecode in a second module
+to ensure module resolution rejects the overlapping packages.
 The live-join harness separately installs the standalone native mod on both sides.
 """
 from __future__ import annotations
@@ -37,7 +37,7 @@ def java_command() -> list[str]:
 
 def compile_java(sources: list[Path], destination: Path, classpath: str | None = None) -> None:
     if not sources:
-        raise RuntimeError("No Java sources were found; initialize the pinned PacketWeave submodule")
+        raise RuntimeError("No Java harness sources were found")
     destination.mkdir(parents=True, exist_ok=True)
     # These short-lived fixtures run on this JVM only; production release levels
     # remain the native Gradle builds' responsibility. Some compact JDK installs
@@ -84,13 +84,16 @@ def verify(screens: Path, standalone: Path, cache: Path, root: Path = ROOT) -> N
     classpath = dependency_classpath(cache)
     with tempfile.TemporaryDirectory(prefix="packetweave-coinstall-") as temporary:
         work = Path(temporary)
-        core = root / "vendor/PacketWeave/core/src/main/java"
-        classes = work / "core"
-        compile_java(sorted(core.rglob("*.java")), classes)
-        first, second = work / "packetweave.jar", work / "simply_screens_duplicate.jar"
-        license_file = root / "vendor/PacketWeave/LICENSE"
-        core_jar(classes, first, "packetweave", license_file)
-        core_jar(classes, second, "simply_screens_duplicate", license_file)
+        from packetweave_binary import packetweave_binary
+        first = packetweave_binary("core")
+        second = work / "simply_screens_duplicate.jar"
+        # Negative control: duplicate the real API bytecode under another module.
+        with zipfile.ZipFile(first) as original, zipfile.ZipFile(second, "w") as duplicate:
+            duplicate.writestr("META-INF/MANIFEST.MF",
+                               "Manifest-Version: 1.0\r\nAutomatic-Module-Name: simply_screens_duplicate\r\n\r\n")
+            for name in original.namelist():
+                if name.endswith(".class") or "LICENSE" in name:
+                    duplicate.writestr(name, original.read(name))
         harness = work / "harness"
         compile_java([root / "tools/PacketWeaveCoinstallation.java"], harness, classpath)
         subprocess.run([*java_command(), "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",

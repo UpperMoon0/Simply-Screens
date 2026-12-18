@@ -34,6 +34,23 @@ class ImageLoadScreenLayoutTest {
     }
 
     @Test
+    void controllerThemeToggleStaysAtRightOfHeader() {
+        for (int[] size : new int[][]{{320, 240}, {480, 270}, {640, 360}}) {
+            ScreenControllerScreen screen = new ScreenControllerScreen(BlockPos.ZERO);
+            screen.width = size[0]; screen.height = size[1];
+            UIComponent root = screen.buildUI();
+            root.layoutTree(stubFont(), 0, 0, size[0], size[1]);
+            UIComponent header = find(root, "controller.header");
+            UIComponent toggle = find(root, "controller.theme");
+            assertNotNull(header); assertNotNull(toggle);
+            assertEquals(24, toggle.getWidth());
+            assertEquals(header.getX() + header.getWidth(), toggle.getX() + toggle.getWidth(),
+                    "Theme toggle must occupy the trailing edge of the header");
+            assertTrue(toggle.getX() > header.getX(), "The heading must fill the leading space");
+        }
+    }
+
+    @Test
     void normalViewportLaysOutInsideBounds() {
         ImageLoadScreen screen = new ImageLoadScreen(BlockPos.ZERO); screen.width=320; screen.height=240;
         UIComponent root = screen.buildUI();

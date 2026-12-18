@@ -1,6 +1,7 @@
 package com.nstut.simplyscreens.helpers;
 
 import com.nstut.packetweave.api.ChunkedTransfer;
+import com.nstut.packetweave.api.OutboundTransfers;
 import com.nstut.packetweave.api.TransferLimits;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,6 +19,35 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MediaDownloadProgressTest {
     @TempDir Path directory;
+
+    @Test void publishedPacketWeaveSenderWaitsForCacheCompletion() throws Exception {
+        byte[] data = new byte[117 * OutboundTransfers.CHUNK_BYTES + 812];
+        new java.util.Random(42).nextBytes(data);
+        Path file = Files.write(directory.resolve("chunks.bin"), data);
+        var sender = new OutboundTransfers(1, 1, Duration.ofSeconds(10));
+        var receiver = new MediaDownloadReceiver();
+        Object peer = new Object();
+        UUID image = UUID.randomUUID(), request = UUID.randomUUID();
+        receiver.expect(image, request);
+        var ready = new CompletableFuture<Void>();
+        var finished = new CompletableFuture<java.io.IOException>();
+        try {
+            assertTrue(sender.start(peer, request, file, data.length, Runnable::run,
+                    (index, count, bytes) -> {
+                        long credit = receiver.admit(image, request, index, count, bytes, index == 0 ? "png" : null);
+                        if (credit == 0) ready.complete(null);
+                        else sender.acknowledge(peer, request, credit);
+                    }, finished::complete));
+            ready.get(5, TimeUnit.SECONDS);
+            assertFalse(finished.isDone());
+            var assembled = receiver.finish(image, request);
+            assertArrayEquals(data, assembled.bytes());
+            sender.acknowledge(peer, request, assembled.bytes().length);
+            assertNull(finished.get(5, TimeUnit.SECONDS));
+        } finally {
+            sender.cancelPeer(peer);
+        }
+    }
 
     @Test void progressingStreamCannotOverlapItsRequestTimeoutRetry() throws Exception {
         AtomicLong clock = new AtomicLong();

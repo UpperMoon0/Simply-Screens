@@ -90,24 +90,27 @@ public class ClientImageManager {
         Object peer = Minecraft.getInstance().getConnection();
         long epoch = cacheEpoch;
         if (chunkIndex == -1 && data.length == 0) { failDownload(imageId, transferId); return; }
+        long credit = DOWNLOADS.admit(imageId, transferId, chunkIndex, totalChunks, data, extension);
+        if (credit != 0) {
+            if (credit < 0) failDownload(imageId, transferId);
+            PacketRegistries.sendToServer(new com.nstut.simplyscreens.network.ImageTransferReceiptC2SPacket(transferId, credit));
+            return;
+        }
         try {
             CACHE_IO.execute(() -> {
                 if (epoch != cacheEpoch || !transferId.equals(REQUEST_IDS.get(imageId))) return;
-                MediaDownloadReceiver.Download download = DOWNLOADS.accept(imageId, transferId, chunkIndex, totalChunks, data, extension);
-                boolean accepted = transferId.equals(REQUEST_IDS.get(imageId)) && (download != null
-                        ? saveImageToCache(imageId, download.extension(), download.bytes(), epoch, transferId, peer)
-                        : DOWNLOADS.isPending(imageId));
-                long receipt = accepted ? (long)chunkIndex * com.nstut.packetweave.api.OutboundTransfers.CHUNK_BYTES + data.length : -1;
+                MediaDownloadReceiver.Download download = DOWNLOADS.finish(imageId, transferId);
+                boolean accepted = download != null && saveImageToCache(imageId, download.extension(),
+                        download.bytes(), epoch, transferId, peer);
+                long receipt = accepted ? download.bytes().length : -1;
                 Minecraft.getInstance().execute(() -> {
                     if (epoch != cacheEpoch || peer != Minecraft.getInstance().getConnection()
                             || !transferId.equals(REQUEST_IDS.get(imageId))) return;
                     PacketRegistries.sendToServer(new com.nstut.simplyscreens.network.ImageTransferReceiptC2SPacket(transferId, receipt));
-                    if (!accepted || download != null) {
-                        if (!accepted) failDownload(imageId, transferId);
-                        else if (REQUEST_IDS.remove(imageId, transferId)) {
-                            PENDING_DOWNLOADS.release(imageId);
-                            RETRY_BACKOFF.release(imageId);
-                        }
+                    if (!accepted) failDownload(imageId, transferId);
+                    else if (REQUEST_IDS.remove(imageId, transferId)) {
+                        PENDING_DOWNLOADS.release(imageId);
+                        RETRY_BACKOFF.release(imageId);
                     }
                 });
             });

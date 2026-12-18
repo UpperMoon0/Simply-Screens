@@ -11,32 +11,25 @@ from verify_packetweave_coinstallation import ROOT, compile_java, core_jar, depe
 
 
 class PacketWeaveSnapshotTests(unittest.TestCase):
-    def test_snapshot_copies_pinned_submodule_sources_and_license_but_not_build_cache(self):
+    def test_snapshot_includes_reviewed_lock_without_copying_artifact_cache(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
-            library, root = base / "library", base / "screens"
-            for repo in (library, root):
-                repo.mkdir()
-                self.git(repo, "init")
-                self.git(repo, "config", "user.name", "Fixture")
-                self.git(repo, "config", "user.email", "fixture@example.invalid")
-            (library / "core/src/main/java").mkdir(parents=True)
-            (library / "core/src/main/java/Transfer.java").write_text("class Transfer {}")
-            (library / "LICENSE").write_text("MIT test fixture")
-            (library / ".gitignore").write_text("build/\n")
-            self.git(library, "add", ".")
-            self.git(library, "commit", "-m", "fixture")
-            self.git(root, "-c", "protocol.file.allow=always", "submodule", "add", str(library), "vendor/PacketWeave")
-            module = root / "vendor/PacketWeave"
-            (module / "build").mkdir()
-            (module / "build/private-cache").write_text("must not copy")
+            root = base / "screens"
+            root.mkdir()
+            self.git(root, "init")
+            (root / ".gitignore").write_text("build/\n")
+            (root / "build").mkdir()
+            (root / "build/private-cache").write_text("must not copy")
+            lock = Path("gradle/packetweave.lock.json")
+            (root / lock).parent.mkdir()
+            (root / lock).write_bytes((ROOT / lock).read_bytes())
+            self.git(root, "add", ".")
             destination = base / "snapshot"
             first = snapshot(root, destination)
-            self.assertEqual("class Transfer {}", (destination / "vendor/PacketWeave/core/src/main/java/Transfer.java").read_text())
-            self.assertEqual("MIT test fixture", (destination / "vendor/PacketWeave/LICENSE").read_text())
-            self.assertFalse((destination / "vendor/PacketWeave/build").exists())
-            self.assertFalse((destination / "vendor/PacketWeave/.git").exists())
-            (module / "core/src/main/java/Transfer.java").write_text("class Changed {}")
+            self.assertEqual((root / lock).read_bytes(), (destination / lock).read_bytes())
+            self.assertFalse((destination / "build").exists())
+            self.assertFalse((destination / "vendor").exists())
+            (root / lock).write_text("{}")
             self.assertNotEqual(first, snapshot(root, base / "changed"))
 
     @staticmethod
@@ -72,16 +65,15 @@ class PacketWeaveModuleTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("PACKETWEAVE_TEST_DEPENDENCY_CACHE"),
                          "set PACKETWEAVE_TEST_DEPENDENCY_CACHE to run the real SecureJarHandler compiled-core regression")
     def test_compiled_consumer_uses_only_the_standalone_api(self):
-        # Compile the real pinned API and a consumer with bytecode references to
-        # it. No PacketWeave class is bundled into the consumer fixture.
+        # Compile a consumer against the published API.
+        # No PacketWeave class is bundled into the consumer fixture.
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
-            original = ROOT / "vendor/PacketWeave/core/src/main/java"
-            license_file = ROOT / "vendor/PacketWeave/LICENSE"
-            classes = work / "packetweave-classes"
-            compile_java(sorted(original.rglob("*.java")), classes)
-            standalone = work / "packetweave.jar"
-            core_jar(classes, standalone, "packetweave", license_file)
+            from packetweave_binary import packetweave_binary
+            standalone = packetweave_binary("core")
+            license_file = work / "LICENSE"
+            with zipfile.ZipFile(standalone) as core:
+                license_file.write_bytes(core.read("META-INF/LICENSE-PacketWeave"))
             source = work / "Consumer.java"
             source.write_text("package com.nstut.simplyscreens; public class Consumer { "
                               "public static Object limits() { return com.nstut.packetweave.api.TransferLimits.defaults(); } }")
@@ -90,7 +82,7 @@ class PacketWeaveModuleTests(unittest.TestCase):
             screens = work / "simply_screens.jar"
             core_jar(consumer, screens, "simply_screens", license_file)
             with zipfile.ZipFile(screens, "a") as archive:
-                archive.writestr("fabric.mod.json", json.dumps({"id": "simply_screens", "depends": {"packetweave": ">=0.1.5"}}))
+                archive.writestr("fabric.mod.json", json.dumps({"id": "simply_screens", "depends": {"packetweave": ">=0.1.7"}}))
             verify(screens, standalone, Path(os.environ["PACKETWEAVE_TEST_DEPENDENCY_CACHE"]))
 
 

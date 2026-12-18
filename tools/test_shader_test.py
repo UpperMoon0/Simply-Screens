@@ -146,8 +146,17 @@ class ShaderStackTests(unittest.TestCase):
             stage=Path(d)
             shader_test.visual.snapshot(shader_test.ROOT,stage)
             shader_test.instrument(stage)
+            module = stage / 'common-1.20.1'
+            config = json.loads((module / 'src/main/resources/simplyscreens-color.mixins.json').read_text())
+            self.assertEqual(config['mixins'], ['ShaderReadTimeout', 'ShaderKeepAlive'])
+            self.assertIn('ShaderRegistryTimeout', config['client'])
+            self.assertIn('GameRendererMixin', config['client'])
+            self.assertTrue((module / shader_test.visual.PACKAGE / 'client/mixin/ShaderJoin.java').is_file())
             for module in shader_test.visual.MODULES:
                 base=stage/module/shader_test.visual.PACKAGE
+                join = (base/'client/mixin/ShaderJoin.java').read_text()
+                self.assertEqual((base/'client/mixin/ShaderRegistryTimeout.java').exists(), module == 'common-1.20.1')
+                self.assertEqual('keepConnectionAlive' in join, module != 'common-1.20.1')
                 self.assertIn('loadedShaderMods',(base/'testing/visual/VisualClient.java').read_text())
                 self.assertIn('Blocks.RED_CONCRETE',(base/'testing/visual/VisualClient.java').read_text())
                 self.assertIn('Blocks.BLACK_CONCRETE',(base/'testing/visual/VisualClient.java').read_text())

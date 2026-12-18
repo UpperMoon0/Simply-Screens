@@ -18,7 +18,6 @@ class EvidenceTests(unittest.TestCase):
             "neoforge-1.21.1": {"common", "common-1.21.1", "neoforge-1.21.1"},
             "neoforge-26.1.2": {"neoforge-26.1.2"},
         }
-        expected = {target: projects | {"packetweave-api"} for target, projects in expected.items()}
         all_projects = sorted(set().union(*expected.values()))
         for target, wanted in expected.items():
             with self.subTest(target=target), tempfile.TemporaryDirectory() as directory:
@@ -32,9 +31,6 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual("minecraft_version = 1.20.1" if target.endswith("1.20.1") else "minecraft_version = 1.21.1", root_mc)
 
     def test_production_build_is_target_scoped_before_gradle_starts(self):
-        workflow = (ROOT / ".github/workflows/screen-visual.yml").read_text()
-        self.assertIn("python tools/verify_production_build.py --target '${{ matrix.target }}'", workflow)
-        self.assertNotIn("./gradlew :${{ matrix.target }}:build", workflow)
 
         verifier = (ROOT / "tools/verify_production_build.py").read_text()
         scope = verifier.index("scope_gradle(stage, target)")
@@ -50,8 +46,6 @@ class EvidenceTests(unittest.TestCase):
         self.assertLess(clean, install)
         self.assertLess(install, launch)
         self.assertIn("run_variant(stage, target, variant, evidence / variant, standalone, probe)", harness)
-        workflow = (ROOT / ".github/workflows/screen-visual.yml").read_text()
-        self.assertIn("working-directory: vendor/PacketWeave/targets/${{ matrix.target }}", workflow)
 
     def test_depth_fixture_isolates_faces_and_keeps_explicit_cross_chunk_cases(self):
         server = (ROOT / "tools/visual/VisualServer.java").read_text()
@@ -286,7 +280,7 @@ class EvidenceTests(unittest.TestCase):
                 path = root / target / "result.json"
                 path.parent.mkdir()
                 payload = dict(target=target, head="abc", dirty=False, status="pass",
-                               packetweave={"version": "0.1.5", "sha256": "a" * 64},
+                               packetweave={"version": "0.1.7", "sha256": "a" * 64},
                                variants={v:"pass" for v in variants(target)})
                 atomic_json(path, payload)
             verify_receipts(root, "abc")

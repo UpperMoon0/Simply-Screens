@@ -21,12 +21,17 @@
     {
       "type": "patchouli:text",
       "title": "Optional Guide",
-      "text": "Simply Screens works without Patchouli.$(br2)Only this guide and its recipe are unavailable. Use Playlists for slideshows and Up next for temporary images."
+      "text": "Simply Screens works without Patchouli. Only the guide and its recipe are unavailable."
     },
     {
       "type": "patchouli:text",
-      "title": "Optional Guide",
-      "text": "Slideshow controls remain available in every tab."
+      "title": "Find Your Way",
+      "text": "Gallery selects images. Playlists edits saved slides. Up next manages temporary slides. Settings controls links, display options and access."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Version Differences",
+      "text": "The automation chapter identifies the native versions with controller and computer integrations. Features can differ between game versions and loaders."
     }
   ]
 }

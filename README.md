@@ -32,12 +32,27 @@ Sable integration is optional on supported Fabric and NeoForge builds. Check the
   - Per-player upload concurrency and rate limits, bounded processing queues, and full image decode checks.
   - Atomic registry operations with automated `.bak` backups and crash recovery.
 
+## Screen automation and target support
+
+Craftable controllers can be linked to a network Screen ID or individual standalone/local-override display. Rising edges trigger configured pulse actions; analog selection and continuous enable/blank are separate modes. Permission and target availability are revalidated even while the redstone signal is unchanged. Recovery does not replay a missed pulse.
+
+| Minecraft / loader | Controller implementation | Optional CC:Tweaked peripheral |
+| --- | --- | --- |
+| Forge 1.12.2 | Legacy adapter | No |
+| Fabric / Forge 1.16.5 | Legacy adapter | No |
+| Fabric / Forge 1.20.1 | Native | Yes |
+| Fabric / NeoForge 1.21.1 | Native | Yes |
+| NeoForge 26.1.2 | Native | No |
+| Fabric / NeoForge 26.2 | Generated modern adapter | No |
+
+Implementation availability is not live acceptance. See [controller behavior](docs/screen-automation-design.md), [Lua API](docs/cc_api.md) and [target verification](docs/requested-generations.md). CC is optional and not bundled.
+
 ## Installation and upgrades
 
 Install the artifact matching **both** your Minecraft version and loader. The following mods are required:
 
 - **PacketWeave**, matching the selected Screens release, Minecraft version and loader, on the client **and** dedicated server. Check the release's enforced dependency minimum.
-- **Architectury API**, matching the same Minecraft version and loader, on both sides.
+- **Architectury API**, matching the same Minecraft version and loader, on both sides where required by the selected artifact (not the standalone legacy Forge build).
 - **Fabric API** on Fabric.
 - **OpenUI MC**, at the compatible minimum declared for the selected Screens build, on clients.
 
@@ -69,26 +84,25 @@ Patchouli is optional. Install the matching loader/version on the server and cli
 
 ## Development & Building
 
-The requested legacy and newer-generation ports are standalone native projects. Build them with the **matching source-pinned PacketWeave and OpenUI artifacts** defined by [the dependency lockfile](tools/requested-dependencies.lock.json) and their native target instructions. See [native port builds and verification levels](docs/requested-generations.md). Dependency minimums for existing and requested release targets must also follow their loader metadata; do not assume an earlier Screens release has identical requirements.
+CI and release orchestration are maintained centrally in [NsTut-CICD](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/migration/simply-screens). GitHub Actions is retired; this repository contains only the build and verification harnesses, not the publishing pipeline.
 
-Simply Screens uses Architectury Loom for the maintained Fabric/Forge/NeoForge targets and standalone Gradle projects for requested native ports. Use the JDK and toolchains specified by the selected target's build files and CI workflow, then initialize pinned sources:
+The requested legacy and newer-generation ports are standalone native projects. Build them with the **matching Maven PacketWeave and OpenUI artifacts** defined by [the dependency lockfile](tools/requested-dependencies.lock.json) and their native target instructions. See [native port builds and verification levels](docs/requested-generations.md). Dependency minimums for existing and requested release targets must also follow their loader metadata; do not assume an earlier Screens release has identical requirements.
+
+Simply Screens uses Architectury Loom for the maintained Fabric/Forge/NeoForge targets and standalone Gradle projects for requested native ports. Use the JDK and toolchains specified by the selected target's build files and central Jenkins pipeline, then [stage the verified Maven binaries](docs/requested-generations.md#verified-maven-dependencies) before running these commands.
 
 ```bash
-git submodule update --init --recursive
-# Install the pinned OpenUI artifacts as documented in .github/actions/openui/action.yml.
+python3 tools/build_openui.py --verify-only
 ./gradlew testAllVersions --no-daemon
 ./gradlew build --no-daemon
 ```
 
-The `packetweave-api` project compiles the pinned public API for compile-time and unit-test use only. It is never shipped in Screens. Production and development game launches need the matching native PacketWeave mod. Build it with the selected target's wrapper in `vendor/PacketWeave/targets/<loader-version>` using that target's configured JDK, then place the jar in the game's `mods` directory. For a Gradle development launch, alternatively pass `-PpacketweaveRuntimeJar=/absolute/path/to/the-native.jar`; do not also install the same jar in `mods`.
+The public Maven core is a compile-only dependency for production. Game launches require the matching standalone PacketWeave mod in the game's mods directory. For a Gradle development launch, alternatively pass `-PpacketweaveRuntimeJar=/absolute/path/to/the-native.jar`; do not also install the same jar in `mods`.
 
 See [TESTING.md](TESTING.md) for source/JVM contracts, missing/incompatible dependency checks, real client/server joins, and visual evidence.
 
 ### Supported Minecraft Versions
 
-- **1.20.1** (Fabric & Forge)
-- **1.21.1** (Fabric & NeoForge)
-- **26.1.2** (NeoForge)
+See the [controller and integration target matrix](#screen-automation-and-target-support) for all ten configured builds. Select the released artifact matching your Minecraft version and loader; configured targets are not proof of runtime qualification.
 
 ## License
 
@@ -98,7 +112,7 @@ This project is distributed under the MIT license.
 
 Screens calls the **standalone PacketWeave** public API for bounded upload/download transfers across supported targets. Screens jars contain neither a public nor a relocated copy of that API. This avoids split packages and gives every consuming mod one runtime library. Screens retains native packet registration, screen permissions, image validation, metadata, and storage policy.
 
-Clone with `git clone --recurse-submodules`, or initialize the submodule before building. The immutable source pin supplies a compile-only API without relying on unpublished Maven artifacts. The pinned version, loader minimum, and CurseForge required dependency must remain aligned; release PacketWeave's matching native artifacts before releasing Screens.
+The release lock, loader minimum and required CurseForge dependency must stay aligned. Publish matching native artifacts before releasing Screens.
 
 The media packet format can change between Screens releases; upgrade clients and servers together. PacketWeave's shared outbound scheduler limits active media sends and advances bounded chunks on **receiver receipts**, preventing pending file transfers from monopolizing gameplay traffic. Receivers enforce byte/session bounds, reject stale, duplicate or malformed packets, and release state on failure, expiry or disconnect. Uploads remain bound to the authenticated sender, world and original screen position. Download failures use a short bounded retry cooldown rather than retaining the full in-flight timeout.
 
@@ -150,3 +164,8 @@ A removed image is removed from saved and running references. An image that cann
 Linked screens use one authoritative content timeline, even with all their chunks unloaded. A local override has its own timeline. World saves preserve slide timers, temporary slides, loop settings and slide order; server downtime does not advance them. Normal autosave checkpoints are every five seconds, with immediate persistence on commands and clean shutdown. Selecting a static gallery image discards that display/network's previous slideshow. Ownership transfer discards resumable timelines belonging to that access group. Other access changes preserve playback but immediately govern future control and image downloads.
 
 Playlists are private to their creator (64 lists, 256 slides each). Starting a slideshow or showing temporary images requires current screen control permission and image-library access; sharing a visible display never grants ownership of its media. Upcoming-image prefetch uses the same current tracking/view checks as display downloads and does not expose library names. Prefetch is capped at two images per viewer per two-second batch, each at most 8 MiB encoded. Client GPU cache is capped at 32 textures/128 MiB and a single decoded image at 16 megapixels.
+
+
+### Sable compatibility policy
+
+Sable is an **optional** integration. Loader metadata declares a minimum required Sable version, not a major-version ceiling. The adapter uses the pinned Sable Companion API; loader acceptance alone does not certify future Sable API or gameplay behavior. Test plot/sublevel transforms against newer Sable releases before claiming runtime support.

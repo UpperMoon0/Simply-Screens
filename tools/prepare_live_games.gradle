@@ -1,0 +1,22 @@
+// A JavaExec preflight resolves the genuine loader, classpath, JVM and
+// program arguments. No Minecraft process starts until Gradle has exited.
+def plans = gradle.startParameter.projectProperties['screensGamePlans']
+gradle.taskGraph.whenReady { graph ->
+    graph.allTasks.each { task ->
+        if (task.name in ['runLiveJoinTestClient', 'runLiveJoinTestServer']) {
+            if (!plans || !(task instanceof JavaExec))
+                throw new GradleException('Expected a native JavaExec: ' + task.path)
+            task.environment('SS_PLAN_DIRECTORY', plans)
+            task.environment('SS_PLAN_NAME', task.name)
+            task.jvmArgs('-Xbootclasspath/a:' + plans)
+            if (task.hasProperty('mainClass')) {
+                task.environment('SS_PLAN_MAIN', task.mainClass.get())
+                task.mainClass.set('LiveGamePlan')
+            } else {
+                // Forge 1.12.2 uses Gradle 5.6.4.
+                task.environment('SS_PLAN_MAIN', task.main)
+                task.main = 'LiveGamePlan'
+            }
+        }
+    }
+}

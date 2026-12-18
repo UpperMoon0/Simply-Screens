@@ -11,6 +11,32 @@ TARGETS = ('fabric-1.20.1', 'forge-1.20.1', 'fabric-1.21.1', 'neoforge-1.21.1', 
 BOOK = 'data/simply_screens/patchouli_books/guide/book.json'
 ASSETS = 'assets/simply_screens/'
 CONTENT = ASSETS + 'patchouli_books/guide/en_us/'
+GUIDE_CATEGORIES = {'getting_started', 'displays', 'access', 'automation'}
+GUIDE_ENTRIES = {
+    'guide', 'first_screen', 'gallery', 'importing', 'networks',
+    'display_settings', 'playlists', 'permissions', 'privacy',
+    'trusted_players', 'troubleshooting', 'controller', 'controller_gates',
+    'computercraft', 'admin',
+}
+
+def validate_content(categories, entries):
+    missing_categories = GUIDE_CATEGORIES - categories
+    missing_entries = GUIDE_ENTRIES - entries.keys()
+    if missing_categories or missing_entries:
+        raise ValueError(f'Missing guide categories {sorted(missing_categories)} or entries {sorted(missing_entries)}')
+    for name, entry in entries.items():
+        if entry['category'].removeprefix('simply_screens:') not in categories:
+            raise ValueError(f'Unresolved category in {name}')
+        if not entry.get('pages'):
+            raise ValueError(f'Empty guide entry: {name}')
+        for page in entry['pages']:
+            if page['type'] == 'patchouli:text':
+                if not page.get('title') or not page.get('text') or len(page['title']) > 22 or len(page['text']) > 230:
+                    raise ValueError(f'Invalid or oversized guide text in {name}')
+            elif page['type'] != 'patchouli:crafting' or page.get('recipe') not in (
+                    'simply_screens:screen', 'simply_screens:guide_book'):
+                raise ValueError(f'Unsupported guide page or recipe in {name}')
+
 
 def validate_recipe(recipe, target):
     if target.startswith('fabric-'):
@@ -64,13 +90,9 @@ def validate_archive(jar, target):
         metadata = 'fabric.mod.json' if target.startswith('fabric-') else ('META-INF/mods.toml' if target.startswith('forge-') else 'META-INF/neoforge.mods.toml')
         validate_metadata(z.read(metadata).decode(), target)
         categories = {n.removeprefix(CONTENT + 'categories/').removesuffix('.json') for n in names if n.startswith(CONTENT + 'categories/') and n.endswith('.json')}
-        entries = [n for n in names if n.startswith(CONTENT + 'entries/') and n.endswith('.json')]
-        if len(entries) < 10 or len(categories) != 3:
-            raise ValueError('Guide chapters or entries missing from production jar')
-        for name in entries:
-            entry = json.loads(z.read(name))
-            if entry['category'].removeprefix('simply_screens:') not in categories:
-                raise ValueError(f'Unresolved category in {name}')
+        entries = {n.removeprefix(CONTENT + 'entries/').removesuffix('.json'): json.loads(z.read(n))
+                   for n in names if n.startswith(CONTENT + 'entries/') and n.endswith('.json')}
+        validate_content(categories, entries)
         if any(n.startswith('vazkii/patchouli/') or ('patchouli' in n.lower() and n.endswith('.jar')) for n in names):
             raise ValueError('Patchouli must not be bundled')
 

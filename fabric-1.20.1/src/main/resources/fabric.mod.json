@@ -37,7 +37,8 @@
     "simplyscreens-color.mixins.json"
   ],
   "suggests": {
+    "computercraft": ">=1.120.2",
     "patchouli": "*",
-    "openui_mc": ">=0.0.14"
+    "openui_mc": ">=0.0.20"
   }
 }

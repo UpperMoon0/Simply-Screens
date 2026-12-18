@@ -9,6 +9,8 @@ Simply Screens adds configurable screen blocks that display images from your loc
 - **Synchronized Screen Networks:** Link multiple screens across your world using a shared **Screen ID** so all connected screens display the same image simultaneously.
 - **Aspect Ratio Control:** Toggle between stretching the image to fill the screen or maintaining its original aspect ratio.
 - **Ownership and Access:** Own displays and networks, trust players, transfer ownership, and choose separate view/control policies. Manage these settings in the existing Settings tab.
+- **Screen Controllers:** Link a controller to a Screen ID or standalone/local-override display. Choose redstone pulse, analog slideshow selection, or continuous enable/blank; access rules still apply.
+- **Optional ComputerCraft:** On supported builds, CC:Tweaked peripherals expose permission-checked image and slideshow automation. See the [Lua API](https://github.com/UpperMoon0/Simply-Screens/blob/main/docs/cc_api.md) for the supported target list.
 - **Local Image Override:** Show different content on one linked display without changing the network. Aspect ratio remains local to each display.
 - **Local File Uploads:** Upload PNG, JPG, and JPEG images directly from your computer via an in-game file picker.
 - **Safe Web Downloads:** Download images directly from URLs with built-in security protections.
@@ -25,22 +27,22 @@ Simply Screens adds configurable screen blocks that display images from your loc
 
 ## Supported Platforms
 
-- Fabric 1.20.1
-- Forge 1.20.1
-- Fabric 1.21.1
-- NeoForge 1.21.1
-- NeoForge 26.1.2
+Choose the released file matching both your Minecraft version and loader. See the [controller and integration target matrix](https://github.com/UpperMoon0/Simply-Screens#screen-automation-and-target-support) for differences between native and standalone adapters. Not every target includes CC:Tweaked integration.
 
 ## Required Dependencies
 
 - **PacketWeave**, at the compatible minimum declared by the selected Screens release, matching the Minecraft version and loader on clients and dedicated servers
-- **Architectury API** matching your Minecraft version and loader
+- **Architectury API** matching your Minecraft version and loader, where required by the selected artifact (not the standalone legacy Forge build)
 - **Fabric API** on Fabric
 - **OpenUI MC**, matching the Minecraft version and loader and the selected Screens release's required minimum (clients only)
 
 ## Upgrading
 
 Install the matching native PacketWeave jar on every client and server, and the compatible OpenUI jar on clients. Screens uses PacketWeave's public transfer API and does not bundle a second copy. **Check the selected release's dependency metadata and changelog for exact minimums and wire-protocol compatibility**; update Screens on both sides together. Back up the world, images, network registry and playlists before upgrading. Existing media and Screen IDs are preserved where supported; legacy ownerless displays/networks may require operator claims before editing. Private unused images cannot be downloaded by merely knowing their UUID. See the [access and recovery guide](https://github.com/UpperMoon0/Simply-Screens/blob/main/docs/network-access.md) for policy and backup details.
+
+## Optional Sable integration
+
+Sable is optional on compatible Fabric and NeoForge builds. Screens can operate on supported moving physics bodies; install the matching Sable build only if needed. The loader accepts versions at or above its declared minimum, but future Sable APIs are not automatically runtime-qualified. See the [compatibility policy](https://github.com/UpperMoon0/Simply-Screens#sable-compatibility).
 
 ## Shader image colors
 
@@ -70,7 +72,10 @@ Settings are in `config/simply_screens.properties`. Important defaults:
 
 Server limits are authoritative. `disableDownload` and `maxDownloadSize` are not valid keys; use the URL-specific names above. See the [README configuration reference](https://github.com/UpperMoon0/Simply-Screens#configuration) for bounds.
 
-## Support
+## Documentation and support
+
+- [User guide and target matrix](https://github.com/UpperMoon0/Simply-Screens#readme)
+- [Release changelogs](https://github.com/UpperMoon0/Simply-Screens/tree/main/changelog)
 
 - [Join the Discord community](https://discord.gg/4vD9WuT2As)
 - [Report bugs on GitHub](https://github.com/UpperMoon0/Simply-Screens/issues)

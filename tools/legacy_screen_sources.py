@@ -104,8 +104,9 @@ def convert(text,name):
         text=text.replace('import net.fabricmc.api.EnvType;', 'import me.shedaniel.architectury.utils.Env;').replace('Platform.getEnv()', 'Platform.getEnvironment()').replace('EnvType.CLIENT', 'Env.CLIENT')
     if name in ('PacketRegistries.java', 'LegacyMediaServerProbe.java', 'LegacyMediaClientProbe.java'):
         text=text.replace('NetworkManager.registerReceiver(', 'com.nstut.simplyscreens.compat.DirectionalReceivers.register(')
-    if name in ('ScreenPacketSecurity.java', 'LegacyMediaServerProbe.java'):
+    if name in ('ScreenPacketSecurity.java', 'LegacyMediaServerProbe.java', 'ScreenControllerRuntime.java', 'ScreenControllerBlockEntity.java'):
         text=text.replace('player.mayInteract(level, pos)', '(player.mayBuild() && !player.isSpectator() && level.mayInteract(player, pos))')
+        text=text.replace('player.mayInteract(world, worldPosition)', '(player.mayBuild() && !player.isSpectator() && world.mayInteract(player, worldPosition))')
     if name=='ScreenCommands.java':
         text=text.replace('ServerPlayer player = source.getPlayer();', 'ServerPlayer player = source.getEntity() instanceof ServerPlayer ? (ServerPlayer)source.getEntity() : null;')
     if name=='ClientImageManager.java':
@@ -138,9 +139,38 @@ def convert(text,name):
 ''')
         text=text.replace('public void setLevel(net.minecraft.world.level.Level level)', 'public void setLevelAndPosition(net.minecraft.world.level.Level level, BlockPos pos)').replace('super.setLevel(level);', 'super.setLevelAndPosition(level, pos);')
         text=text.replace('ClientboundBlockEntityDataPacket.create(this)', 'new ClientboundBlockEntityDataPacket(getBlockPos(), 0, getUpdateTag())')
-        old_tag='        CompoundTag tag = new CompoundTag();\n        writePersistentData(tag);\n        return tag;'
+        old_tag='        CompoundTag tag = new CompoundTag();\n        writePersistentData(tag);'
         if text.count(old_tag)!=1:raise ValueError('Native screen update tag drift')
-        text=text.replace(old_tag,'        return save(new CompoundTag());')
+        # Native tag must contain tile type/position. Preserve the subsequent
+        # transient redstone mask, but do not apply it to persistent saves.
+        text=text.replace(old_tag,'        CompoundTag tag = save(new CompoundTag());')
+    if name=='ScreenControllerBlock.java':
+        text=text.replace('import net.minecraft.world.level.material.MapColor;\n','')
+        text=text.replace('import net.minecraft.world.level.block.entity.BlockEntityTicker;\n','')
+        text=remove_method(text,'public <T extends BlockEntity> BlockEntityTicker<T> getTicker(')
+        text=text.replace('BlockBehaviour.Properties.of().mapColor(MapColor.METAL)', 'BlockBehaviour.Properties.of(net.minecraft.world.level.material.Material.METAL)')
+        text=text.replace('newBlockEntity(BlockPos pos, BlockState state)', 'newBlockEntity(net.minecraft.world.level.BlockGetter world)')
+        text=text.replace('new ScreenControllerBlockEntity(pos, state)', 'new ScreenControllerBlockEntity()')
+    if name=='ScreenControllerBlockEntity.java':
+        text=text.replace('extends BlockEntity {','extends com.nstut.simplyscreens.compat.LegacyBlockEntity {')
+        text=text.replace('player.isRemoved()', '!player.isAlive()')
+        text=text.replace('    public ScreenControllerBlockEntity(BlockPos pos, BlockState state) {', '''    public ScreenControllerBlockEntity() {
+        this(BlockPos.ZERO, com.nstut.simplyscreens.blocks.BlockRegistries.SCREEN_CONTROLLER.get().defaultBlockState());
+    }
+    @Override public void tick() {
+        if (level != null && !level.isClientSide && !isRemoved()) observeSignal(level.getBestNeighborSignal(worldPosition));
+    }
+    public ScreenControllerBlockEntity(BlockPos pos, BlockState state) {''')
+        # Chunk sync is intentionally empty of private controller config.
+        # LegacyBlockEntity's default getUpdateTag calls save; override it.
+        text=text.replace('    // Configuration is private.', '''    @Override public CompoundTag getUpdateTag() {
+        CompoundTag tag = new CompoundTag();
+        net.minecraft.resources.ResourceLocation type = net.minecraft.core.Registry.BLOCK_ENTITY_TYPE.getKey(getType());
+        if (type != null) tag.putString("id", type.toString());
+        tag.putInt("x", worldPosition.getX()); tag.putInt("y", worldPosition.getY()); tag.putInt("z", worldPosition.getZ());
+        return tag;
+    }
+    // Configuration is private.''')
     if name=='BlockEntityRegistries.java':
         text=text.replace('BlockEntityType.Builder.of(ScreenBlockEntity::new','BlockEntityType.Builder.of(ScreenBlockEntity::new')
     if name=='ScreenBlockEntityRenderer.java':

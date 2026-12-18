@@ -12,7 +12,7 @@ public final class ClippedTextButton extends ButtonWidget {
     private Component displayedLabel;
     private Supplier<Boolean> enabledCondition;
     public ClippedTextButton(Supplier<Component> label, Runnable action) {
-        super(label); this.label = label; onPress(action);
+        super(label); this.label = label; onPress(action); action(Action.SECONDARY);
     }
     public ClippedTextButton enabledWhen(Supplier<Boolean> condition) { enabledCondition=condition; return this; }
     @Override public Component getLabel() { return displayedLabel == null ? label.get() : displayedLabel; }

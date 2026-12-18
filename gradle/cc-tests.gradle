@@ -1,0 +1,16 @@
+// Test the optional adapter against real CC:Tweaked method dispatch and Lua.
+// Keep both the adapter and the implementation strictly off common's main path.
+sourceSets.test.java.srcDirs rootProject.file('cc-integration/src/main/java'),
+                             rootProject.file('cc-integration/src/test/java')
+repositories {
+    maven {
+        url = 'https://maven.squiddev.cc'
+        content { includeGroup 'cc.tweaked' }
+    }
+}
+dependencies {
+    testImplementation("cc.tweaked:cc-tweaked-${project.name.substring('common-'.length())}-fabric:1.120.2") {
+        transitive = false
+    }
+    testImplementation 'cc.tweaked:cobalt:0.9.9'
+}

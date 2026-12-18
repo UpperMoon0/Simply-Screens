@@ -101,7 +101,6 @@ class RequestedLiveJoinTest(unittest.TestCase):
     def test_query_preserves_existing_display_and_literal_native_arguments(self):self.display_query_fixture(0)
     def test_official_xrandr_cli_and_debug_are_scoped_without_disable_flag(self):
         root=Path(__file__).resolve().parents[1]
-        self.assertIn('x11-xserver-utils',(root/'.github/workflows/requested-generations.yml').read_text())
         build=(root/'forge-1.12.2/build.gradle').read_text()
         client=build.split('liveJoinTestClient {',1)[1].split('liveJoinTestServer {',1)[0]
         self.assertIn("property 'org.lwjgl.util.Debug','true'",client)

@@ -1,8 +1,31 @@
 pluginManagement {
     repositories {
-        maven { url "https://maven.fabricmc.net/" }
-        maven { url "https://maven.architectury.dev/" }
-        maven { url "https://files.minecraftforge.net/maven/" }
+        // Keep ordinary plugin dependencies off loader Maven proxies.
+        mavenCentral()
+        maven {
+            url "https://maven.fabricmc.net/"
+            content { includeGroupAndSubgroups 'net.fabricmc' }
+        }
+        maven {
+            url "https://maven.architectury.dev/"
+            content {
+                includeGroup 'architectury-plugin'
+                includeGroupAndSubgroups 'dev.architectury'
+            }
+        }
+        maven {
+            url "https://libraries.minecraft.net/"
+            content { includeGroup 'com.mojang' }
+        }
+        // Architectury Loom uses the Forge tooling published here.
+        maven {
+            url "https://maven.neoforged.net/releases/"
+            content {
+                includeGroupAndSubgroups 'net.neoforged'
+                includeGroupAndSubgroups 'net.minecraftforge'
+                includeGroup 'de.oceanlabs.mcp'
+            }
+        }
         gradlePluginPortal()
     }
 }
@@ -13,29 +36,45 @@ plugins {
 
 rootProject.name = 'simply_screens'
 
-// Compile-only PacketWeave API from the pinned source checkout; never packaged.
-include 'packetweave-api'
+// A qualified loader task only needs its loader and shared source projects.
+def loaderTargets = ['fabric-1.20.1', 'forge-1.20.1', 'fabric-1.21.1',
+                     'neoforge-1.21.1', 'neoforge-26.1.2']
+def requestedTasks = gradle.startParameter.taskNames
+def target = loaderTargets.find { loader ->
+    requestedTasks && requestedTasks.every { it.startsWith(":${loader}:") }
+}
 
-// Shared common module (version-independent)
-include 'common'
 
-// 1.20.1 modules (Forge)
-include 'common-1.20.1'
-include 'fabric-1.20.1'
-include 'forge-1.20.1'
-
-// 1.21.1 modules (NeoForge)
-include 'common-1.21.1'
-include 'fabric-1.21.1'
-include 'neoforge-1.21.1'
-
-// 26.1.2 module (NeoForge, standalone ModDevGradle project)
-include 'neoforge-26.1.2'
+// Keep the literal includes compatible with the disposable visual snapshots.
+if (target != 'neoforge-26.1.2') {
+    include 'common'
+}
+if (!target || target.endsWith('1.20.1')) {
+    include 'common-1.20.1'
+    if (!target || target == 'fabric-1.20.1') {
+        include 'fabric-1.20.1'
+    }
+    if (!target || target == 'forge-1.20.1') {
+        include 'forge-1.20.1'
+    }
+}
+if (!target || target.endsWith('1.21.1')) {
+    include 'common-1.21.1'
+    if (!target || target == 'fabric-1.21.1') {
+        include 'fabric-1.21.1'
+    }
+    if (!target || target == 'neoforge-1.21.1') {
+        include 'neoforge-1.21.1'
+    }
+}
+if (!target || target == 'neoforge-26.1.2') {
+    include 'neoforge-26.1.2'
+}
 
 // Explicit mapping from project name to MC version group.
 // This is the single place to update when adding/removing version support.
 gradle.ext.mcVersionMapping = [
-    ':common': (settings.hasProperty('minecraft_version') ? settings.minecraft_version : '1.21.1'),
+    ':common': (target?.endsWith('1.20.1') ? '1.20.1' : settings.hasProperty('minecraft_version') ? settings.minecraft_version : '1.21.1'),
     ':common-1.20.1': '1.20.1',
     ':fabric-1.20.1': '1.20.1',
     ':forge-1.20.1': '1.20.1',

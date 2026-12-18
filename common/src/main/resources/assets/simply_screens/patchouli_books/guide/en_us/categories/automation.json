@@ -1,0 +1,6 @@
+{
+  "name": "Automation and Admin",
+  "description": "Redstone, optional computers and operator tools. Check version availability first.",
+  "icon": "minecraft:redstone",
+  "sortnum": 3
+}

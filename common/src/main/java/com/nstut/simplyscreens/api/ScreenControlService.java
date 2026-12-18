@@ -24,6 +24,23 @@ public final class ScreenControlService {
                          long networkRevision, PlaybackSnapshot.Status playbackStatus,
                          int slideIndex, long offsetMillis, long playbackRevision, boolean canControl) { }
 
+    /** Sanitized slot metadata: never include private unused image IDs. */
+    public record AutomationSlide(int slot, UUID image, long durationMillis) { }
+
+    public List<AutomationSlide> automationPlaylist(String key, Predicate<UUID> mayReadImage) {
+        if (playlists == null || mayReadImage == null || !activeTarget(key)
+                || !networks.allowed(networks.accessKey(key), Actor.automation(), Permission.VIEW))
+            return List.of();
+        var slides = playlists.snapshot(key).slides();
+        List<AutomationSlide> result = new ArrayList<>();
+        for (int i = 0; i < slides.size(); i++) {
+            var slide = slides.get(i);
+            if (mayReadImage.test(slide.image()))
+                result.add(new AutomationSlide(i + 1, slide.image(), slide.durationMillis()));
+        }
+        return List.copyOf(result);
+    }
+
     private final ScreenNetworkService networks;
     private final ScreenPlaylistService playlists;
 
@@ -101,6 +118,46 @@ public final class ScreenControlService {
                 || !List.of("PAUSE", "RESUME", "STOP", "NEXT", "PREVIOUS", "RESTART").contains(action)
                 || !networks.allowed(networks.accessKey(key), effective, Permission.CONTROL)) return false;
         return playlists.command(key, action, playlists.snapshot(key).revision());
+    }
+
+    /** Only a trusted native controller may supply its server-persisted configuring actor.
+     * Never persist or accept an operator bit; every action rechecks the live ACL.
+     */
+    public boolean controllerAllowed(UUID actorId, String key) {
+        return actorId != null && activeTarget(key)
+                && networks.allowed(networks.accessKey(key), new Actor(actorId, false), Permission.CONTROL);
+    }
+
+    public boolean controllerConfigAllowed(UUID actorId, com.nstut.simplyscreens.control.ControllerConfig config,
+                                           Predicate<UUID> mayReadImage) {
+        if (config == null || !controllerAllowed(actorId, config.target())) return false;
+        return switch (config.action()) {
+            case SELECT_IMAGE -> mayReadImage != null && mayReadImage.test(config.asset());
+            case SELECT_PRESET -> {
+                var saved = playlists == null ? null : playlists.library(actorId).find(config.asset());
+                yield saved != null && !saved.slides().isEmpty() && mayReadImage != null
+                        && saved.slides().stream().allMatch(slide -> mayReadImage.test(slide.image()));
+            }
+            default -> true;
+        };
+    }
+
+    public boolean controllerAction(UUID actorId, com.nstut.simplyscreens.control.ControllerConfig config,
+                                    int signal, Predicate<UUID> mayReadImage) {
+        if (config == null || !controllerAllowed(actorId, config.target())) return false;
+        Actor actor = new Actor(actorId, false);
+        String key = config.target();
+        return switch (config.action()) {
+            case SELECT_IMAGE -> select(actor, key, config.asset(), mayReadImage);
+            case SELECT_PRESET -> play(actor, key, actorId, config.asset(), mayReadImage);
+            case BLANK -> select(actor, key, null, mayReadImage);
+            case TOGGLE -> playlists != null && transport(actor, key,
+                    playlists.snapshot(key).playing() ? "PAUSE" : "RESUME");
+            case ANALOG_SELECT -> playlists != null && signal >= 1 && signal <= 15
+                    && playlists.selectSlot(key, signal, playlists.snapshot(key).revision());
+            case NEXT, PREVIOUS, PAUSE, RESUME, STOP, RESTART -> transport(actor, key, config.action().name());
+            case ENABLE, CONTINUOUS_BLANK -> false; // transient presentation gate, never persisted playback mutations
+        };
     }
 
     public PlaybackSnapshot playback(String key, Actor actor) {

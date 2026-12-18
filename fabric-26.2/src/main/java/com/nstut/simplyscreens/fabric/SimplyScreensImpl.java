@@ -21,7 +21,7 @@ public class SimplyScreensImpl implements ModInitializer {
         BlockRegistries.BLOCKS.register();
         BlockEntityRegistries.BLOCK_ENTITIES.register();
         ItemRegistries.ITEMS.register();
-        dev.architectury.registry.CreativeTabRegistry.append(CreativeTabRegistries.CREATIVE_TAB, ItemRegistries.SCREEN);
+        ItemRegistries.ITEM_LIST.forEach(item -> dev.architectury.registry.CreativeTabRegistry.append(CreativeTabRegistries.CREATIVE_TAB, item));
 
         SimplyScreens.initCommon();
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->

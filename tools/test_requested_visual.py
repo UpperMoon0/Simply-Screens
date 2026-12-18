@@ -17,11 +17,11 @@ class RequestedVisualTest(unittest.TestCase):
             shutil.copytree(ROOT/name,path/name,ignore=shutil.ignore_patterns('build','run','.gradle'))
     def test_standalone_commands_keep_native_paths_and_explicit_dependencies(self):
         result=runner.command(Path('/stage'),'fabric-26.2','classes',
-            {'openui':Path('/deps/openui.jar'),'packetweave':Path('/deps/pw.jar')},Path('/deps/pw/core'))
+            {'openui':Path('/deps/openui.jar'),'packetweave':Path('/deps/pw.jar')})
         self.assertEqual('/stage/fabric-26.2/gradlew',result[0])
         self.assertIn('/stage/fabric-26.2',result)
         self.assertIn('-PopenuiJar=/deps/openui.jar',result)
-        self.assertIn('-PpacketweaveSource=/deps/pw/core',result)
+        self.assertFalse(any(arg.startswith('-PpacketweaveSource=') for arg in result))
     def test_shared_driver_instrumentation_is_native_and_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             stage=Path(tmp);self.stage(stage);runner.prepare_snapshot(stage,'fabric-26.2')
@@ -94,7 +94,7 @@ class RequestedVisualTest(unittest.TestCase):
                 if variant=='plain':raise failure
             with patch.object(runner,'dependency_paths',return_value={'packetweave':dependency,'openui':dependency}), \
                  patch.object(runner.subprocess,'check_output',side_effect=['head\n','']), \
-                 patch.object(runner.visual.live,'native_version',return_value='0.1.5'), \
+                 patch.object(runner.visual.live,'native_version',return_value='0.1.7'), \
                  patch.object(runner.visual,'snapshot',return_value='a'*64), \
                  patch.object(runner,'prepare_snapshot'),patch.object(adapter,'mutable_paths',return_value=[]), \
                  patch.object(adapter,'set_variant'),patch.object(runner.visual,'run_variant',side_effect=run_variant),patch('builtins.print'):

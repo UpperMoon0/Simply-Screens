@@ -17,6 +17,7 @@ public final class ImageTransferReceiptC2SPacket implements CustomPacketPayload 
     public ImageTransferReceiptC2SPacket(RegistryFriendlyByteBuf buf) { id=buf.readUUID(); bytes=buf.readLong(); }
     public void write(RegistryFriendlyByteBuf buf) { buf.writeUUID(id); buf.writeLong(bytes); }
     public static void handle(ImageTransferReceiptC2SPacket packet, NetworkManager.PacketContext context) {
-        context.queue(() -> OutboundTransfers.shared().acknowledge(context.getPlayer(), packet.id, packet.bytes));
+        // Only signal the synchronized gate here. Each send still rechecks image access on the server thread.
+        OutboundTransfers.shared().acknowledge(context.getPlayer(), packet.id, packet.bytes);
     }
 }

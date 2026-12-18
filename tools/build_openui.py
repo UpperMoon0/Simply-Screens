@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Build the pinned OpenUI artifacts once, with narrow retries for transient repository failures."""
+"""Verify the OpenUI runtime artifacts staged by the central Maven consumer."""
 from __future__ import annotations
 
 import argparse
-import os
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
-import time
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = (
@@ -17,6 +16,13 @@ TARGETS = (
     "neoforge-1.21.1",
     "neoforge-26.1.2",
 )
+PUBLIC_SHA256 = {
+    "fabric-1.20.1": "9061742dcca3044b7b1e0267455a39637a6172255362a36bf1868ff37870eb7a",
+    "fabric-1.21.1": "b55294aa184e03fde308fae61c411abd52d222b47c44a2aa36a1e79d098e8648",
+    "forge-1.20.1": "148ade3594af82ecac3f927297efed7937e33e52260e5a6e4c97b613bbb93dfa",
+    "neoforge-1.21.1": "53a9d9b7d500ffee867f97aaac993e442506c18436d86a5381220800be26ca7c",
+    "neoforge-26.1.2": "ffa01742cacedeb83571b5a8b9f626af9557e6e86eea31172f6bb136ffe157e4"
+}
 FATAL_MARKERS = (
     "compilation failed",
     "compilation error",
@@ -51,35 +57,33 @@ def required_version() -> str:
     return property_value(ROOT / "gradle.properties", "openui_version")
 
 
-def artifact_paths(version: str, maven_root: Path) -> tuple[Path, ...]:
+def required_targets(target: str | None) -> tuple[str, ...]:
+    if target is None:
+        return TARGETS
+    if target == "forge-1.20.1":
+        return ("fabric-1.20.1", target)
+    if target == "neoforge-1.21.1":
+        return ("fabric-1.21.1", target)
+    if target not in TARGETS:
+        raise ValueError(f"Unsupported OpenUI target: {target}")
+    return (target,)
+
+
+def artifact_paths(version: str, maven_root: Path, targets: tuple[str, ...] = TARGETS) -> tuple[Path, ...]:
     return tuple(
         maven_root / "com" / "nstut" / f"openui-mc-{target}" / version
         / f"openui-mc-{target}-{version}.jar"
-        for target in TARGETS
+        for target in targets
     )
 
 
-def verify_artifacts(version: str, maven_root: Path) -> None:
-    missing = [path for path in artifact_paths(version, maven_root) if not path.is_file()]
-    if missing:
-        formatted = "\n".join(f"  - {path}" for path in missing)
-        raise RuntimeError(f"OpenUI Maven-local cache is incomplete:\n{formatted}")
-
-
-def gradle_command(project: Path, target: str) -> list[str]:
-    if target not in TARGETS:
-        raise ValueError(f"Unsupported OpenUI target: {target}")
-    wrapper = project / ("gradlew.bat" if os.name == "nt" else "gradlew")
-    if not wrapper.is_file():
-        raise RuntimeError(f"OpenUI Gradle wrapper missing: {wrapper}")
-    return [
-        str(wrapper),
-        f":{target}:publishToMavenLocal",
-        "--no-daemon",
-        "--console=plain",
-        "--no-parallel",
-        "--max-workers=1",
-    ]
+def verify_artifacts(version: str, maven_root: Path, targets: tuple[str, ...] = TARGETS) -> None:
+    for target, path in zip(targets, artifact_paths(version, maven_root, targets)):
+        if version != "0.0.20" or target not in PUBLIC_SHA256:
+            raise RuntimeError("Unreviewed OpenUI target or version")
+        if (not path.is_file() or path.is_symlink()
+                or hashlib.sha256(path.read_bytes()).hexdigest() != PUBLIC_SHA256[target]):
+            raise RuntimeError(f"Missing or corrupt OpenUI binary: {path}. See docs/requested-generations.md.")
 
 
 def run_attempt(command: list[str], project: Path) -> tuple[int, str]:
@@ -109,47 +113,16 @@ def transient_failure(output: str) -> bool:
     return any(marker in lowered for marker in TRANSIENT_MARKERS)
 
 
-def build(project: Path, attempts: int, retry_delay: float) -> None:
-    required = required_version()
-    actual = property_value(project / "gradle.properties", "mod_version")
-    if actual != required:
-        raise RuntimeError(
-            f"OpenUI version mismatch: Simply Screens requires {required!r}, "
-            f"but {project} publishes {actual!r}"
-        )
-
-    # Architectury/Loom transform state must not cross Minecraft versions in
-    # one Gradle invocation. The release workflow already publishes separately.
-    # Override the pinned source's org.gradle.parallel=true as well.
-    for target in TARGETS:
-        command = gradle_command(project, target)
-        for attempt in range(1, attempts + 1):
-            print(f"OpenUI {target} publish attempt {attempt}/{attempts}", flush=True)
-            code, output = run_attempt(command, project)
-            if code == 0:
-                break
-            if attempt == attempts or not transient_failure(output):
-                raise subprocess.CalledProcessError(code, command)
-            print("Transient dependency repository failure detected; retrying this target only.", flush=True)
-            time.sleep(retry_delay * attempt)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--project", type=Path, default=ROOT / "OpenUI-MC")
     parser.add_argument("--maven-root", type=Path, default=Path.home() / ".m2" / "repository")
-    parser.add_argument("--attempts", type=int, default=3)
-    parser.add_argument("--retry-delay", type=float, default=5.0)
-    parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--verify-only", action="store_true", help="Accepted for compatibility. Always verify.")
+    parser.add_argument("--target", choices=TARGETS, help="Verify only this loader and any shared compile dependency")
     args = parser.parse_args()
-    if args.attempts < 1:
-        parser.error("--attempts must be at least 1")
-
     version = required_version()
-    if not args.verify_only:
-        build(args.project.resolve(), args.attempts, args.retry_delay)
-    verify_artifacts(version, args.maven_root.expanduser().resolve())
-    print(f"Verified all {len(TARGETS)} OpenUI {version} Maven-local artifacts.")
+    targets = required_targets(args.target)
+    verify_artifacts(version, args.maven_root.expanduser().resolve(), targets)
+    print(f"Verified {len(targets)} OpenUI {version} Maven-local artifacts.")
     return 0
 
 

@@ -8,7 +8,7 @@ import zipfile
 from assert_production_jar import color_mixin_registration_errors, loader_metadata, obsolete_entries, packetweave_dependency_errors, COLOR_MIXIN_CLASS, COLOR_MIXIN_CONFIG, COLOR_REFMAP
 
 
-def metadata(target, minimum="0.1.5", required=True, side="BOTH"):
+def metadata(target, minimum="0.1.7", required=True, side="BOTH"):
     if target.startswith("fabric-"):
         return json.dumps({"id": "simply_screens", "environment": "*" if side == "BOTH" else "client",
                            "depends" if required else "suggests": {"packetweave": ">=" + minimum}})

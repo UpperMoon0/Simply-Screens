@@ -57,6 +57,7 @@ class ScreenAccessLinkTest {
                 ? ScreenNetworkService.display(display) : ScreenNetworkService.network(id.get()));
         when(screen.getImageId()).thenAnswer(call -> image.get());
         when(screen.getResolvedImageId()).thenAnswer(call -> image.get());
+        when(screen.getEffectiveImageId()).thenCallRealMethod();
         when(screen.isMaintainAspectRatio()).thenReturn(true);
         when(screen.getScreenWidth()).thenReturn(2);
         when(screen.getScreenHeight()).thenReturn(3);
@@ -120,6 +121,13 @@ class ScreenAccessLinkTest {
         verify(screen, never()).setImageId(any());
     }
 
+    @Test void rejectedLinkDoesNotRevealTheStoredImageOnABlankedDisplay() {
+        doReturn(null).when(screen).getEffectiveImageId();
+        var reply = submit(sourceKey, 0, "bad id!", 20, true);
+        assertFalse(reply.success());
+        assertEquals(sourceImage, image.get());
+    }
+
     @Test void missingNearbyDisplayDoesNotFabricateAnAcknowledgement() {
         try (var nearby = mockStatic(ScreenPacketSecurity.class); var packets = mockStatic(PacketRegistries.class)) {
             ScreenAccessService.access(player, new ScreenAccessC2SPacket(pos, sourceKey, 0, "LINK", "target", 19));
@@ -129,6 +137,10 @@ class ScreenAccessLinkTest {
     }
 
     private ScreenAccessSnapshot submit(String key, long revision, String value, long requestId) {
+        return submit(key, revision, value, requestId, false);
+    }
+
+    private ScreenAccessSnapshot submit(String key, long revision, String value, long requestId, boolean blanked) {
         try (var nearby = mockStatic(ScreenPacketSecurity.class); var packets = mockStatic(PacketRegistries.class)) {
             nearby.when(() -> ScreenPacketSecurity.nearby(player, pos)).thenReturn(screen);
             ScreenAccessService.access(player, new ScreenAccessC2SPacket(pos, key, revision, "LINK", value, requestId));
@@ -138,7 +150,7 @@ class ScreenAccessLinkTest {
             packets.verify(() -> PacketRegistries.sendToPlayer(eq(player), update.capture()));
             packets.verifyNoMoreInteractions();
             assertEquals(id.get(), update.getValue().getScreenId());
-            assertEquals(image.get(), update.getValue().getImageId());
+            assertEquals(blanked ? null : image.get(), update.getValue().getImageId());
             assertEquals(pos, update.getValue().getPos());
             assertEquals(pos, update.getValue().getAnchorPos());
             assertTrue(update.getValue().isMaintainAspectRatio());

@@ -57,7 +57,7 @@ def scope_gradle(stage, target):
     The production checkout stays untouched. This prevents Loom from remapping
     every loader/version before a single-target visual server can even start.
     """
-    allowed = TARGET_PROJECTS[target] | {"packetweave-api"}
+    allowed = TARGET_PROJECTS[target]
     settings = stage / "settings.gradle"
     lines = []
     include = re.compile(r"^\s*include\s+'([^']+)'\s*$")
@@ -114,8 +114,6 @@ def checkout_lock(root):
 
 def snapshot(root, destination=None):
     paths = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root).decode().split("\0")
-    # Gitlinks are directories, so the normal file list does not copy pinned library sources.
-    paths += subprocess.check_output(["git", "ls-files", "-z", "--cached", "--recurse-submodules"], cwd=root).decode().split("\0")
     digest = hashlib.sha256()
     for relative in sorted(set(p for p in paths if p)):
         source = root / relative
@@ -462,6 +460,8 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
     if native_commands is not None:
         server_cmd = native_commands(stage, target, 'runLiveJoinTestServer')
         client_cmd = [*native_commands(stage, target, 'runLiveJoinTestClient'), *client_args]
+    server_run, client_run = live.prepare_pair(stage, stage / target, server_cmd, client_cmd, env=env)
+    client_cmd = client_run.argv
     if os.name != "nt" and not os.environ.get("DISPLAY"):
         client_cmd = ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", *client_cmd]
     results = {}
@@ -469,13 +469,13 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
     server = client = None
     with (directory / "server-process.log").open("w", encoding="utf-8") as server_log, (directory / "client-process.log").open("w", encoding="utf-8") as client_log:
         try:
-            server = launch(server_cmd, stage, server_log, env)
+            server = launch(server_run.argv, server_run.cwd, server_log, server_run.env)
             deadline = time.monotonic()+360
             while "Done (" not in (directory / "server-process.log").read_text(errors="replace"):
                 if server.poll() is not None: raise RuntimeError("server failed during startup")
                 if time.monotonic() > deadline: raise TimeoutError("server startup timeout")
                 time.sleep(0.5)
-            client = launch(client_cmd, stage, client_log, env)
+            client = launch(client_cmd, client_run.cwd, client_log, client_run.env)
             selected = cases(variant) if scenario_list is None else scenario_list
             if probe:
                 selected = [c for c in selected if c["occluded"] or c.get("reload")
@@ -595,7 +595,7 @@ def verify_receipts(directory, head):
         if r.get("head") != head or r.get("dirty") is not False or r.get("status") != "pass":
             raise ValueError("stale, dirty or failed visual receipt")
         dependency = r.get("packetweave", {})
-        if dependency.get("version") != "0.1.5" or not re.fullmatch(r"[a-f0-9]{64}", dependency.get("sha256", "")):
+        if dependency.get("version") != "0.1.7" or not re.fullmatch(r"[a-f0-9]{64}", dependency.get("sha256", "")):
             raise ValueError("missing standalone PacketWeave runtime evidence")
         expected_variants = {v:"pass" for v in variants(r["target"])}
         if r.get("variants") != expected_variants:

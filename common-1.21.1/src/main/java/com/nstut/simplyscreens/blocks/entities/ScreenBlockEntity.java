@@ -239,6 +239,7 @@ public class ScreenBlockEntity extends BlockEntity {
     public CompoundTag getUpdateTag(HolderLookup.Provider provider) {
         CompoundTag tag = new CompoundTag();
         writePersistentData(tag);
+        if (level != null && !level.isClientSide && ControllerCoordinator.isBlanked(contentKey())) tag.remove("imageId");
         return tag;
     }
 
@@ -289,6 +290,12 @@ public class ScreenBlockEntity extends BlockEntity {
      * otherwise return the direct imageId.
      * @return The resolved image UUID
      */
+    public UUID getEffectiveImageId() {
+        return level != null && !level.isClientSide && ControllerCoordinator.isBlanked(contentKey())
+                ? null : getResolvedImageId();
+    }
+    public void refreshControllerOutput() { updateClients(); }
+
     public UUID getResolvedImageId() {
         if (level != null && level.isClientSide) {
             return imageId;

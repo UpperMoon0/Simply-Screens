@@ -1,12 +1,9 @@
-// Optional IDE/development runtime support. Build the matching native target in
-// vendor/PacketWeave, then pass -PpacketweaveRuntimeJar=/absolute/path/to/its.jar.
-// Integration harnesses instead install it in mods/ and leave this property unset
-// so missing/incompatible-dependency tests can control the runtime independently.
+// Optional IDE runtime. The integration harness controls mods/ independently.
 def packetWeaveRuntimeJar = providers.gradleProperty('packetweaveRuntimeJar')
 if (packetWeaveRuntimeJar.isPresent()) {
     def nativeJar = rootProject.file(packetWeaveRuntimeJar.get())
-    if (!nativeJar.isFile()) {
-        throw new GradleException("PacketWeave runtime jar does not exist: ${nativeJar}")
+    if (nativeJar.canonicalFile != packetweaveNative(project.name).canonicalFile) {
+        throw new GradleException("PacketWeave runtime jar differs from the staged Maven binary: ${nativeJar}")
     }
     dependencies {
         if (plugins.hasPlugin('net.neoforged.moddev')) {

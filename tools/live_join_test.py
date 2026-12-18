@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from assert_production_jar import production_jars
+from live_game_plan import prepare_pair
 from packetweave_runtime import native_version, check_dependency_rejections
 from build_openui import TRANSIENT_MARKERS
 
@@ -66,24 +67,27 @@ class OutputPump:
         return None
 
 
-def command(root: Path, task: str) -> list[str]:
+def command(root: Path, task: str, *, dependency_probe: bool = False) -> list[str]:
     wrapper = root / ("gradlew.bat" if os.name == "nt" else "gradlew")
-    # The server and client builds overlap. Keep their supervising Gradle JVMs
-    # bounded so they do not starve Minecraft's login/registry threads, but
-    # large enough that compiling the migrated screens does not OOM (768m did).
+    # Compilation and game-plan preparation run alone. Only the direct
+    # dependency probe keeps its Gradle JVM alive alongside Minecraft.
+    if dependency_probe and not task.endswith(":runLiveJoinTestServer"):
+        raise ValueError("Dependency probes require a dedicated test server")
     return [
         str(wrapper),
         task,
         "--no-daemon",
         "--console=plain",
-        "--max-workers=4",
-        "-Dorg.gradle.jvmargs=-Xmx2048m",
+        "--max-workers=2" if dependency_probe else "--max-workers=4",
+        "-Dorg.gradle.jvmargs=-Xmx1024m" if dependency_probe else "-Dorg.gradle.jvmargs=-Xmx2048m",
+        *(["-PscreensDependencyProbe=true"] if dependency_probe else []),
     ]
 
 
-def popen(cmd: list[str], root: Path) -> subprocess.Popen[str]:
+def popen(cmd: list[str], root: Path, *, env=None) -> subprocess.Popen[str]:
     kwargs: dict[str, object] = {
         "cwd": root,
+        "env": env,
         "stdin": subprocess.PIPE,
         "stdout": subprocess.PIPE,
         "stderr": subprocess.STDOUT,
@@ -193,18 +197,14 @@ def prepare_client(module_dir: Path) -> None:
 
 
 def packetweave_jar(root: Path, target: str) -> Path:
-    libs = root / "vendor" / "PacketWeave" / "targets" / target / "build" / "libs"
-    jars = sorted(path for path in libs.glob(f"packetweave-{target}-*.jar")
-                  if not path.name.endswith("-sources.jar"))
-    if len(jars) != 1:
-        raise RuntimeError(f"Build the pinned standalone PacketWeave {target} target first; expected one native jar in {libs}, found {jars}")
-    return jars[0]
+    from packetweave_binary import packetweave_binary
+    return packetweave_binary(target)
 
 
 def install_packetweave(module_dir: Path, target: str, jar: Path) -> None:
     version = native_version(jar, target)
-    if not version.replace(".", "").isdigit() or tuple(map(int, version.split("."))) < (0, 1, 5):
-        raise RuntimeError(f"Standalone PacketWeave >=0.1.5 required, found {version}")
+    if not version.replace(".", "").isdigit() or tuple(map(int, version.split("."))) < (0, 1, 7):
+        raise RuntimeError(f"Standalone PacketWeave >=0.1.7 required, found {version}")
     for side in ("server", "client"):
         mods = module_dir / "run" / "live-join" / side / "mods"
         mods.mkdir(parents=True, exist_ok=True)
@@ -250,14 +250,17 @@ def run_target(root: Path, target: str, timeout: int, check_dependencies: bool =
         "--packetweave-jar", str(standalone),
     ], cwd=root, check=True)
 
-    server = popen(command(root, f":{module}:runLiveJoinTestServer"), root)
+    server_run, client_run = prepare_pair(
+        root, root / module, command(root, f":{module}:runLiveJoinTestServer"),
+        command(root, f":{module}:runLiveJoinTestClient"))
+    server = popen(server_run.argv, server_run.cwd, env=server_run.env)
     server_output = OutputPump(server, f"{target}/server")
     client: subprocess.Popen[str] | None = None
     try:
         if server_output.wait_for(SERVER_READY_MARKERS, timeout) is None:
             raise RuntimeError(f"{target}: server did not become ready")
 
-        client_cmd = command(root, f":{module}:runLiveJoinTestClient")
+        client_cmd = client_run.argv
         if os.name != "nt" and not os.environ.get("DISPLAY"):
             xvfb = shutil.which("xvfb-run")
             if xvfb is None:
@@ -265,7 +268,7 @@ def run_target(root: Path, target: str, timeout: int, check_dependencies: bool =
             client_cmd = [xvfb, "-a", *client_cmd]
 
         for attempt in range(1, CLIENT_START_ATTEMPTS + 1):
-            client = popen(client_cmd, root)
+            client = popen(client_cmd, client_run.cwd, env=client_run.env)
             client_output = OutputPump(client, f"{target}/client")
             if client_output.wait_for((PASS_MARKER,), timeout) is not None:
                 try:
