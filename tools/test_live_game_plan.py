@@ -36,17 +36,18 @@ class GamePlanTests(unittest.TestCase):
         if "--init-script" not in command:
             return
         self.assertIn("--no-parallel", command)
-        folder = Path(command[-1].split("=", 1)[1])
+        folder = Path(next(arg.split("=", 1)[1] for arg in command if arg.startswith("-PscreensGamePlans=")))
         for role in ["server", "client"]:
             if any(task.endswith("runLiveJoinTest" + role.title()) for task in command):
                 self.write_plan(folder, role)
+        return subprocess.CompletedProcess(command, 0, stdout="")
 
     def test_resolves_both_roles_before_direct_launch_and_preserves_args(self):
         with patch.object(plan.sys, "platform", "linux"), patch.object(subprocess, "run", side_effect=self.resolve) as run:
             pair = plan.prepare_pair(self.root, self.module, self.server, self.client, env=self.env)
         self.assertEqual(2, run.call_count)
         self.assertEqual([self.server[1], self.client[1]], run.call_args.args[0][1:3])
-        self.assertFalse(Path(run.call_args.args[0][-1].split("=", 1)[1]).exists())
+        self.assertFalse(Path(next(arg.split("=", 1)[1] for arg in run.call_args.args[0] if arg.startswith("-PscreensGamePlans="))).exists())
         for role, game in zip(["server", "client"], pair):
             self.assertEqual(self.module / "run/live-join" / role, game.cwd)
             self.assertEqual(self.env | {"MOD_CLASSES": "mod classes " + role}, game.env)
@@ -129,3 +130,78 @@ class GamePlanTests(unittest.TestCase):
         run.assert_not_called()
         self.assertEqual([self.server, self.client], [game.argv for game in pair])
         self.assertEqual([self.root, self.root], [game.cwd for game in pair])
+
+    def asset_failure(self, detail, task=":fabric-1.20.1:downloadAssets"):
+        return subprocess.CalledProcessError(1, ["gradlew"], output=(
+            f"* What went wrong:\nExecution failed for task '{task}'.\n"
+            "Caused by: net.fabricmc.loom.util.download.DownloadException: Failed to download\n"
+            + detail))
+
+    def test_transient_asset_transport_is_retried_once_within_deadline(self):
+        error = self.asset_failure("Caused by: java.net.SocketTimeoutException: Read timed out")
+        command = self.server
+        completed = subprocess.CompletedProcess(command, 0, stdout="BUILD SUCCESSFUL\n")
+        with patch.object(subprocess, "run", side_effect=[error, completed]) as run, patch.object(plan.time, "sleep") as sleep, patch.object(plan.time, "monotonic", side_effect=[0, 1, 2, 6]):
+            plan.run_game_preflight(command, self.root, self.env, self.module.name, 30)
+        self.assertEqual(2, run.call_count)
+        self.assertEqual(run.call_args_list[0].args, run.call_args_list[1].args)
+        self.assertIn("--stacktrace", run.call_args.args[0])
+        self.assertEqual([29, 24], [call.kwargs["timeout"] for call in run.call_args_list])
+        sleep.assert_called_once_with(3)
+
+    def test_asset_failures_without_transport_evidence_or_with_fatal_causes_are_not_retried(self):
+        for detail, task in [("", ":fabric-1.20.1:downloadAssets"),
+                             ("Connection reset; checksum mismatch", ":fabric-1.20.1:downloadAssets"),
+                             ("Connection reset", ":forge-1.20.1:downloadAssets"),
+                             ("Read timed out", ":fabric-1.20.1:compileJava"),
+                             ("HTTP response code: 404", ":fabric-1.20.1:downloadAssets"),
+                             ("Connection reset; No space left", ":fabric-1.20.1:downloadAssets")]:
+            error = self.asset_failure(detail, task)
+            with self.subTest(detail=detail, task=task), patch.object(subprocess, "run", side_effect=error) as run, patch.object(plan.time, "sleep") as sleep:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    plan.run_game_preflight(self.server, self.root, self.env, self.module.name, 30)
+                run.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_repeated_transient_failure_cannot_produce_a_launch_plan(self):
+        error = self.asset_failure("Connection reset")
+        with patch.object(subprocess, "run", side_effect=error) as run, patch.object(plan.time, "sleep"):
+            with self.assertRaises(subprocess.CalledProcessError):
+                plan.run_game_preflight(self.server, self.root, self.env, self.module.name, 30)
+        self.assertEqual(2, run.call_count)
+
+    def test_timeout_is_not_retried(self):
+        error = subprocess.TimeoutExpired(self.server, 30, output=b"partial output")
+        with patch.object(subprocess, "run", side_effect=error) as run, patch.object(plan.time, "sleep") as sleep:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                plan.run_game_preflight(self.server, self.root, self.env, self.module.name, 30)
+        run.assert_called_once()
+        sleep.assert_not_called()
+
+    def test_stacktrace_duplicates_do_not_mask_single_asset_failure(self):
+        error = self.asset_failure("Read timed out\nExecution failed for task ':fabric-1.20.1:downloadAssets'.")
+        self.assertTrue(plan.retryable_asset_failure(error.stdout, self.module.name))
+        self.assertFalse(plan.retryable_asset_failure(
+            error.stdout + "\nExecution failed for task ':fabric-1.20.1:compileJava'.", self.module.name))
+        generic = self.asset_failure("Failed to download")
+        self.assertFalse(plan.retryable_asset_failure("Read timed out\n" + generic.stdout, self.module.name))
+        self.assertFalse(plan.retryable_asset_failure(
+            error.stdout + "\nHTTP response code: 404", self.module.name))
+
+    def test_preflight_discards_partial_plan_before_retry(self):
+        error = self.asset_failure("Read timed out")
+        attempts = []
+        def resolve(command, **kwargs):
+            if "--init-script" not in command:
+                return
+            directory = Path(next(arg.split("=", 1)[1] for arg in command if arg.startswith("-PscreensGamePlans=")))
+            attempts.append(command)
+            self.assertFalse((directory / "runLiveJoinTestServer").exists())
+            if len(attempts) == 1:
+                self.write_plan(directory, "server")
+                raise error
+            return self.resolve(command, **kwargs)
+        with patch.object(plan.sys, "platform", "linux"), patch.object(
+                subprocess, "run", side_effect=resolve), patch.object(plan.time, "sleep"):
+            plan.prepare_pair(self.root, self.module, self.server, self.client, env=self.env)
+        self.assertEqual(len(attempts), 2)
