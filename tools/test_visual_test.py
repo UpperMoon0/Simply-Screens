@@ -1,11 +1,12 @@
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from visual_cases import TARGETS, FACES, SAMPLES, sample_count, cases, expected_outcome, variants, NF26_TARGET, NEAR_REFERENCE_FACES
-from visual_test import atomic_json, checkout_lock, health, scope_gradle, verify_receipts, wait_until, verify_nf26_control, restore_common_control_models, restore_nf26_control_models, NF26_WORLD_MODELS, COMMON_WORLD_MODELS, COMMON_WORLD_MODEL_PATHS, ROOT
+from visual_test import capture_failure_threads, atomic_json, checkout_lock, health, scope_gradle, verify_receipts, wait_until, verify_nf26_control, restore_common_control_models, restore_nf26_control_models, NF26_WORLD_MODELS, COMMON_WORLD_MODELS, COMMON_WORLD_MODEL_PATHS, ROOT
 from compiled_render_contract import verify_dump
 
 
@@ -272,6 +273,32 @@ class EvidenceTests(unittest.TestCase):
             server.poll.return_value = 0
             with self.assertRaisesRegex(RuntimeError, "server exited"):
                 health(root, server, client)
+
+    def test_login_timeout_fails_even_while_both_processes_are_alive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            server = Mock(poll=Mock(return_value=None))
+            client = Mock(poll=Mock(return_value=None))
+            (root / "server-process.log").write_text("[05:07:50] Disconnecting Player198 (/127.0.0.1:60938): Took too long to log in\n")
+            with self.assertRaisesRegex(RuntimeError, "visual client login timed out"):
+                wait_until(lambda: False, root, server, client, 240)
+
+    def test_failure_diagnostics_attach_only_to_owned_live_direct_jvm(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            java = root / "java.exe"
+            jcmd = root / "jcmd.exe"
+            jcmd.touch()
+            process = Mock(pid=123, args=[str(java)], poll=Mock(return_value=None))
+            wrapper = Mock(pid=456, args=["xvfb-run", str(java)], poll=Mock(return_value=None))
+            plan = Mock(argv=[str(java)], cwd=root, env={})
+            other = Mock(argv=[str(java)], cwd=root, env={})
+            with patch("visual_test.subprocess.run", return_value=Mock(stdout=b"thread dump", returncode=0)) as run:
+                capture_failure_threads(root, (("client", process, plan), ("server", wrapper, other)))
+            run.assert_called_once_with([str(jcmd), "123", "Thread.print", "-l"], cwd=root, env={}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15, check=False)
+            self.assertEqual(b"thread dump", (root / "client-failure-threads.txt").read_bytes())
+            self.assertFalse((root / "server-failure-threads.txt").exists())
+            self.assertEqual(0, json.loads((root / "failure-processes.json").read_text())["client"]["threadDumpExit"])
 
     def test_receipts_reject_stale_dirty_missing_duplicate_and_missing_controls(self):
         with tempfile.TemporaryDirectory() as directory:

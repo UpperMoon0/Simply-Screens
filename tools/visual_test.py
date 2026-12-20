@@ -367,6 +367,16 @@ def health(directory, server, client):
         path = directory / name
         if path.exists():
             raise RuntimeError(path.read_text())
+    # A dedicated fixture server has exactly one expected client. Vanilla can
+    # disconnect it while both JVMs stay alive; waiting for a frame after that
+    # point hides the actual login failure behind a generic scenario timeout.
+    log = directory / "server-process.log"
+    if log.exists():
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - 65536))
+            tail = stream.read().decode("utf-8", errors="replace")
+        if re.search(r"Disconnecting .*?: Took too long to log in", tail):
+            raise RuntimeError("visual client login timed out on the dedicated server")
     if server.poll() is not None:
         raise RuntimeError(f"server exited prematurely: {server.returncode}")
     if client.poll() is not None:
@@ -381,6 +391,34 @@ def wait_until(predicate, directory, server, client, timeout):
             raise TimeoutError("visual scenario deadline expired")
         time.sleep(0.25)
     health(directory, server, client)
+
+
+def capture_failure_threads(directory, processes):
+    """Best-effort dumps of owned direct JVMs before cleanup destroys evidence."""
+    report = {}
+    for side, process, plan in processes:
+        if process is None:
+            continue
+        report[side] = entry = {"pid": process.pid, "exit": process.poll()}
+        java = Path(plan.argv[0])
+        # Never attach to a Gradle wrapper, Xvfb supervisor or unrelated JVM.
+        if (entry["exit"] is not None or java.name.lower() not in ("java", "java.exe")
+                or not isinstance(process.args, (list, tuple)) or not process.args
+                or Path(process.args[0]) != java):
+            continue
+        jcmd = java.with_name("jcmd.exe" if java.suffix.lower() == ".exe" else "jcmd")
+        if not jcmd.is_file():
+            entry["diagnosticError"] = "matching JDK has no jcmd"
+            continue
+        try:
+            result = subprocess.run([str(jcmd), str(process.pid), "Thread.print", "-l"],
+                                    cwd=plan.cwd, env=plan.env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, timeout=15, check=False)
+            (directory / f"{side}-failure-threads.txt").write_bytes(result.stdout)
+            entry["threadDumpExit"] = result.returncode
+        except Exception as error:
+            entry["diagnosticError"] = str(error)
+    atomic_json(directory / "failure-processes.json", report)
 
 
 def launch(command, stage, log, env):
@@ -521,6 +559,13 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
                 if (directory / name).exists(): raise RuntimeError((directory / name).read_text())
             if not probe and validate_outcome:
                 expected_outcome(variant, results)
+        except Exception:
+            try:
+                capture_failure_threads(directory, (("server", server, server_run),
+                                                     ("client", client, client_run)))
+            except Exception as diagnostic_error:
+                print(f"Visual failure diagnostics unavailable: {diagnostic_error}", flush=True)
+            raise
         finally:
             if client is not None: live.stop_tree(client)
             if server is not None: live.stop_tree(server, graceful_server=True)
