@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EVERGREEN_DOCS = (
     "README.md",
     "TESTING.md",
-    "curseforge.md",
+    "CURSEFORGE.md",
     "docs/ci-optimization.md",
     "docs/network-access.md",
     "docs/patchouli.md",
