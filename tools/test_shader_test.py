@@ -29,6 +29,20 @@ class ShaderOracleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'frame.png';Image.fromarray(array).save(p)
             return pixels.measure(p,frame)
+    def test_bounded_regions_match_full_frame_including_occlusion_tile_seams(self):
+        for frame in (
+            self.frame,
+            self.frame|dict(occluded=True,occluders=[[-5,-5,-2,0,5,-1],[-1,-2,-4,2,2,-3]]),
+            self.frame|dict(camera=[3,1,-8],cameraYaw=20,cameraPitch=7,occluders=[[-5,-5,-2,0,5,-1]]),
+        ):
+            tiled=pixels.regions(frame)
+            with patch.object(pixels,'_REGION_ROWS',720):
+                full=pixels.regions(frame)
+            for actual,expected in zip(tiled[:2],full[:2]):
+                np.testing.assert_allclose(actual,expected,rtol=0,atol=0,equal_nan=True)
+            for actual,expected in zip(tiled[2:],full[2:]):
+                np.testing.assert_array_equal(actual,expected)
+
     def test_exact_chart_passes(self):
         result=self.measure(self.chart(self.frame),self.frame)
         self.assertEqual('pass',result['status']);self.assertEqual(16,len(result['patches']))

@@ -434,7 +434,8 @@ def run(target, shard=None):
             results=visual.run_variant(stage,target,'fixed',evidence/variant,standalone,
                 scenario_list=variant_scenarios(variant),fixture_writer=fixtures,pixel_measure=lambda path, frame: shader_pixels.measure(path,frame,
                     tolerance=12 if variant=='shader-off' and frame['distance']>=32 else shader_pixels.TOLERANCE),
-                runtime_setup=configure,client_args=(f'-PscreensShaderStack={cache}',),validate_outcome=False)
+                runtime_setup=configure,client_args=(f'-PscreensShaderStack={cache}',),validate_outcome=False,
+                defer_pixel_measure=True)
             if variant in PAIRED_VARIANTS:
                 for scene in variant_scenarios(variant): validate_settling(evidence/variant,scene['id'],recompute=True)
             graphics=json.loads((evidence/variant/'graphics.json').read_text())

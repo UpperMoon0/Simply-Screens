@@ -460,7 +460,8 @@ def remove_runtime_when_quiet(runtime, timeout=20.0, quiet_period=0.75):
 def run_variant(stage, target, variant, directory, standalone, probe=False, *,
                 scenario_list=None, fixture_writer=None, pixel_measure=None,
                 runtime_setup=None, client_args=(), validate_outcome=True,
-                native_commands=None, dependency_setup=None, server_setup=None):
+                native_commands=None, dependency_setup=None, server_setup=None,
+                defer_pixel_measure=False):
     from PIL import Image
     from visual_pixels import measure
     directory.mkdir(parents=True)
@@ -503,6 +504,17 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
     if os.name != "nt" and not os.environ.get("DISPLAY"):
         client_cmd = ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", *client_cmd]
     results = {}
+    pending_measurements = []
+
+    def record_measurement(case, captures):
+        frames = [measure(path, frame) for path, frame in captures]
+        result = dict(status="pass" if all(f["status"] == "pass" for f in frames) else "pixel-failure",
+                      image_errors=max(f["image_errors"] for f in frames),
+                      occlusion_errors=max(f["occlusion_errors"] for f in frames), frames=frames)
+        results[case["id"]] = result
+        atomic_json(directory / "measurements.json", results)
+        print(f'{target}/{variant}/{case["id"]}: {result["status"]} image={result["image_errors"]:.4f} occlusion={result["occlusion_errors"]:.4f}', flush=True)
+
     graphics = None
     server = client = None
     with (directory / "server-process.log").open("w", encoding="utf-8") as server_log, (directory / "client-process.log").open("w", encoding="utf-8") as client_log:
@@ -524,7 +536,7 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
                 count = sample_count(case)
                 atomic_json(directory / "request.json", case)
                 wait_until(lambda: (directory / f'{case["id"]}-{count-1:02d}.json').exists(), directory, server, client, 240)
-                frames = []
+                captures = []
                 for index in range(count):
                     stem = f'{case["id"]}-{index:02d}'
                     frame = json.loads((directory / (stem+".json")).read_text())
@@ -545,19 +557,22 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
                         raise RuntimeError("missing or changing graphics backend identity")
                     graphics = identity
                     atomic_json(directory / "graphics.json", graphics)
-                    frames.append(measure(directory / (stem+".png"), frame))
-                result = dict(status="pass" if all(f["status"] == "pass" for f in frames) else "pixel-failure",
-                              image_errors=max(f["image_errors"] for f in frames),
-                              occlusion_errors=max(f["occlusion_errors"] for f in frames), frames=frames)
-                results[case["id"]] = result
-                atomic_json(directory / "measurements.json", results)
-                print(f'{target}/{variant}/{case["id"]}: {result["status"]} image={result["image_errors"]:.4f} occlusion={result["occlusion_errors"]:.4f}', flush=True)
+                    path = directory / (stem+".png")
+                    if not path.is_file():
+                        raise RuntimeError("missing captured framebuffer")
+                    captures.append((path, frame))
+                if defer_pixel_measure:
+                    # Keep only metadata and paths while the JVMs own the graphics
+                    # lease. Decode and analyze every captured image after teardown.
+                    pending_measurements.append((case, captures))
+                else:
+                    record_measurement(case, captures)
             (directory / "finish.txt").write_text("done")
             client.wait(timeout=60)
             if client.returncode != 0: raise RuntimeError("client nonzero exit overrides results")
             for name in ("server-fail.txt", "client-fail.txt"):
                 if (directory / name).exists(): raise RuntimeError((directory / name).read_text())
-            if not probe and validate_outcome:
+            if not defer_pixel_measure and not probe and validate_outcome:
                 expected_outcome(variant, results)
         except Exception:
             try:
@@ -573,6 +588,11 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
                 for folder in ("logs", "crash-reports"):
                     source = runtime / side / folder
                     if source.exists(): shutil.copytree(source, directory / side / folder, dirs_exist_ok=True)
+    if defer_pixel_measure:
+        for case, captures in pending_measurements:
+            record_measurement(case, captures)
+        if not probe and validate_outcome:
+            expected_outcome(variant, results)
     return results
 
 
