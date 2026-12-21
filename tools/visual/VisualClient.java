@@ -29,6 +29,7 @@ public final class VisualClient {
     private static String current = "";
     private static String waitingFor = "scene";
     private static int ticks, sample, stableFrames, frameSubmissions;
+    private static int nextReady = 1;
     private static long submissions;
     private static boolean frameUnexpectedSubmission, frameSingleScreen, frameTileScreen;
     private static final java.util.Set<Long> frameTileOwners = new java.util.HashSet<>();
@@ -88,18 +89,23 @@ public final class VisualClient {
     public static boolean tick(Minecraft mc) {
         try {
             if (Files.exists(DIR.resolve("finish.txt"))) return true;
-            if (mc.player == null || mc.level == null || !Files.exists(DIR.resolve("server-ready.json"))) return false;
-            String readyJson;
-            try {
-                readyJson = Files.readString(DIR.resolve("server-ready.json"));
-            } catch (NoSuchFileException transientSceneGap) {
-                return false;
-            }
-            JsonObject ready = JsonParser.parseString(readyJson).getAsJsonObject();
-            if (!ready.get("id").getAsString().equals(current)) {
-                if (capturing.get()) return false;
+            if (mc.player == null || mc.level == null) return false;
+            Path readyPath = DIR.resolve("server-ready-" + nextReady + ".json");
+            if (!capturing.get() && Files.exists(readyPath)) {
+                String readyJson;
+                try {
+                    readyJson = Files.readString(readyPath);
+                } catch (NoSuchFileException transientSceneGap) {
+                    return false;
+                }
+                JsonObject ready = JsonParser.parseString(readyJson).getAsJsonObject();
+                if (ready.get("id").getAsString().equals(current))
+                    throw new IllegalStateException("duplicate visual readiness " + current);
+                if (scene != null && sample < (scene.has("reload") ? BASE_SAMPLES * 2 : BASE_SAMPLES))
+                    throw new IllegalStateException("visual readiness advanced before capture completed");
                 current = ready.get("id").getAsString();
                 scene = ready;
+                nextReady++;
                 ticks = 0;
                 sample = 0;
                 resetStability();
@@ -107,6 +113,7 @@ public final class VisualClient {
                 reloaded = false;
                 terrainRebuilt = false;
             }
+            if (scene == null) return false;
             mc.options.hideGui = true;
             mc.options.bobView().set(false);
             mc.options.fov().set(70);

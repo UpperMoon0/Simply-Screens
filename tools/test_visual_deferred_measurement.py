@@ -20,6 +20,7 @@ class DeferredMeasurementTests(unittest.TestCase):
             cases=[dict(id='first'),dict(id='second')]
             stopped=[]
             measured=[]
+            published=[]
             server=Mock()
             client=Mock()
             client.returncode=client_exit
@@ -33,7 +34,11 @@ class DeferredMeasurementTests(unittest.TestCase):
                 return client
 
             def capture(predicate, directory, *args):
-                case=json.loads((directory/'request.json').read_text())
+                request=directory/f'request-{len(published)+1}.json'
+                case=json.loads(request.read_text())
+                published.append((request,case))
+                for previous, expected in published:
+                    self.assertEqual(expected,json.loads(previous.read_text()))
                 for i in range(visual.sample_count(case)):
                     stem=f'{case["id"]}-{i:02d}'
                     visual.atomic_json(directory/(stem+'.json'),dict(
@@ -76,6 +81,8 @@ class DeferredMeasurementTests(unittest.TestCase):
             self.assertEqual([client,server],stopped)
             self.assertEqual([(c['id'],i) for c in cases for i in range(visual.sample_count(c))],measured)
             self.assertEqual(results,json.loads((evidence/'measurements.json').read_text()))
+            self.assertEqual(cases,[case for _,case in published])
+            self.assertFalse((evidence/'request.json').exists())
             self.assertEqual('pass',results['first']['status'])
             self.assertEqual('pixel-failure' if bad else 'pass',results['second']['status'])
             return results

@@ -532,9 +532,14 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
                             or (c["facing"] == "NORTH" and c["size"] == 8 and c["distance"] in (8,64,160))
                             or (c["size"] == 8 and c["distance"] == 8 and c["angle"] == 0)
                             or (c["size"] == 2 and c["distance"] == 160)]
-            for case in selected:
+            for sequence, case in enumerate(selected, 1):
                 count = sample_count(case)
-                atomic_json(directory / "request.json", case)
+                # Never replace a request that a Windows JVM may still have open.
+                # Each fresh variant is a single-writer, ordered mailbox.
+                request = directory / f"request-{sequence}.json"
+                if request.exists():
+                    raise RuntimeError("visual request sequence already published")
+                atomic_json(request, case)
                 wait_until(lambda: (directory / f'{case["id"]}-{count-1:02d}.json').exists(), directory, server, client, 240)
                 captures = []
                 for index in range(count):

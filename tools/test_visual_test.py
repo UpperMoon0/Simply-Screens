@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import subprocess
@@ -171,6 +172,39 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn("Stage.AFTER_LEVEL", harness)
         self.assertIn("RenderLevelStageEvent.AfterLevel", harness)
         self.assertGreaterEqual(source.count("resetStability();"), 5)
+
+    def test_mailbox_next_record_does_not_replace_open_predecessor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "request-1.json"
+            new = root / "request-2.json"
+            atomic_json(old, {"id": "first"})
+            with old.open() as reader:
+                if os.name == "nt":
+                    with self.assertRaises(PermissionError) as denied:
+                        atomic_json(old, {"id": "second"})
+                    self.assertIn(denied.exception.winerror, (5, 32, 33))
+                atomic_json(new, {"id": "second"})
+                self.assertEqual({"id": "first"}, json.load(reader))
+                self.assertEqual({"id": "first"}, json.loads(old.read_text()))
+                self.assertEqual({"id": "second"}, json.loads(new.read_text()))
+
+    def test_visual_mailbox_publishes_unique_requests_and_ready_records(self):
+        harness = (ROOT / "tools/visual_test.py").read_text()
+        server = (ROOT / "tools/visual/VisualServer.java").read_text()
+        client = (ROOT / "tools/visual/VisualClient.java").read_text()
+        self.assertIn('enumerate(selected, 1)', harness)
+        self.assertIn('f"request-{sequence}.json"', harness)
+        self.assertIn('"request-" + nextRequest + ".json"', server)
+        self.assertIn('"server-ready-" + nextRequest + ".json"', server)
+        self.assertIn('"server-ready-" + nextReady + ".json"', client)
+        self.assertIn('StandardCopyOption.ATOMIC_MOVE', server)
+        self.assertNotIn('StandardCopyOption.REPLACE_EXISTING', server)
+        self.assertLess(server.index('write("server-ready-"'), server.index('nextRequest++;'))
+        self.assertLess(client.index('scene = ready;'), client.index('nextReady++;'))
+        self.assertIn('visual readiness advanced before capture completed', client)
+        self.assertNotIn('DIR.resolve("request.json")', server)
+        self.assertNotIn('DIR.resolve("server-ready.json")', client)
 
     def test_unique_manifest_and_full_matrix(self):
         self.assertEqual(5, len(TARGETS))

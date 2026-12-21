@@ -24,25 +24,26 @@ public final class VisualServer {
     private static final List<BlockPos> placed = new ArrayList<>();
     private static String current = "";
     private static boolean anchorUnloadPending;
+    private static int nextRequest = 1;
     private static final Map<String, UUID> images = new HashMap<>();
 
     public static void tick(MinecraftServer server) {
         try {
-            if (!Files.exists(DIR.resolve("request.json")) || server.getPlayerList().getPlayers().isEmpty()) return;
-            JsonObject request = JsonParser.parseString(Files.readString(DIR.resolve("request.json"))).getAsJsonObject();
-            String id = request.get("id").getAsString();
-            if (id.equals(current)) {
-                if (anchorUnloadPending && Files.exists(DIR.resolve("anchor-sync-ack.txt"))
-                        && id.equals(Files.readString(DIR.resolve("anchor-sync-ack.txt")))) {
-                    // The client has proved the complete screen was synchronized while
-                    // the anchor was still loaded. Now let normal server chunk tracking
-                    // shrink the tracked radius; no synthetic client-side unload packet.
-                    server.getPlayerList().setViewDistance(3);
-                    anchorUnloadPending = false;
-                    Files.writeString(DIR.resolve("anchor-radius-reduced.txt"), id);
-                }
-                return;
+            if (server.getPlayerList().getPlayers().isEmpty()) return;
+            if (anchorUnloadPending && Files.exists(DIR.resolve("anchor-sync-ack.txt"))
+                    && current.equals(Files.readString(DIR.resolve("anchor-sync-ack.txt")))) {
+                // The client has proved the complete screen was synchronized while
+                // the anchor was still loaded. Now let normal server chunk tracking
+                // shrink the tracked radius; no synthetic client-side unload packet.
+                server.getPlayerList().setViewDistance(3);
+                anchorUnloadPending = false;
+                Files.writeString(DIR.resolve("anchor-radius-reduced.txt"), current);
             }
+            Path requestPath = DIR.resolve("request-" + nextRequest + ".json");
+            if (!Files.exists(requestPath)) return;
+            JsonObject request = JsonParser.parseString(Files.readString(requestPath)).getAsJsonObject();
+            String id = request.get("id").getAsString();
+            if (id.equals(current)) throw new IllegalStateException("duplicate visual request " + id);
             current = id;
             anchorUnloadPending = false;
             Files.deleteIfExists(DIR.resolve("anchor-sync-ack.txt"));
@@ -129,7 +130,8 @@ public final class VisualServer {
             ready.add("up", JSON.toJsonTree(new double[]{up.x, up.y, up.z}));
             ready.add("eye", JSON.toJsonTree(new double[]{eye.x, eye.y, eye.z}));
             ready.add("occluders", boxes);
-            write("server-ready.json", ready);
+            write("server-ready-" + nextRequest + ".json", ready);
+            nextRequest++;
             if (anchorUnloaded) anchorUnloadPending = true;
         } catch (Throwable failure) {
             try { Files.writeString(DIR.resolve("server-fail.txt"), failure.toString()); } catch (Exception ignored) { }
@@ -151,6 +153,8 @@ public final class VisualServer {
     private static void write(String name, JsonObject value) throws Exception {
         Path tmp = DIR.resolve(name+".tmp");
         Files.writeString(tmp, JSON.toJson(value));
-        Files.move(tmp, DIR.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+        Path destination = DIR.resolve(name);
+        if (Files.exists(destination)) throw new IllegalStateException("duplicate visual readiness " + name);
+        Files.move(tmp, destination, StandardCopyOption.ATOMIC_MOVE);
     }
 }
