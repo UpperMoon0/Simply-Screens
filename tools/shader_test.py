@@ -185,6 +185,23 @@ def instrument(stage):
         if text.count(needle)!=1: raise ValueError('post-shader instrumentation hook changed')
         hook.write_text(text.replace(needle,needle+' com.nstut.simplyscreens.testing.visual.VisualClient.afterRender(net.minecraft.client.Minecraft.getInstance());'))
 
+def instrument_login_trace(stage, target):
+    """Observe both peers of the failing Fabric 1.20.1 shader fixture only."""
+    if target != 'fabric-1.20.1':
+        return
+    module = stage / 'common-1.20.1'
+    base = module / visual.PACKAGE
+    config = module / 'src/main/resources/simplyscreens-color.mixins.json'
+    mixins = json.loads(config.read_text())
+    mixins['mixins'].append('ShaderLoginTrace')
+    config.write_text(json.dumps(mixins))
+    for name, relative in (
+        ('ShaderLoginTrace.java', 'client/mixin'),
+        ('ShaderLoginTraceHandler.java', 'testing/visual'),
+    ):
+        (base / relative / name).write_bytes((stage / 'tools/shader' / name).read_bytes())
+
+
 def validate_settling(directory, scene, recompute=False):
     import math
     proof=json.loads((directory/f'{scene}-settling.json').read_text())
@@ -412,6 +429,7 @@ def run(target, shard=None):
         receipt['source_sha256']=visual.snapshot(ROOT,stage)
         visual.scope_gradle(stage,target)
         instrument(stage)
+        instrument_login_trace(stage, target)
         module='neoforge-26.1.2' if target=='neoforge-26.1.2' else 'common-'+target.split('-',1)[1]
         hook=stage/module/visual.PACKAGE/'client/mixin/GameRendererMixin.java'
         renderer=stage/module/visual.PACKAGE/'client/renderers/ScreenBlockEntityRenderer.java'
