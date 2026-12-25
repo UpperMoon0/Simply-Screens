@@ -1,5 +1,6 @@
 pluginManagement {
     repositories {
+        mavenCentral()
         gradlePluginPortal()
     }
 }
@@ -9,5 +10,3 @@ plugins {
 }
 
 rootProject.name = 'simply_screens-neoforge-26.1.2'
-include 'packetweave-api'
-project(':packetweave-api').projectDir = file('../packetweave-api')

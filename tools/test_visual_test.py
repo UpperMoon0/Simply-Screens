@@ -1,11 +1,13 @@
 import json
+import os
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from visual_cases import TARGETS, FACES, SAMPLES, sample_count, cases, expected_outcome, variants, NF26_TARGET, NEAR_REFERENCE_FACES
-from visual_test import atomic_json, checkout_lock, health, scope_gradle, verify_receipts, wait_until, verify_nf26_control, restore_common_control_models, restore_nf26_control_models, NF26_WORLD_MODELS, COMMON_WORLD_MODELS, COMMON_WORLD_MODEL_PATHS, ROOT
+from visual_test import capture_failure_threads, atomic_json, checkout_lock, health, scope_gradle, verify_receipts, wait_until, verify_nf26_control, restore_common_control_models, restore_nf26_control_models, NF26_WORLD_MODELS, COMMON_WORLD_MODELS, COMMON_WORLD_MODEL_PATHS, ROOT
 from compiled_render_contract import verify_dump
 
 
@@ -18,7 +20,6 @@ class EvidenceTests(unittest.TestCase):
             "neoforge-1.21.1": {"common", "common-1.21.1", "neoforge-1.21.1"},
             "neoforge-26.1.2": {"neoforge-26.1.2"},
         }
-        expected = {target: projects | {"packetweave-api"} for target, projects in expected.items()}
         all_projects = sorted(set().union(*expected.values()))
         for target, wanted in expected.items():
             with self.subTest(target=target), tempfile.TemporaryDirectory() as directory:
@@ -32,9 +33,6 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual("minecraft_version = 1.20.1" if target.endswith("1.20.1") else "minecraft_version = 1.21.1", root_mc)
 
     def test_production_build_is_target_scoped_before_gradle_starts(self):
-        workflow = (ROOT / ".github/workflows/screen-visual.yml").read_text()
-        self.assertIn("python tools/verify_production_build.py --target '${{ matrix.target }}'", workflow)
-        self.assertNotIn("./gradlew :${{ matrix.target }}:build", workflow)
 
         verifier = (ROOT / "tools/verify_production_build.py").read_text()
         scope = verifier.index("scope_gradle(stage, target)")
@@ -50,8 +48,6 @@ class EvidenceTests(unittest.TestCase):
         self.assertLess(clean, install)
         self.assertLess(install, launch)
         self.assertIn("run_variant(stage, target, variant, evidence / variant, standalone, probe)", harness)
-        workflow = (ROOT / ".github/workflows/screen-visual.yml").read_text()
-        self.assertIn("working-directory: vendor/PacketWeave/targets/${{ matrix.target }}", workflow)
 
     def test_depth_fixture_isolates_faces_and_keeps_explicit_cross_chunk_cases(self):
         server = (ROOT / "tools/visual/VisualServer.java").read_text()
@@ -177,6 +173,39 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn("RenderLevelStageEvent.AfterLevel", harness)
         self.assertGreaterEqual(source.count("resetStability();"), 5)
 
+    def test_mailbox_next_record_does_not_replace_open_predecessor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "request-1.json"
+            new = root / "request-2.json"
+            atomic_json(old, {"id": "first"})
+            with old.open() as reader:
+                if os.name == "nt":
+                    with self.assertRaises(PermissionError) as denied:
+                        atomic_json(old, {"id": "second"})
+                    self.assertIn(denied.exception.winerror, (5, 32, 33))
+                atomic_json(new, {"id": "second"})
+                self.assertEqual({"id": "first"}, json.load(reader))
+                self.assertEqual({"id": "first"}, json.loads(old.read_text()))
+                self.assertEqual({"id": "second"}, json.loads(new.read_text()))
+
+    def test_visual_mailbox_publishes_unique_requests_and_ready_records(self):
+        harness = (ROOT / "tools/visual_test.py").read_text()
+        server = (ROOT / "tools/visual/VisualServer.java").read_text()
+        client = (ROOT / "tools/visual/VisualClient.java").read_text()
+        self.assertIn('enumerate(selected, 1)', harness)
+        self.assertIn('f"request-{sequence}.json"', harness)
+        self.assertIn('"request-" + nextRequest + ".json"', server)
+        self.assertIn('"server-ready-" + nextRequest + ".json"', server)
+        self.assertIn('"server-ready-" + nextReady + ".json"', client)
+        self.assertIn('StandardCopyOption.ATOMIC_MOVE', server)
+        self.assertNotIn('StandardCopyOption.REPLACE_EXISTING', server)
+        self.assertLess(server.index('write("server-ready-"'), server.index('nextRequest++;'))
+        self.assertLess(client.index('scene = ready;'), client.index('nextReady++;'))
+        self.assertIn('visual readiness advanced before capture completed', client)
+        self.assertNotIn('DIR.resolve("request.json")', server)
+        self.assertNotIn('DIR.resolve("server-ready.json")', client)
+
     def test_unique_manifest_and_full_matrix(self):
         self.assertEqual(5, len(TARGETS))
         self.assertEqual(113, len(cases()))
@@ -279,6 +308,32 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "server exited"):
                 health(root, server, client)
 
+    def test_login_timeout_fails_even_while_both_processes_are_alive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            server = Mock(poll=Mock(return_value=None))
+            client = Mock(poll=Mock(return_value=None))
+            (root / "server-process.log").write_text("[05:07:50] Disconnecting Player198 (/127.0.0.1:60938): Took too long to log in\n")
+            with self.assertRaisesRegex(RuntimeError, "visual client login timed out"):
+                wait_until(lambda: False, root, server, client, 240)
+
+    def test_failure_diagnostics_attach_only_to_owned_live_direct_jvm(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            java = root / "java.exe"
+            jcmd = root / "jcmd.exe"
+            jcmd.touch()
+            process = Mock(pid=123, args=[str(java)], poll=Mock(return_value=None))
+            wrapper = Mock(pid=456, args=["xvfb-run", str(java)], poll=Mock(return_value=None))
+            plan = Mock(argv=[str(java)], cwd=root, env={})
+            other = Mock(argv=[str(java)], cwd=root, env={})
+            with patch("visual_test.subprocess.run", return_value=Mock(stdout=b"thread dump", returncode=0)) as run:
+                capture_failure_threads(root, (("client", process, plan), ("server", wrapper, other)))
+            run.assert_called_once_with([str(jcmd), "123", "Thread.print", "-l"], cwd=root, env={}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15, check=False)
+            self.assertEqual(b"thread dump", (root / "client-failure-threads.txt").read_bytes())
+            self.assertFalse((root / "server-failure-threads.txt").exists())
+            self.assertEqual(0, json.loads((root / "failure-processes.json").read_text())["client"]["threadDumpExit"])
+
     def test_receipts_reject_stale_dirty_missing_duplicate_and_missing_controls(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -286,7 +341,7 @@ class EvidenceTests(unittest.TestCase):
                 path = root / target / "result.json"
                 path.parent.mkdir()
                 payload = dict(target=target, head="abc", dirty=False, status="pass",
-                               packetweave={"version": "0.1.5", "sha256": "a" * 64},
+                               packetweave={"version": "0.1.7", "sha256": "a" * 64},
                                variants={v:"pass" for v in variants(target)})
                 atomic_json(path, payload)
             verify_receipts(root, "abc")

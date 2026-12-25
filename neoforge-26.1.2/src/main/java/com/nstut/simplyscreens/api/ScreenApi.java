@@ -120,6 +120,50 @@ public final class ScreenApi {
         return List.copyOf(allowed.subList(0, Math.min(allowed.size(), 512)));
     }
 
+    /** Internal native controller adapter: UUID comes only from an authorized, server-owned block entity. */
+    public static boolean controllerAllowed(MinecraftServer server, UUID actorId, String key) {
+        return ready(server) && control().controllerAllowed(actorId, key);
+    }
+
+    public static boolean controllerConfigAllowed(MinecraftServer server, UUID actorId,
+                                                  com.nstut.simplyscreens.control.ControllerConfig config) {
+        if (!ready(server) || actorId == null) return false;
+        var actor = new Actor(actorId, false);
+        return control().controllerConfigAllowed(actorId, config, id -> canUseImage(server, actor, id));
+    }
+
+    public static boolean controllerAction(MinecraftServer server, UUID actorId,
+                                           com.nstut.simplyscreens.control.ControllerConfig config, int signal) {
+        if (!ready(server) || actorId == null) return false;
+        var actor = new Actor(actorId, false);
+        if (!control().controllerAction(actorId, config, signal, id -> canUseImage(server, actor, id))) return false;
+        reconcile(config.target());
+        ScreenAccessService.refreshLoadedContent(config.target());
+        return true;
+    }
+
+    /** Anonymous computers can list only legacy public assets, never an owner's gallery. */
+    public static List<ImageInfo> automationLibrary(MinecraftServer server, String key) {
+        if (!ready(server)) return List.of();
+        var status = control().status(key, Actor.automation());
+        if (status == null || !status.canControl() || status.viewPolicy() != ScreenNetworkService.Policy.PUBLIC)
+            return List.of();
+        List<ImageInfo> allowed = new ArrayList<>();
+        for (ImageMetadata media : ServerImageManager.getImageList(server)) {
+            UUID id;
+            try { id = UUID.fromString(media.getId()); } catch (RuntimeException invalid) { continue; }
+            if (canReadMetadata(Actor.automation(), media))
+                allowed.add(new ImageInfo(id, media.getName()));
+        }
+        allowed.sort(Comparator.comparing(ImageInfo::displayName).thenComparing(ImageInfo::id));
+        return List.copyOf(allowed.subList(0, Math.min(allowed.size(), 512)));
+    }
+
+    public static List<ScreenControlService.AutomationSlide> automationPlaylist(MinecraftServer server, String key) {
+        if (!ready(server)) return List.of();
+        return control().automationPlaylist(key, id -> canUseImage(server, Actor.automation(), id));
+    }
+
     /** Inspect only an already-loaded block entity in a named dimension; never load a chunk. */
     public static DisplayInfo display(MinecraftServer server, ServerPlayer player,
                                       String dimension, BlockPos pos) {

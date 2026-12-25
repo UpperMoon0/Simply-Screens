@@ -47,7 +47,7 @@ TYPES={
  'net.minecraft.world.item.Item':'net.minecraft.item.Item',
  'net.minecraft.client.gui.screens.Screen':'net.minecraft.client.gui.GuiScreen',
 }
-SKIP={'ScreenBlock.java','ClientScreenBlock.java','BlockRegistries.java','BlockEntityRegistries.java','CreativeTabRegistries.java','ItemRegistries.java','ScreenBlockEntityRenderer.java','ScreenColorRenderTypes.java','ScreenColorRestore.java','GameRendererMixin.java','ScreenCommands.java','ScreenLoadReconciler.java'}
+SKIP={'ScreenBlock.java','ClientScreenBlock.java','ScreenControllerBlock.java','ClientScreenControllerBlock.java','BlockRegistries.java','BlockEntityRegistries.java','CreativeTabRegistries.java','ItemRegistries.java','ScreenBlockEntityRenderer.java','ScreenColorRenderTypes.java','ScreenColorRestore.java','GameRendererMixin.java','ScreenCommands.java','ScreenLoadReconciler.java'}
 def convert(text,name):
  text=legacy.legacy_media_hooks(text,name)
  if name=='ClientImageManager.java':text=legacy.image_texture_lifecycle(text)
@@ -140,11 +140,38 @@ def convert(text,name):
   text=text.replace(marker,'\n        if (tag.getBoolean("legacyErrorState")) anchorPos = null;'+marker)
   text=text.replace('            );\n        }\n        if (tag.getBoolean("legacyErrorState"))', '            );\n        } else anchorPos = this.pos;\n        if (tag.getBoolean("legacyErrorState"))')
 
- if name in ['ImageLoadScreen.java','SimplyScreensUiScreen.java']:
+ if name=='ScreenControllerBlockEntity.java':
+  text=text.replace('extends TileEntity {', 'extends '+C+'LegacyBlockEntity {')
+  text=text.replace('public ScreenControllerBlockEntity(BlockPos pos, IBlockState state) {\n        super(BlockEntityRegistries.SCREEN_CONTROLLER.get(), pos, state);\n    }', '''public ScreenControllerBlockEntity() { super(); }
+    @Override public void tick() {
+        if (world != null && !world.isRemote && !isInvalid()) observeSignal(world.getRedstonePowerFromNeighbors(pos));
+    }
+    @Override public NBTTagCompound getUpdateTag() {
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setString("id", "simply_screens:screen_controller");
+        tag.setInteger("x", pos.getX()); tag.setInteger("y", pos.getY()); tag.setInteger("z", pos.getZ());
+        return tag;
+    }''')
+  text=re.sub(r'\bworldPosition\b','pos',text)
+  # Replace only the inherited level receiver; preserve the native pattern variable world.
+  text=re.sub(r'\blevel\b','this.world',text)
+  text=text.replace('player.isInvalid()', '!player.isEntityAlive()')
+  text=text.replace('player.mayInteract(world, pos)', '(player.capabilities.allowEdit && !player.isSpectator() && world.isBlockModifiable(player, pos))')
+  text=text.replace('getBestNeighborSignal(', 'getRedstonePowerFromNeighbors(')
+  text=text.replace('setChanged()', 'markDirty()').replace('isRemoved()', 'isInvalid()')
+  text=text.replace('protected void saveAdditional(', 'public void saveAdditional(')
+  text=text.replace('tag.putString(', 'tag.setString(').replace('tag.putLong(', 'tag.setLong(')
+ if name=='ControllerCoordinator.java':
+  text=text.replace('world.dimension().location().toString()', C+'NativeWorld.dimension(world)')
+ if name=='ScreenBlockEntity.java':
+  text=text.replace('tag.remove("imageId")', 'tag.removeTag("imageId")')
+ if name in ['ImageLoadScreen.java','SimplyScreensUiScreen.java','ScreenControllerScreen.java']:
   text=text.replace('protected void init()', 'public void initGui()').replace('super.init()', 'super.initGui()')
   text=text.replace('public void tick()', 'public void updateScreen()').replace('super.tick()', 'super.updateScreen()')
   text=text.replace('public void removed()', 'public void onGuiClosed()').replace('super.removed()', 'super.onGuiClosed()')
   text=text.replace('public boolean isPauseScreen()', 'public boolean doesGuiPauseGame()')
+  if name=='ScreenControllerScreen.java':
+   text=text.replace('this::onClose', '() -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(null)')
   if name=='ImageLoadScreen.java':
    text=re.sub(r'import org.lwjgl.(?:PointerBuffer|system.MemoryStack|util.tinyfd.TinyFileDialogs);\n','',text)
    start=text.index('        var client=Minecraft.getMinecraft(); var window=client.getWindow();')
@@ -226,7 +253,7 @@ def generate_resources(output):
  port_resources.generate('1.12.2','forge',output)
  root=output/'assets/simply_screens'
  language=root/'lang/en_us.lang'
- language.write_text(language.read_text()+'\ntile.simply_screens.screen.name=Screen\n')
+ language.write_text(language.read_text()+'\ntile.simply_screens.screen.name=Screen\ntile.simply_screens.screen_controller.name=Screen Controller\n')
  book=json.loads((ROOT/'common/src/main/resources/data/simply_screens/patchouli_books/guide/book.json').read_text())
  book['creative_tab']='simply_screens';book['model']='simply_screens:guide_book';book.pop('use_resource_pack',None)
  target=root/'patchouli_books/guide/book.json';target.parent.mkdir(parents=True,exist_ok=True);target.write_text(json.dumps(book,indent=2)+'\n')

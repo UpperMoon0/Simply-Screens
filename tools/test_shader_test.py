@@ -29,6 +29,20 @@ class ShaderOracleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'frame.png';Image.fromarray(array).save(p)
             return pixels.measure(p,frame)
+    def test_bounded_regions_match_full_frame_including_occlusion_tile_seams(self):
+        for frame in (
+            self.frame,
+            self.frame|dict(occluded=True,occluders=[[-5,-5,-2,0,5,-1],[-1,-2,-4,2,2,-3]]),
+            self.frame|dict(camera=[3,1,-8],cameraYaw=20,cameraPitch=7,occluders=[[-5,-5,-2,0,5,-1]]),
+        ):
+            tiled=pixels.regions(frame)
+            with patch.object(pixels,'_REGION_ROWS',720):
+                full=pixels.regions(frame)
+            for actual,expected in zip(tiled[:2],full[:2]):
+                np.testing.assert_allclose(actual,expected,rtol=0,atol=0,equal_nan=True)
+            for actual,expected in zip(tiled[2:],full[2:]):
+                np.testing.assert_array_equal(actual,expected)
+
     def test_exact_chart_passes(self):
         result=self.measure(self.chart(self.frame),self.frame)
         self.assertEqual('pass',result['status']);self.assertEqual(16,len(result['patches']))
@@ -146,8 +160,17 @@ class ShaderStackTests(unittest.TestCase):
             stage=Path(d)
             shader_test.visual.snapshot(shader_test.ROOT,stage)
             shader_test.instrument(stage)
+            module = stage / 'common-1.20.1'
+            config = json.loads((module / 'src/main/resources/simplyscreens-color.mixins.json').read_text())
+            self.assertEqual(config['mixins'], ['ShaderReadTimeout', 'ShaderKeepAlive'])
+            self.assertIn('ShaderRegistryTimeout', config['client'])
+            self.assertIn('GameRendererMixin', config['client'])
+            self.assertTrue((module / shader_test.visual.PACKAGE / 'client/mixin/ShaderJoin.java').is_file())
             for module in shader_test.visual.MODULES:
                 base=stage/module/shader_test.visual.PACKAGE
+                join = (base/'client/mixin/ShaderJoin.java').read_text()
+                self.assertEqual((base/'client/mixin/ShaderRegistryTimeout.java').exists(), module == 'common-1.20.1')
+                self.assertEqual('keepConnectionAlive' in join, module != 'common-1.20.1')
                 self.assertIn('loadedShaderMods',(base/'testing/visual/VisualClient.java').read_text())
                 self.assertIn('Blocks.RED_CONCRETE',(base/'testing/visual/VisualClient.java').read_text())
                 self.assertIn('Blocks.BLACK_CONCRETE',(base/'testing/visual/VisualClient.java').read_text())

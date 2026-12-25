@@ -270,7 +270,12 @@ class LiveRun:
         self.server_runs += 1
         path = self.evidence / f"server-process-{self.server_runs}.log"
         log = path.open("w", encoding="utf-8"); self.logs.append(log)
-        self.server = launch(live.command(self.stage, f":{self.target}:runLiveJoinTestServer"), self.stage, log, self.env)
+        if self.server_runs == 1:
+            self.server_run, self.client_run = live.prepare_pair(
+                self.stage, self.stage / self.target,
+                live.command(self.stage, f":{self.target}:runLiveJoinTestServer"),
+                live.command(self.stage, f":{self.target}:runLiveJoinTestClient"), env=self.env)
+        self.server = launch(self.server_run.argv, self.server_run.cwd, log, self.server_run.env)
         self.wait(lambda: any(marker in path.read_text(errors="replace") for marker in live.SERVER_READY_MARKERS), 480, need_client=False)
         self.wait(lambda: boot_path.exists() and json.loads(boot_path.read_text()).get("boot") != previous_boot,
                   need_client=False)
@@ -279,10 +284,10 @@ class LiveRun:
     def start_client(self):
         self.client_runs += 1
         log = (self.evidence / f"client-process-{self.client_runs}.log").open("w", encoding="utf-8"); self.logs.append(log)
-        command = live.command(self.stage, f":{self.target}:runLiveJoinTestClient")
+        command = self.client_run.argv
         if os.name != "nt" and not os.environ.get("DISPLAY"):
             command = ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *command]
-        self.client = launch(command, self.stage, log, self.env)
+        self.client = launch(command, self.client_run.cwd, log, self.client_run.env)
 
     def scenario(self, name, action, **expected):
         request = dict(id=name, action=action, **expected)
@@ -433,7 +438,7 @@ def verify_receipts(directory: Path, head: str) -> None:
         if receipt.get("scenarios") != dict.fromkeys(SCENARIOS, "pass"):
             raise ValueError("Missing required playlist scenarios")
         dependency = receipt.get("packetweave", {})
-        if dependency.get("version") != "0.1.5" or not re.fullmatch(r"[a-f0-9]{64}", dependency.get("sha256", "")):
+        if dependency.get("version") != "0.1.7" or not re.fullmatch(r"[a-f0-9]{64}", dependency.get("sha256", "")):
             raise ValueError("Missing standalone PacketWeave runtime evidence")
         if not re.fullmatch(r"[a-f0-9]{64}", receipt.get("source_sha256", "")):
             raise ValueError("Missing frozen-source identity")

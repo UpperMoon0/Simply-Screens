@@ -65,7 +65,7 @@ jar {
     }
 }
 
-apply from: file('../packetweave.gradle')
+apply from: file('../gradle/packetweave.gradle')
 
 loom { mixin { defaultRefmapName = 'simplyscreens-color.refmap.json' } }
 
@@ -80,3 +80,5 @@ test {
         rootProject.file('neoforge-1.21.1/src/main/resources/META-INF/neoforge.mods.toml')
     )
 }
+
+apply from: file('../gradle/cc-tests.gradle')

@@ -5,7 +5,7 @@ plugins {
 }
 
 architectury {
-    minecraft = rootProject.findProperty('minecraft_version')
+    minecraft = gradle.ext.mcVersionMapping[':common']
 }
 
 allprojects {
@@ -14,7 +14,20 @@ allprojects {
 
     repositories {
         mavenLocal()
+        maven {
+            name = 'OpenUIPublicMaven'
+            url = 'https://nstut.cloud/maven'
+            content { includeModuleByRegex 'com\\.nstut', 'openui-mc-.+' }
+        }
         mavenCentral()
+        maven {
+            url = 'https://repo.spongepowered.org/repository/maven-public/'
+            content {
+                includeGroupByRegex 'net[.]minecraftforge([.].+)?'
+                includeGroup 'de.oceanlabs.mcp'
+                includeGroup 'cpw.mods'
+            }
+        }
     }
 }
 
@@ -36,7 +49,7 @@ def depVersionsFor(String mcVer) {
 }
 
 subprojects {
-    if (project.name in ['neoforge-26.1.2', 'packetweave-api']) {
+    if (project.name in ['neoforge-26.1.2']) {
         return
     }
 
@@ -105,6 +118,18 @@ subprojects {
             // Notice: This block does NOT have the same function as the block in the top level.
             // The repositories here will be used for publishing your artifact, not for
             // retrieving dependencies.
+        }
+    }
+}
+
+// The missing/incompatible PacketWeave checks launch a real server under
+// Gradle, outside the paired launcher which normally sets the game heap.
+subprojects {
+    tasks.withType(JavaExec).configureEach {
+        if (name == 'runLiveJoinTestServer' && project.hasProperty('screensDependencyProbe')) {
+            minHeapSize = '64m'
+            maxHeapSize = '1G'
+            jvmArgs '-XX:ActiveProcessorCount=2', '-XX:ReservedCodeCacheSize=96m'
         }
     }
 }

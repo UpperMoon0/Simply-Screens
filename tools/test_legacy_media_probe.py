@@ -92,11 +92,14 @@ class LegacyMediaProbeSourceTest(unittest.TestCase):
 
     def test_download_hook_observes_production_assembly_without_replacing_decode(self):
         source = (ROOT / 'common-1.20.1/src/main/java' / PACKAGE / 'helpers/ClientImageManager.java').read_text()
-        generated = legacy.convert(source, 'ClientImageManager.java')
-        self.assertLess(generated.index('DOWNLOADS.accept('), generated.index('LegacyMediaClientProbe.downloaded('))
-        self.assertIn('saveImageToCache(imageId, download.extension(), download.bytes(), epoch, transferId, peer)', generated)
-        self.assertLess(generated.index('nativeImage = MediaFiles.decodeAndWriteAtomically('), generated.index('LegacyMediaClientProbe.downloaded('))
         for generator in (legacy, forge112):
+            generated = generator.convert(source, 'ClientImageManager.java')
+            steps = ['DOWNLOADS.admit(', 'CACHE_IO.execute(', 'DOWNLOADS.finish(',
+                     'saveImageToCache(imageId, download.extension(), download.bytes(), epoch, transferId, peer)',
+                     'nativeImage = MediaFiles.decodeAndWriteAtomically(', 'LegacyMediaClientProbe.downloaded(']
+            compact = ' '.join(generated.split())
+            positions = [compact.index(step, compact.index('void handleImageChunk(')) for step in steps]
+            self.assertEqual(sorted(positions), positions)
             canonical = (ROOT / 'common-1.20.1/src/main/java' / PACKAGE / 'network/PacketRegistries.java').read_text()
             result = generator.convert(canonical, 'PacketRegistries.java')
             self.assertIn('LegacyMediaProbePacket) packet).channel()', result)

@@ -17,6 +17,11 @@ public final class BlockRegistries {
             properties -> properties.mapColor(MapColor.METAL).noOcclusion().strength(3.5F, 6.0F)
                     .requiresCorrectToolForDrops().sound(SoundType.METAL));
 
+    public static final DeferredBlock<Block> SCREEN_CONTROLLER = BLOCKS.registerBlock("screen_controller",
+            properties -> Platform.getEnvironment() == Env.CLIENT
+                    ? new ClientScreenControllerBlock(properties) : new ScreenControllerBlock(properties),
+            properties -> properties.mapColor(MapColor.METAL).strength(3.5F, 6.0F).sound(SoundType.METAL));
+
     private BlockRegistries() {
     }
 }

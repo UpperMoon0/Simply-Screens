@@ -79,6 +79,16 @@ public final class ScreenAccessService {
             if (key == null || key.equals(screen.contentKey())) screen.refreshAuthoritativeContent();
         }
     }
+    /** Refresh only already-loaded tiles when a transient gate changes. */
+    public static void refreshControllerOutput(String key) {
+        for (ScreenBlockEntity screen : new ArrayList<>(INDEXED.keySet())) {
+            if (screen.isRemoved() || !(screen.getLevel() instanceof ServerLevel level)) continue;
+            var pos = screen.getBlockPos();
+            var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+            if (chunk != null && chunk.getBlockEntity(pos) == screen && key.equals(screen.contentKey()))
+                screen.refreshControllerOutput();
+        }
+    }
     public static void clearLevel(net.minecraft.world.level.Level level) {
         for (ScreenBlockEntity screen : new ArrayList<>(INDEXED.keySet())) if (screen.getLevel() == level) untrack(screen);
     }
@@ -182,7 +192,7 @@ public final class ScreenAccessService {
             // Restore authoritative display state even when the relink was rejected.
             com.nstut.simplyscreens.network.PacketRegistries.sendToPlayer(player,
                     new com.nstut.simplyscreens.network.UpdateScreenS2CPacket(packet.pos, screen.getBlockPos(),
-                            screen.getResolvedImageId(), screen.isMaintainAspectRatio(), screen.getScreenId(),
+                            screen.getEffectiveImageId(), screen.isMaintainAspectRatio(), screen.getScreenId(),
                             screen.getScreenWidth(), screen.getScreenHeight()));
         }
         com.nstut.simplyscreens.network.PacketRegistries.sendToPlayer(player,

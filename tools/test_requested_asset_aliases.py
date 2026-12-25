@@ -57,10 +57,3 @@ class LegacyAssetAliasesTest(unittest.TestCase):
                     assets.prime_aliases(index, Path(tmp), fetch)
                 fetch.assert_not_called()
                 self.assertEqual([], list(Path(tmp).rglob('*')))
-
-    def test_native_asset_verification_still_runs_after_prefetch(self):
-        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/requested-generations.yml').read_text()
-        step = workflow.split('name: Prefetch official legacy assets', 1)[1].split('      - name:', 1)[0]
-        self.assertLess(step.index('tools/prefetch_legacy_asset_aliases.py'), step.index(' downloadAssets '))
-        self.assertIn('${GRADLE_USER_HOME:-$HOME/.gradle}/caches/forge_gradle/assets', step)
-        self.assertNotIn('FileNotFoundException', step)

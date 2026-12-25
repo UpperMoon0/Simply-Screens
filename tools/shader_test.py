@@ -95,6 +95,21 @@ def instrument(stage):
             'ClientImageManager.initialize(); com.nstut.simplyscreens.testing.visual.VisualClient.setModLookup(id -> '+lookup+');')
     for module in visual.MODULES:
         base=stage/module/visual.PACKAGE
+        # Slow software renderers can spend over 30s compiling the Overworld
+        # pipeline. Keep these allowances confined to the shader snapshot.
+        config = stage / module / 'src/main/resources/simplyscreens-color.mixins.json'
+        mixins = json.loads(config.read_text())
+        mixins.setdefault('mixins', []).extend(['ShaderReadTimeout', 'ShaderKeepAlive'])
+        join = (stage / 'tools/shader/ShaderJoin.java').read_text()
+        if module == 'common-1.20.1':
+            mixins['client'].append('ShaderRegistryTimeout')
+            (base / 'client/mixin/ShaderRegistryTimeout.java').write_text(
+                (stage / 'tools/shader/ShaderRegistryTimeout.java').read_text())
+        else:
+            join = join.replace('ServerGamePacketListenerImpl', 'ServerCommonPacketListenerImpl')
+            join = join.replace('method = "tick"', 'method = "keepConnectionAlive"')
+        config.write_text(json.dumps(mixins))
+        (base / 'client/mixin/ShaderJoin.java').write_text(join)
         server=base/'testing/visual/VisualServer.java'
         command='server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), '
         clock='minecraft:advance_time' if module=='neoforge-26.1.2' else 'doDaylightCycle'
@@ -169,6 +184,23 @@ def instrument(stage):
         needle='ScreenColorRestore.finishWorld();'
         if text.count(needle)!=1: raise ValueError('post-shader instrumentation hook changed')
         hook.write_text(text.replace(needle,needle+' com.nstut.simplyscreens.testing.visual.VisualClient.afterRender(net.minecraft.client.Minecraft.getInstance());'))
+
+def instrument_login_trace(stage, target):
+    """Observe both peers of the failing Fabric 1.20.1 shader fixture only."""
+    if target != 'fabric-1.20.1':
+        return
+    module = stage / 'common-1.20.1'
+    base = module / visual.PACKAGE
+    config = module / 'src/main/resources/simplyscreens-color.mixins.json'
+    mixins = json.loads(config.read_text())
+    mixins['mixins'].append('ShaderLoginTrace')
+    config.write_text(json.dumps(mixins))
+    for name, relative in (
+        ('ShaderLoginTrace.java', 'client/mixin'),
+        ('ShaderLoginTraceHandler.java', 'testing/visual'),
+    ):
+        (base / relative / name).write_bytes((stage / 'tools/shader' / name).read_bytes())
+
 
 def validate_settling(directory, scene, recompute=False):
     import math
@@ -397,6 +429,7 @@ def run(target, shard=None):
         receipt['source_sha256']=visual.snapshot(ROOT,stage)
         visual.scope_gradle(stage,target)
         instrument(stage)
+        instrument_login_trace(stage, target)
         module='neoforge-26.1.2' if target=='neoforge-26.1.2' else 'common-'+target.split('-',1)[1]
         hook=stage/module/visual.PACKAGE/'client/mixin/GameRendererMixin.java'
         renderer=stage/module/visual.PACKAGE/'client/renderers/ScreenBlockEntityRenderer.java'
@@ -419,7 +452,8 @@ def run(target, shard=None):
             results=visual.run_variant(stage,target,'fixed',evidence/variant,standalone,
                 scenario_list=variant_scenarios(variant),fixture_writer=fixtures,pixel_measure=lambda path, frame: shader_pixels.measure(path,frame,
                     tolerance=12 if variant=='shader-off' and frame['distance']>=32 else shader_pixels.TOLERANCE),
-                runtime_setup=configure,client_args=(f'-PscreensShaderStack={cache}',),validate_outcome=False)
+                runtime_setup=configure,client_args=(f'-PscreensShaderStack={cache}',),validate_outcome=False,
+                defer_pixel_measure=True)
             if variant in PAIRED_VARIANTS:
                 for scene in variant_scenarios(variant): validate_settling(evidence/variant,scene['id'],recompute=True)
             graphics=json.loads((evidence/variant/'graphics.json').read_text())
@@ -436,7 +470,7 @@ def run(target, shard=None):
             receipt['repeat_stability']=compare_stability(evidence)
             receipt['alpha_delta_p95']=compare_alpha(evidence)
             receipt['glow_evidence']=compare_glow(evidence,receipt['repeat_stability']['uncertainty'])
-        receipt['evidence_sha256']={str(p.relative_to(evidence)):hashlib.sha256(p.read_bytes()).hexdigest()
+        receipt['evidence_sha256']={evidence_key(p,evidence):hashlib.sha256(p.read_bytes()).hexdigest()
                                     for p in evidence_files(evidence, variants)}
         receipt['status']='pass'
     except BaseException as error:
@@ -449,6 +483,12 @@ def run(target, shard=None):
         receipt['seconds']=time.monotonic()-started
         visual.atomic_json(evidence/'result.json',receipt)
     return receipt
+
+def evidence_key(file, root):
+    # The graphics worker writes receipts on Windows. Linux verifies the same
+    # exact paths after Jenkins transports the files, without rewriting keys.
+    return file.relative_to(root).as_posix()
+
 
 def evidence_files(directory, variants=VARIANTS):
     paths=[]
@@ -487,10 +527,10 @@ def verify_receipts(directory,head):
             raise ValueError('unexpected shader dependencies')
         hashes=r.get('evidence_sha256',{})
         expected_files=evidence_files(path.parent,variants)
-        if set(hashes)!={str(p.relative_to(path.parent)) for p in expected_files}:
+        if set(hashes)!={evidence_key(p,path.parent) for p in expected_files}:
             raise ValueError('missing shader framebuffer evidence')
         for file in expected_files:
-            if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=hashes[str(file.relative_to(path.parent))]:
+            if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=hashes[evidence_key(file,path.parent)]:
                 raise ValueError('missing or changed shader framebuffer evidence')
         for variant in variants:
             base=path.parent/variant

@@ -1,0 +1,33 @@
+{
+  "name": "Operator Tools",
+  "category": "simply_screens:automation",
+  "icon": "minecraft:command_block",
+  "sortnum": 3,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Operator Commands",
+      "text": "On versions with the native server API, /screens (or /simplyscreens) requires OP level 2 or console. Use /screens list to find registered targets."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Inspect a Display",
+      "text": "Use /screens info <screenId> or /screens status <screenId> for owner, access and playback. /screens display <dimension> <x> <y> <z> inspects a loaded screen and its display UUID."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Select Media",
+      "text": "Use /screens media to find stored image UUIDs. /screens set <screenId> <imageUUID> selects an image; /screens clear <screenId> blanks it."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Playback Commands",
+      "text": "Use /screens play <screenId> <ownerUUID> <playlistUUID> to start a saved list. Commands pause, resume, stop, next, previous and restart accept a Screen ID."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Reconcile",
+      "text": "/screens reconcile <screenId> refreshes loaded displays. Commands do not force-load chunks, guess media UUIDs or create missing networks."
+    }
+  ]
+}

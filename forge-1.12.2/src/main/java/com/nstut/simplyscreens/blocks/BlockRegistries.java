@@ -1,2 +1,2 @@
 package com.nstut.simplyscreens.blocks;
-public final class BlockRegistries { public static final java.util.function.Supplier<ScreenBlock> SCREEN=()->Holder.SCREEN;private static class Holder { private static final ScreenBlock SCREEN=new ScreenBlock(); } }
+public final class BlockRegistries { public static final java.util.function.Supplier<ScreenBlock> SCREEN=()->Holder.SCREEN;public static final java.util.function.Supplier<ScreenControllerBlock> SCREEN_CONTROLLER=()->ControllerHolder.CONTROLLER;private static class ControllerHolder { private static final ScreenControllerBlock CONTROLLER=new ScreenControllerBlock(); } private static class Holder { private static final ScreenBlock SCREEN=new ScreenBlock(); } }

@@ -12,6 +12,7 @@ PALETTE = np.array([
 ],dtype=np.int16).reshape(4,4,3)
 TOLERANCE = 4
 MAX_BAD_FRACTION = 0.01
+_REGION_ROWS = 64  # Bound temporary ray/occlusion arrays, retaining full-resolution masks.
 
 def write_chart(directory):
     chart = np.repeat(np.repeat(PALETTE.astype(np.uint8),32,axis=0),32,axis=1)
@@ -24,20 +25,27 @@ def regions(frame, width=960, height=720):
     forward=np.array([-math.sin(yaw)*math.cos(pitch),-math.sin(pitch),math.cos(yaw)*math.cos(pitch)])
     cr=np.array([-math.cos(yaw),0,-math.sin(yaw)]); cu=np.cross(cr,forward)
     focal=height/(2*math.tan(math.radians(frame['fov'])/2))
-    yy,xx=np.mgrid[:height,:width]
-    rays=forward+((xx[...,None]+.5-width/2)/focal)*cr-((yy[...,None]+.5-height/2)/focal)*cu
-    with np.errstate(divide='ignore',invalid='ignore'):
-        depth=((center-eye)@normal)/(rays@normal)
-    hit=eye+depth[...,None]*rays; delta=hit-center
-    u=.5+(delta@right)/frame['size']; v=.5-(delta@up)/frame['size']
-    screen=(depth>0)&(u>.02)&(u<.98)&(v>.02)&(v<.98)
-    covered=np.zeros(screen.shape,dtype=bool)
-    for box in frame['occluders']:
+    u_out=np.empty((height,width),dtype=float); v_out=np.empty_like(u_out)
+    visible=np.empty((height,width),dtype=bool); hidden=np.empty_like(visible)
+    for y0 in range(0,height,_REGION_ROWS):
+        y1=min(y0+_REGION_ROWS,height)
+        yy,xx=np.mgrid[y0:y1,:width]
+        rays=forward+((xx[...,None]+.5-width/2)/focal)*cr-((yy[...,None]+.5-height/2)/focal)*cu
         with np.errstate(divide='ignore',invalid='ignore'):
-            a=(np.asarray(box[:3])-eye)/rays;b=(np.asarray(box[3:])-eye)/rays
-        near=np.minimum(a,b).max(axis=-1);far=np.maximum(a,b).min(axis=-1)
-        covered|=(far>=np.maximum(near,0))&(near<depth)
-    return u,v,interior(screen&~covered),interior(screen&covered)
+            depth=((center-eye)@normal)/(rays@normal)
+        hit=eye+depth[...,None]*rays; delta=hit-center
+        u=.5+(delta@right)/frame['size']; v=.5-(delta@up)/frame['size']
+        screen=(depth>0)&(u>.02)&(u<.98)&(v>.02)&(v<.98)
+        covered=np.zeros(screen.shape,dtype=bool)
+        for box in frame['occluders']:
+            with np.errstate(divide='ignore',invalid='ignore'):
+                a=(np.asarray(box[:3])-eye)/rays;b=(np.asarray(box[3:])-eye)/rays
+            near=np.minimum(a,b).max(axis=-1);far=np.maximum(a,b).min(axis=-1)
+            covered|=(far>=np.maximum(near,0))&(near<depth)
+        u_out[y0:y1]=u; v_out[y0:y1]=v
+        visible[y0:y1]=screen&~covered; hidden[y0:y1]=screen&covered
+    # Erode only after stitching the raw masks so tile seams are not boundaries.
+    return u_out,v_out,interior(visible),interior(hidden)
 
 def measure(path, frame, tolerance=TOLERANCE):
     with Image.open(path) as image: rgb=np.asarray(image.convert('RGB'),dtype=np.int16)

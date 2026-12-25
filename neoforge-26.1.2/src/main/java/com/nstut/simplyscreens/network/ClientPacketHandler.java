@@ -23,6 +23,11 @@ public class ClientPacketHandler {
         } catch (IllegalArgumentException malformed) { /* Bounded server hint, never an arbitrary URL. */ }
     }
 
+    public static void handleScreenController(BlockPos pos, String json) {
+        if (Minecraft.getInstance().screen instanceof com.nstut.simplyscreens.client.screens.ScreenControllerScreen screen)
+            screen.updateController(pos, json);
+    }
+
     public static void handleScreenPlaylist(BlockPos pos, String json) {
         if (Minecraft.getInstance().screen instanceof ImageLoadScreen screen) screen.updatePlaylist(pos, json);
     }

@@ -1,0 +1,33 @@
+{
+  "name": "Continuous Redstone",
+  "category": "simply_screens:automation",
+  "icon": "minecraft:lever",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Enable and Blank",
+      "text": "ENABLE shows normal output while powered; without power it masks the output. CONTINUOUS_BLANK masks output while powered."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Multiple Controllers",
+      "text": "For the same target, any powered ENABLE gate permits output, unless a CONTINUOUS_BLANK gate is powered. Blanking wins."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Temporary Output",
+      "text": "Continuous gates do not change the selected image or pause the slideshow. Removing or unloading a gate, relinking it or losing access removes its effect."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Competing Pulses",
+      "text": "If multiple controllers pulse the same target in one tick, a deterministic priority picks one. STOP and BLANK outrank transport and selection actions."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Check the Signal",
+      "text": "Refresh the controller to check its signal and status. An unknown target or lost permission rejects actions. Reload does not replay old pulses."
+    }
+  ]
+}

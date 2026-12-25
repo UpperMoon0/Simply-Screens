@@ -346,12 +346,14 @@ public class ScreenBlockEntity extends BlockEntity {
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider provider) {
-        return saveWithoutMetadata(provider);
+        CompoundTag tag = saveWithoutMetadata(provider);
+        if (level != null && !level.isClientSide() && ControllerCoordinator.isBlanked(contentKey())) tag.remove("imageId");
+        return tag;
     }
 
     private void updateClients() {
         if (level != null && !level.isClientSide()) {
-            UUID resolvedImageId = getResolvedImageId();
+            UUID resolvedImageId = getEffectiveImageId();
             UpdateScreenS2CPacket packet = new UpdateScreenS2CPacket(worldPosition, anchorPos, resolvedImageId, maintainAspectRatio, screenId, screenWidth, screenHeight);
             if (level instanceof ServerLevel serverLevel) {
                 for (ServerPlayer player : serverLevel.getChunkSource().chunkMap.getPlayers(new ChunkPos(worldPosition.getX() >> 4, worldPosition.getZ() >> 4), false)) {
@@ -400,6 +402,12 @@ public class ScreenBlockEntity extends BlockEntity {
      * otherwise return the direct imageId.
      * @return The resolved image UUID
      */
+    public UUID getEffectiveImageId() {
+        return level != null && !level.isClientSide() && ControllerCoordinator.isBlanked(contentKey())
+                ? null : getResolvedImageId();
+    }
+    public void refreshControllerOutput() { updateClients(); }
+
     public UUID getResolvedImageId() {
         if (level != null && level.isClientSide()) {
             return imageId;
@@ -1010,7 +1018,7 @@ public class ScreenBlockEntity extends BlockEntity {
             if (level instanceof ServerLevel serverLevel) {
                 for (ServerPlayer player : serverLevel.getChunkSource().chunkMap.getPlayers(new ChunkPos(newAnchorPos.getX() >> 4, newAnchorPos.getZ() >> 4), false)) {
                     PacketRegistries.sendToPlayer(player, new UpdateScreenS2CPacket(
-                            newAnchorPos, newAnchorPos, imageId, maintainAspectRatio, screenId,
+                            newAnchorPos, newAnchorPos, newAnchor.getEffectiveImageId(), maintainAspectRatio, screenId,
                             promotion.width(), promotion.height()));
                 }
             }

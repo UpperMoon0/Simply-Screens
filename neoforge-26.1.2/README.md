@@ -22,7 +22,7 @@ upgrading. See [installation and upgrades](../README.md) and
 From the repository root, with the target's configured JDK/toolchain:
 
 ```sh
-git submodule update --init --recursive
+# Stage the verified Maven binaries following docs/requested-generations.md.
 ./gradlew :neoforge-26.1.2:test --no-daemon
 ./gradlew :neoforge-26.1.2:build --no-daemon
 ```

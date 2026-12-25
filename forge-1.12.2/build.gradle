@@ -1,6 +1,26 @@
 buildscript {
-    repositories { maven { url='https://maven.minecraftforge.net/' }; mavenCentral() }
+    repositories {
+        mavenCentral()
+        maven {
+            url = 'https://repo.spongepowered.org/repository/maven-public/'
+            content {
+                includeGroupByRegex 'net[.]minecraftforge([.].+)?'
+                includeGroup 'de.oceanlabs.mcp'
+                includeGroup 'cpw.mods'
+            }
+        }
+    }
     dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197' }
+}
+repositories {
+    maven {
+        url = 'https://repo.spongepowered.org/repository/maven-public/'
+        content {
+            includeGroupByRegex 'net[.]minecraftforge([.].+)?'
+            includeGroup 'de.oceanlabs.mcp'
+            includeGroup 'cpw.mods'
+        }
+    }
 }
 apply plugin:'net.minecraftforge.gradle'
 apply plugin:'java-library'
@@ -11,8 +31,9 @@ def rootProperties=new Properties()
 file('../gradle.properties').withInputStream { rootProperties.load(it) }
 group=rootProperties.getProperty('maven_group');version=rootProperties.getProperty('mod_version')
 archivesBaseName='simply_screens-forge-1.12.2'
-def portOpenuiJar=file(findProperty('openuiJar') ?: '../../OpenUI-MC/forge-1.12.2/build/libs/openui-mc-forge-1.12.2-0.0.15.jar')
-def portPacketweaveJar=file(findProperty('packetweaveJar') ?: '../../PacketWeave/targets/forge-1.12.2/build/libs/packetweave-forge-1.12.2-0.1.5.jar')
+def portOpenuiJar=file(findProperty('openuiJar') ?: '../../OpenUI-MC/forge-1.12.2/build/libs/openui-mc-forge-1.12.2-0.0.20.jar')
+apply from: file('../gradle/packetweave.gradle')
+def portPacketweaveJar=packetweaveNative(project.name)
 sourceCompatibility=targetCompatibility='1.8'
 repositories {
     mavenLocal();mavenCentral()
@@ -20,8 +41,8 @@ repositories {
 }
 // FG3 only remaps ExternalModuleDependency, never a FileCollection. flatDir's
 // name.jar fallback resolves these exact immutable dependency artifacts.
-def nativeOpenui=[group:'com.nstut.portdeps',name:portOpenuiJar.name.replaceFirst(/\.jar$/,''),version:'0.0.15']
-def nativePacketweave=[group:'com.nstut.portdeps',name:portPacketweaveJar.name.replaceFirst(/\.jar$/,''),version:'0.1.5']
+def nativeOpenui=[group:'com.nstut.portdeps',name:portOpenuiJar.name.replaceFirst(/\.jar$/,''),version:'0.0.20']
+def nativePacketweave=[group:'com.nstut.portdeps',name:portPacketweaveJar.name.replaceFirst(/\.jar$/,''),version:'0.1.7']
 minecraft {
     mappings channel:'stable',version:'39-1.12'
 // ForgeGradle merges parents in lexical order, before server has its userdev
@@ -54,7 +75,7 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.42'
     annotationProcessor 'org.projectlombok:lombok:1.18.42'
     compileOnly 'org.jetbrains:annotations:26.0.2'
-    implementation fg.deobf(nativePacketweave)
+    runtimeOnly fg.deobf(nativePacketweave)
     compileOnly fg.deobf(nativeOpenui)
     runtimeOnly fg.deobf(nativeOpenui)
     testImplementation 'junit:junit:4.13.2'
@@ -63,11 +84,14 @@ sourceSets.each {
     def directory=file("$buildDir/sourceSets/$it.name")
     it.output.resourcesDir=directory;it.java.outputDir=directory
 }
+// Git Bash functions are unavailable to Gradle Exec on Windows.
+def generatorPython = System.getProperty('os.name').startsWith('Windows') ? 'python.exe' : 'python3'
+
 task generateLegacySources(type:Exec) {
     inputs.dir '../common/src/main/java';inputs.dir '../common-1.20.1/src/main/java';inputs.dir '../common-legacy/src/main/java';inputs.dir '../common-legacy-game/src/main/java'
     inputs.files '../tools/legacy_screen_sources.py','../tools/java8_records.py','../tools/forge_1122_sources.py'
     outputs.dir "$buildDir/generated/screens"
-    commandLine 'python3','../tools/forge_1122_sources.py','--output',"$buildDir/generated/screens"
+    commandLine generatorPython,'../tools/forge_1122_sources.py','--output',"$buildDir/generated/screens"
 }
 sourceSets.main.java.srcDir "$buildDir/generated/screens"
 // Gradle5 runs onJava8, but Jabel needs javac17. Use an explicit fork instead
@@ -91,8 +115,8 @@ task compileLegacyJava(type:Exec) {
 }
 compileJava { enabled=false;dependsOn compileLegacyJava }
 task generateLegacyResources(type:Exec) {
-    ['../common/src/main/resources','src/main/resources'].each { inputs.dir it };inputs.files '../tools/port_resources.py','../tools/forge_1122_sources.py';outputs.dir "$buildDir/generated/resources"
-    commandLine 'python3','../tools/forge_1122_sources.py','--resources','--output',"$buildDir/generated/resources"
+    ['../common/src/main/resources','../common-1.20.1/src/main/resources','src/main/resources'].each { inputs.dir it };inputs.files '../tools/port_resources.py','../tools/forge_1122_sources.py';outputs.dir "$buildDir/generated/resources"
+    commandLine generatorPython,'../tools/forge_1122_sources.py','--resources','--output',"$buildDir/generated/resources"
 }
 processResources { dependsOn generateLegacyResources;from("$buildDir/generated/resources");duplicatesStrategy=DuplicatesStrategy.EXCLUDE;inputs.property 'version',project.version;filesMatching('mcmod.info') { expand version:project.version } }
 
@@ -102,7 +126,7 @@ artifacts { archives sourcesJar }
 publishing { publications { mavenJava(MavenPublication) { artifactId=archivesBaseName;artifact jar;artifact sourcesJar } } }
 
 task verifyPortDependencies {
-    doLast { [portOpenuiJar,portPacketweaveJar].each { if(!it.isFile())throw new GradleException("Missing pinned native dependency: ${it}. Build the requested OpenUI/PacketWeave source pins, or pass -PopenuiJar and -PpacketweaveJar.") } }
+    doLast { [portOpenuiJar,portPacketweaveJar].each { if(!it.isFile())throw new GradleException("Missing pinned native dependency: ${it}. Stage the verified Maven binaries.") } }
 }
 compileLegacyJava { dependsOn verifyPortDependencies }
 
@@ -110,7 +134,7 @@ task generateLegacyTests(type:Exec) {
     ['../common/src/test/java','../common-legacy/src/test/java'].each { inputs.dir it }
     inputs.files '../tools/legacy_screen_tests.py','../tools/forge_1122_sources.py'
     outputs.dir "$buildDir/generated/tests"
-    commandLine 'python3','../tools/forge_1122_sources.py','--tests','--output',"$buildDir/generated/tests"
+    commandLine generatorPython,'../tools/forge_1122_sources.py','--tests','--output',"$buildDir/generated/tests"
 }
 sourceSets.test.java.srcDir "$buildDir/generated/tests"
 dependencies {

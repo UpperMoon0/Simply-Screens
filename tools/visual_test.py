@@ -57,7 +57,7 @@ def scope_gradle(stage, target):
     The production checkout stays untouched. This prevents Loom from remapping
     every loader/version before a single-target visual server can even start.
     """
-    allowed = TARGET_PROJECTS[target] | {"packetweave-api"}
+    allowed = TARGET_PROJECTS[target]
     settings = stage / "settings.gradle"
     lines = []
     include = re.compile(r"^\s*include\s+'([^']+)'\s*$")
@@ -114,8 +114,6 @@ def checkout_lock(root):
 
 def snapshot(root, destination=None):
     paths = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root).decode().split("\0")
-    # Gitlinks are directories, so the normal file list does not copy pinned library sources.
-    paths += subprocess.check_output(["git", "ls-files", "-z", "--cached", "--recurse-submodules"], cwd=root).decode().split("\0")
     digest = hashlib.sha256()
     for relative in sorted(set(p for p in paths if p)):
         source = root / relative
@@ -369,6 +367,16 @@ def health(directory, server, client):
         path = directory / name
         if path.exists():
             raise RuntimeError(path.read_text())
+    # A dedicated fixture server has exactly one expected client. Vanilla can
+    # disconnect it while both JVMs stay alive; waiting for a frame after that
+    # point hides the actual login failure behind a generic scenario timeout.
+    log = directory / "server-process.log"
+    if log.exists():
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - 65536))
+            tail = stream.read().decode("utf-8", errors="replace")
+        if re.search(r"Disconnecting .*?: Took too long to log in", tail):
+            raise RuntimeError("visual client login timed out on the dedicated server")
     if server.poll() is not None:
         raise RuntimeError(f"server exited prematurely: {server.returncode}")
     if client.poll() is not None:
@@ -383,6 +391,34 @@ def wait_until(predicate, directory, server, client, timeout):
             raise TimeoutError("visual scenario deadline expired")
         time.sleep(0.25)
     health(directory, server, client)
+
+
+def capture_failure_threads(directory, processes):
+    """Best-effort dumps of owned direct JVMs before cleanup destroys evidence."""
+    report = {}
+    for side, process, plan in processes:
+        if process is None:
+            continue
+        report[side] = entry = {"pid": process.pid, "exit": process.poll()}
+        java = Path(plan.argv[0])
+        # Never attach to a Gradle wrapper, Xvfb supervisor or unrelated JVM.
+        if (entry["exit"] is not None or java.name.lower() not in ("java", "java.exe")
+                or not isinstance(process.args, (list, tuple)) or not process.args
+                or Path(process.args[0]) != java):
+            continue
+        jcmd = java.with_name("jcmd.exe" if java.suffix.lower() == ".exe" else "jcmd")
+        if not jcmd.is_file():
+            entry["diagnosticError"] = "matching JDK has no jcmd"
+            continue
+        try:
+            result = subprocess.run([str(jcmd), str(process.pid), "Thread.print", "-l"],
+                                    cwd=plan.cwd, env=plan.env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, timeout=15, check=False)
+            (directory / f"{side}-failure-threads.txt").write_bytes(result.stdout)
+            entry["threadDumpExit"] = result.returncode
+        except Exception as error:
+            entry["diagnosticError"] = str(error)
+    atomic_json(directory / "failure-processes.json", report)
 
 
 def launch(command, stage, log, env):
@@ -424,7 +460,8 @@ def remove_runtime_when_quiet(runtime, timeout=20.0, quiet_period=0.75):
 def run_variant(stage, target, variant, directory, standalone, probe=False, *,
                 scenario_list=None, fixture_writer=None, pixel_measure=None,
                 runtime_setup=None, client_args=(), validate_outcome=True,
-                native_commands=None, dependency_setup=None, server_setup=None):
+                native_commands=None, dependency_setup=None, server_setup=None,
+                defer_pixel_measure=False):
     from PIL import Image
     from visual_pixels import measure
     directory.mkdir(parents=True)
@@ -462,31 +499,49 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
     if native_commands is not None:
         server_cmd = native_commands(stage, target, 'runLiveJoinTestServer')
         client_cmd = [*native_commands(stage, target, 'runLiveJoinTestClient'), *client_args]
+    server_run, client_run = live.prepare_pair(stage, stage / target, server_cmd, client_cmd, env=env)
+    client_cmd = client_run.argv
     if os.name != "nt" and not os.environ.get("DISPLAY"):
         client_cmd = ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", *client_cmd]
     results = {}
+    pending_measurements = []
+
+    def record_measurement(case, captures):
+        frames = [measure(path, frame) for path, frame in captures]
+        result = dict(status="pass" if all(f["status"] == "pass" for f in frames) else "pixel-failure",
+                      image_errors=max(f["image_errors"] for f in frames),
+                      occlusion_errors=max(f["occlusion_errors"] for f in frames), frames=frames)
+        results[case["id"]] = result
+        atomic_json(directory / "measurements.json", results)
+        print(f'{target}/{variant}/{case["id"]}: {result["status"]} image={result["image_errors"]:.4f} occlusion={result["occlusion_errors"]:.4f}', flush=True)
+
     graphics = None
     server = client = None
     with (directory / "server-process.log").open("w", encoding="utf-8") as server_log, (directory / "client-process.log").open("w", encoding="utf-8") as client_log:
         try:
-            server = launch(server_cmd, stage, server_log, env)
+            server = launch(server_run.argv, server_run.cwd, server_log, server_run.env)
             deadline = time.monotonic()+360
             while "Done (" not in (directory / "server-process.log").read_text(errors="replace"):
                 if server.poll() is not None: raise RuntimeError("server failed during startup")
                 if time.monotonic() > deadline: raise TimeoutError("server startup timeout")
                 time.sleep(0.5)
-            client = launch(client_cmd, stage, client_log, env)
+            client = launch(client_cmd, client_run.cwd, client_log, client_run.env)
             selected = cases(variant) if scenario_list is None else scenario_list
             if probe:
                 selected = [c for c in selected if c["occluded"] or c.get("reload")
                             or (c["facing"] == "NORTH" and c["size"] == 8 and c["distance"] in (8,64,160))
                             or (c["size"] == 8 and c["distance"] == 8 and c["angle"] == 0)
                             or (c["size"] == 2 and c["distance"] == 160)]
-            for case in selected:
+            for sequence, case in enumerate(selected, 1):
                 count = sample_count(case)
-                atomic_json(directory / "request.json", case)
+                # Never replace a request that a Windows JVM may still have open.
+                # Each fresh variant is a single-writer, ordered mailbox.
+                request = directory / f"request-{sequence}.json"
+                if request.exists():
+                    raise RuntimeError("visual request sequence already published")
+                atomic_json(request, case)
                 wait_until(lambda: (directory / f'{case["id"]}-{count-1:02d}.json').exists(), directory, server, client, 240)
-                frames = []
+                captures = []
                 for index in range(count):
                     stem = f'{case["id"]}-{index:02d}'
                     frame = json.loads((directory / (stem+".json")).read_text())
@@ -507,20 +562,30 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
                         raise RuntimeError("missing or changing graphics backend identity")
                     graphics = identity
                     atomic_json(directory / "graphics.json", graphics)
-                    frames.append(measure(directory / (stem+".png"), frame))
-                result = dict(status="pass" if all(f["status"] == "pass" for f in frames) else "pixel-failure",
-                              image_errors=max(f["image_errors"] for f in frames),
-                              occlusion_errors=max(f["occlusion_errors"] for f in frames), frames=frames)
-                results[case["id"]] = result
-                atomic_json(directory / "measurements.json", results)
-                print(f'{target}/{variant}/{case["id"]}: {result["status"]} image={result["image_errors"]:.4f} occlusion={result["occlusion_errors"]:.4f}', flush=True)
+                    path = directory / (stem+".png")
+                    if not path.is_file():
+                        raise RuntimeError("missing captured framebuffer")
+                    captures.append((path, frame))
+                if defer_pixel_measure:
+                    # Keep only metadata and paths while the JVMs own the graphics
+                    # lease. Decode and analyze every captured image after teardown.
+                    pending_measurements.append((case, captures))
+                else:
+                    record_measurement(case, captures)
             (directory / "finish.txt").write_text("done")
             client.wait(timeout=60)
             if client.returncode != 0: raise RuntimeError("client nonzero exit overrides results")
             for name in ("server-fail.txt", "client-fail.txt"):
                 if (directory / name).exists(): raise RuntimeError((directory / name).read_text())
-            if not probe and validate_outcome:
+            if not defer_pixel_measure and not probe and validate_outcome:
                 expected_outcome(variant, results)
+        except Exception:
+            try:
+                capture_failure_threads(directory, (("server", server, server_run),
+                                                     ("client", client, client_run)))
+            except Exception as diagnostic_error:
+                print(f"Visual failure diagnostics unavailable: {diagnostic_error}", flush=True)
+            raise
         finally:
             if client is not None: live.stop_tree(client)
             if server is not None: live.stop_tree(server, graceful_server=True)
@@ -528,6 +593,11 @@ def run_variant(stage, target, variant, directory, standalone, probe=False, *,
                 for folder in ("logs", "crash-reports"):
                     source = runtime / side / folder
                     if source.exists(): shutil.copytree(source, directory / side / folder, dirs_exist_ok=True)
+    if defer_pixel_measure:
+        for case, captures in pending_measurements:
+            record_measurement(case, captures)
+        if not probe and validate_outcome:
+            expected_outcome(variant, results)
     return results
 
 
@@ -595,7 +665,7 @@ def verify_receipts(directory, head):
         if r.get("head") != head or r.get("dirty") is not False or r.get("status") != "pass":
             raise ValueError("stale, dirty or failed visual receipt")
         dependency = r.get("packetweave", {})
-        if dependency.get("version") != "0.1.5" or not re.fullmatch(r"[a-f0-9]{64}", dependency.get("sha256", "")):
+        if dependency.get("version") != "0.1.7" or not re.fullmatch(r"[a-f0-9]{64}", dependency.get("sha256", "")):
             raise ValueError("missing standalone PacketWeave runtime evidence")
         expected_variants = {v:"pass" for v in variants(r["target"])}
         if r.get("variants") != expected_variants:

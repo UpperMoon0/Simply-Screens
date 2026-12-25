@@ -10,6 +10,7 @@ public final class ImageTransferReceiptC2SPacket implements IPacket {
     public ImageTransferReceiptC2SPacket(FriendlyByteBuf buf) { id=buf.readUUID(); bytes=buf.readLong(); }
     public void write(FriendlyByteBuf buf) { buf.writeUUID(id); buf.writeLong(bytes); }
     public void handle(java.util.function.Supplier<NetworkManager.PacketContext> context) {
-        context.get().queue(() -> OutboundTransfers.shared().acknowledge(context.get().getPlayer(), id, bytes));
+        // Only signal the synchronized gate here. Each send still rechecks image access on the server thread.
+        OutboundTransfers.shared().acknowledge(context.get().getPlayer(), id, bytes);
     }
 }
