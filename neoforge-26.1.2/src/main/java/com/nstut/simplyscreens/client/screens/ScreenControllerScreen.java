@@ -214,13 +214,17 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
         }
     }
 
+    ControllerWire.Request buildRequest(long id, boolean write) {
+        return write ? ControllerWire.Request.save(id, revision, wireTarget(), action.get(), value.get().strip())
+                : new ControllerWire.Request(id, revision, false, "", "", "");
+    }
+
     private void request(boolean write) {
         if (pending != 0 || write && !permitted) return;
         pollPending=0; pollClock=0; feedback.set("");
         try {
             long id = REQUEST_IDS.incrementAndGet();
-            var req = new ControllerWire.Request(id, revision, write,
-                    write ? wireTarget() : "", write ? action.get() : "", write ? value.get().strip() : "");
+            var req = buildRequest(id, write);
             pending = id; ticks = 0;
             PacketRegistries.sendToServer(new ScreenControllerC2SPacket(pos, req.json()));
         } catch (RuntimeException invalid) { feedback.set("invalid"); pending = 0; if(uiRuntime()!=null)uiRuntime().requestLayout(); }

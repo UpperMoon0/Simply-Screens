@@ -48,7 +48,8 @@ public final class ScreenControllerBlockEntity extends BlockEntity {
             if (!next.linked() || ScreenApi.controllerConfigAllowed(((ServerLevel)level).getServer(), player.getUUID(), next)) {
                 ControllerCoordinator.remove(this);
                 if (owner == null) owner = player.getUUID();
-                actor = player.getUUID(); config = next; revision++;
+                actor = next.linked() ? player.getUUID() : null;
+                config = next.linked() ? next : ControllerConfig.UNLINKED; revision++;
                 initialized = false; status = config.linked() ? "ready" : "unlinked"; setChanged();
                 observeSignal(level.getBestNeighborSignal(worldPosition));
                 success = true;
@@ -101,7 +102,7 @@ public final class ScreenControllerBlockEntity extends BlockEntity {
         try { actor = ControllerConfig.parseId(tag.getString("Actor")); } catch (RuntimeException invalid) { actor = null; }
         try { config = new ControllerConfig(tag.getString("Target"), ControllerSignal.Action.valueOf(tag.getString("Action")), tag.getString("Value")); }
         catch (RuntimeException invalid) { config = ControllerConfig.UNLINKED; actor = null; }
-        if (owner == null || actor == null) { config = ControllerConfig.UNLINKED; actor = null; }
+        if (owner == null || actor == null || !config.linked()) { config = ControllerConfig.UNLINKED; actor = null; }
         revision = Math.max(0, tag.getLong("Revision"));
         initialized = false; signal = 0; status = config.linked() ? "ready" : "unlinked";
     }

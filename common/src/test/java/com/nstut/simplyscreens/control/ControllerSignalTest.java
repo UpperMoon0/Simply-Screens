@@ -37,6 +37,18 @@ class ControllerSignalTest {
         assertThrows(RuntimeException.class, () -> ControllerWire.Request.parse("x".repeat(1025)));
         assertThrows(RuntimeException.class, () -> new ControllerWire.Request(0, 0, false, "", "", ""));
     }
+    @Test void editorSaveClearsStaleAssetWhenTargetRemovedButWireRemainsStrict() {
+        String asset = java.util.UUID.randomUUID().toString();
+        for (Action action : List.of(Action.SELECT_IMAGE, Action.SELECT_PRESET)) {
+            var linked = ControllerWire.Request.save(1, 7, "network/demo", action.name(), asset);
+            assertEquals(asset, linked.config().value());
+            var unlink = ControllerWire.Request.parse(ControllerWire.Request.save(2, 8, "", action.name(), asset).json());
+            assertEquals(ControllerConfig.UNLINKED, unlink.config());
+            assertEquals(8, unlink.revision());
+            assertThrows(RuntimeException.class, () -> new ControllerWire.Request(2, 8, true, "", action.name(), asset));
+            assertThrows(RuntimeException.class, () -> ControllerWire.Request.save(2, 8, "network/demo", action.name(), ""));
+        }
+    }
     @Test void decodedWireValuesAlwaysPassConstructorValidation() {
         // Old Gson decodes lowered Java 8 records by allocating instances without
         // invoking constructors; both native and legacy paths must reject these.

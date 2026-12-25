@@ -16,6 +16,14 @@ public final class ControllerWire {
             else if (!target.isEmpty() || !action.isEmpty() || !value.isEmpty())
                 throw new IllegalArgumentException("Unexpected GET fields");
         }
+        /** Clearing an editor's target unlinks regardless of stale action/asset fields in its draft. */
+        public static Request save(long requestId, long revision, String target, String action, String value) {
+            if (target.isEmpty()) {
+                var unlinked = ControllerConfig.UNLINKED;
+                return new Request(requestId, revision, true, unlinked.target(), unlinked.action().name(), unlinked.value());
+            }
+            return new Request(requestId, revision, true, target, action, value);
+        }
         public ControllerConfig config() { return new ControllerConfig(target, ControllerSignal.Action.valueOf(action), value); }
         public String json() { return JSON.toJson(this); }
         public static Request parse(String json) {

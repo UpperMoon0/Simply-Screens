@@ -363,6 +363,43 @@ class ActionVisibilityTest {
     }
 
     @Test
+    void clearingTargetUnlinksBothAssetActionsDespiteStaleDraftValue() throws Exception {
+        String previous=System.getProperty("simplyscreens.ui.config.dir");
+        System.setProperty("simplyscreens.ui.config.dir",preferences.toString());
+        try {
+            var screen=new ScreenControllerScreen(BlockPos.ZERO);
+            var load=ScreenControllerScreen.class.getDeclaredMethod("loadTarget",String.class);
+            load.setAccessible(true);
+            var target=ScreenControllerScreen.class.getDeclaredField("target");
+            var action=ScreenControllerScreen.class.getDeclaredField("action");
+            var value=ScreenControllerScreen.class.getDeclaredField("value");
+            target.setAccessible(true);action.setAccessible(true);value.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            var id=(com.nstut.openui.state.Signal<String>)target.get(screen);
+            @SuppressWarnings("unchecked")
+            var mode=(com.nstut.openui.state.Signal<String>)action.get(screen);
+            @SuppressWarnings("unchecked")
+            var asset=(com.nstut.openui.state.Signal<String>)value.get(screen);
+            String uuid=UUID.randomUUID().toString();
+            for(String targetId:new String[]{"network/demo","display/"+UUID.randomUUID()}) {
+                for(String operation:new String[]{"SELECT_IMAGE","SELECT_PRESET"}) {
+                    load.invoke(screen,targetId);
+                    mode.set(operation);asset.set(uuid);
+                    var linked=screen.buildRequest(1,true).config();
+                    assertEquals(targetId,linked.target());
+                    assertEquals(uuid,linked.value());
+                    id.set("");
+                    var unlink=com.nstut.simplyscreens.control.ControllerWire.Request.parse(screen.buildRequest(2,true).json());
+                    assertEquals(com.nstut.simplyscreens.control.ControllerConfig.UNLINKED,unlink.config());
+                }
+            }
+        } finally {
+            if(previous==null)System.clearProperty("simplyscreens.ui.config.dir");
+            else System.setProperty("simplyscreens.ui.config.dir",previous);
+        }
+    }
+
+    @Test
     void targetEditorRoundTripsPlainIdsWithoutExposingRoutingPrefixes() throws Exception {
         String previous=System.getProperty("simplyscreens.ui.config.dir");
         System.setProperty("simplyscreens.ui.config.dir",preferences.toString());
