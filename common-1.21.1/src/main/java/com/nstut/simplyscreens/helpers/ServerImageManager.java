@@ -470,6 +470,11 @@ public class ServerImageManager {
             MediaFiles.writeAtomically(getImagesDir(server).resolve(id + ".json"),
                     GSON.toJson(next).getBytes(java.nio.charset.Charset.defaultCharset()));
             cachedImageList = null;
+            if (item.readable(null) && !next.readable(null)) {
+                for (var screen : List.copyOf(LOADED_SCREENS)) screen.revokeOverlay(id);
+                for (ServerPlayer viewer : server.getPlayerList().getPlayers())
+                    PacketRegistries.sendToPlayer(viewer, new InvalidateImageS2CPacket(id));
+            }
             return true;
         } catch (IOException | IllegalArgumentException failure) { return false; }
     }
@@ -670,6 +675,7 @@ public class ServerImageManager {
     private static void invalidateScreensUsingImage(MinecraftServer server, UUID imageId) {
         java.util.Set<BlockPos> affectedPositions = new java.util.HashSet<>();
         for (com.nstut.simplyscreens.blocks.entities.ScreenBlockEntity screen : List.copyOf(LOADED_SCREENS)) {
+            screen.revokeOverlay(imageId);
             if (screen.isAnchor() && imageId.equals(screen.getImageId())) screen.setImageId(null);
         }
 

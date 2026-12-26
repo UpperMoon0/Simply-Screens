@@ -11,6 +11,27 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DisplayFeaturesTest {
+    @Test void layerBoundsCacheAndOpacity() {
+        String id = UUID.randomUUID().toString();
+        var base = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        base.setRGB(0, 0, 0xff000000);
+        var badge = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        badge.setRGB(0, 0, 0xffffffff);
+        String overlay = id + " 25 25 50 50 50";
+        var layout = DisplayLayout.DEFAULT.withOverlay(overlay).field("status", "Open");
+        assertEquals(overlay, layout.format("cover 100 100 100 50 50").overlay);
+        var canvas = layout.compose(base, 1, 1, badge);
+        assertEquals(0xff000000, canvas.getRGB(255, 256));
+        assertEquals(0xff808080, canvas.getRGB(256, 256));
+        assertEquals(0xff000000, canvas.getRGB(768, 767));
+        assertEquals(0xff000000, layout.compose(base, 1, 1).getRGB(256, 256));
+        assertNotEquals(layout.cacheKey(), layout.withOverlay("").cacheKey());
+        assertEquals(layout.cacheKey(), DisplayLayout.restore(layout.spec, "", "", "", "Open", overlay).cacheKey());
+        for (String invalid : List.of(id + " 60 0 50 50 100", id + " 0 0 0 1 1",
+                id + " 0 0 1 1 101", "file:/bad 0 0 1 1 100", id + " 0 0 1"))
+            assertNull(DisplayLayout.restore(layout.spec, "", "", "", "", invalid));
+    }
+
     @Test void panelUsesOnlyAuthorizedPixelsAndBoundedFields() {
         var layout = DisplayLayout.DEFAULT.field("panel", "right 102030 ffffff mono")
                 .field("title", "Station").field("status", "12:40").field("caption", "North");
@@ -71,7 +92,7 @@ class DisplayFeaturesTest {
     @Test void animatedSeekAndRejoin() throws Exception {
         for (String extension : List.of("png", "gif")) {
             byte[] data;
-            try (var in = getClass().getResourceAsStream("/screens/clock." + extension)) { data = in.readAllBytes(); }
+            try (var in = getClass().getResourceAsStream("/screens/clock." + extension)) { data = MediaFiles.readBounded(in, 1024 * 1024); }
             Frames frames = Frames.decode(data);
             assertEquals(2, frames.count());
             assertEquals(0, frames.index(99));

@@ -1,5 +1,6 @@
 package com.nstut.simplyscreens.network;
 
+import net.minecraft.network.chat.Component;
 import com.nstut.simplyscreens.SimplyScreens;
 import com.nstut.simplyscreens.helpers.ServerImageManager;
 import dev.architectury.networking.NetworkManager;
@@ -46,7 +47,7 @@ public class RequestImageListC2SPacket {
             if (server == null || server.getPlayerList().getPlayer(player.getUUID()) != player) return;
             if (msg.image != null) {
                 if (!ServerImageManager.editMetadata(server, player, msg.image, msg.field, msg.value))
-                    player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.simplyscreens.edit.denied"), false);
+                    player.displayClientMessage(Component.translatable("gui.simplyscreens.edit.denied"), false);
             }
             var imageList = ServerImageManager.getImageListForPlayer(player.getServer(), player.getUUID().toString());
             PacketRegistries.sendToPlayer(player, new UpdateImageListS2CPacket(imageList));

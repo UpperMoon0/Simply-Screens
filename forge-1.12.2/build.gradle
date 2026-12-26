@@ -181,3 +181,5 @@ afterEvaluate {
 tasks.withType(JavaExec).configureEach {
     if(name == 'runLiveJoinTestServer') standardInput=System.in
 }
+
+sourceSets.test.resources.srcDir('../common/src/test/resources')

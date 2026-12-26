@@ -33,6 +33,19 @@ Use an existing authorized image as the background. A side panel covers half of 
 
 The side accepts left or right and the typeface accepts mono or sans. Status appears only on a panel. Use `panel -` to return to the banner layout. Operators can copy the complete layout with the bulk copy command below. The target keeps its own media. The panel uses local logical fonts and accepts no file paths or remote resources.
 
+## Image overlays
+
+To add a logo, first select a background, then choose a second image shared publicly in the gallery. Replace LOGO below with its image UUID.
+
+```
+/screenstyle 10 64 8 overlay LOGO 5 5 25 25 85
+/screenstyle 10 64 8 overlay -
+```
+
+The five numbers are left, top, width, height and opacity percentages. The example places a 25% by 25% logo near the upper left at 85% opacity. Width, height and opacity must be positive. The rectangle must fit on the display. The second command clears the overlay. ComputerCraft can use `setField("overlay", spec)` or an empty value to clear it. The display's control permissions and five-tick update limit still apply.
+
+Each layout accepts one independently positioned overlay. It uses the first frame of the second asset, above the transformed background and below the text. The brightness and opacity controls apply to the whole composition. A missing overlay leaves the underlying content visible. Removing public access invalidates connected caches and clears the layer on loaded screens. Unloaded screens check it when they return. This cannot recall copies already downloaded.
+
 ## Gallery commands
 
 Use the three-dot menu on an owned image to rename, move, tag or share it. Use a player UUID, public or private to choose access. On Brigadier targets use `/screenlibrary find date` to see up to 20 accessible UUIDs. Sort by name, date, owner or category. An optional trailing query searches names, tags, categories, owner, source and ID. Substitute actual UUIDs below.

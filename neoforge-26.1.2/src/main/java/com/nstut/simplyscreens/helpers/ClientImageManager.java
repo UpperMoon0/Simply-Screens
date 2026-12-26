@@ -57,7 +57,7 @@ public class ClientImageManager {
         IN_MEMORY_CACHE.put(id,texture); TEXTURE_BUDGET.put(id,bytes);
     }
     private static void evictTexture(UUID id) {
-        variants.remove(id);
+        variants.remove(id); overlaySources.remove(id);
         animations.remove(id);
         TEXTURE_BUDGET.remove(id);
         var location = TEXTURE_LOCATIONS.remove(id);
@@ -137,7 +137,7 @@ public class ClientImageManager {
     public static void invalidateImage(UUID imageId) {
         if (imageId == null) return;
         for (UUID key : new java.util.ArrayList<>(variants.keySet()))
-            if (imageId.equals(variants.get(key))) evictTexture(key);
+            if (imageId.equals(variants.get(key)) || imageId.equals(overlaySources.get(key))) evictTexture(key);
         animations.remove(imageId);
         TEXTURE_BUDGET.remove(imageId); CACHED_EXTENSIONS.remove(imageId); CACHE_LOADS.remove(imageId);
         DynamicTexture texture = IN_MEMORY_CACHE.remove(imageId);
@@ -363,6 +363,7 @@ public class ClientImageManager {
     }
 
     private static final Map<UUID, UUID> variants = new java.util.HashMap<>();
+    private static final Map<UUID, UUID> overlaySources = new java.util.HashMap<>();
     private static final Map<UUID, Frames> animations = new java.util.LinkedHashMap<>();
     private static void remember(UUID id, Frames frames) {
         if (frames == null || frames.count() < 2) return;
@@ -379,7 +380,11 @@ public class ClientImageManager {
         Frames frames = animations.get(id);
         if (original == null || FAILED_IMAGES.contains(id) || (frames == null && layout == null)) return id;
         int index = frames == null || layout != null && layout.paused ? 0 : frames.index(tick * 50L);
-        String spec = layout == null ? "" : layout.cacheKey();
+        UUID overlayId = layout == null ? null : layout.overlayId;
+        DynamicTexture layer = overlayId == null ? null : getImageTexture(overlayId);
+        boolean ready = layer != null && !FAILED_IMAGES.contains(overlayId);
+        Path overlayPath = ready ? getImagePath(overlayId, CACHED_EXTENSIONS.getOrDefault(overlayId, "png")) : null;
+        String spec = layout == null ? "" : layout.cacheKey() + ":" + ready;
         UUID key = UUID.nameUUIDFromBytes((id + ":" + width + ":" + height + ":" + index + ":" + spec)
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         if (IN_MEMORY_CACHE.containsKey(key)) return key;
@@ -392,11 +397,14 @@ public class ClientImageManager {
                 try {
                     BufferedImage source = frames == null ? ImageIO.read(path.toFile()) : frames.image(index);
                     if (source == null) throw new IOException("Missing source");
-                    NativeImage pixels = toNative(layout == null ? source : layout.compose(source, width, height));
+                    NativeImage pixels = toNative(layout == null ? source : layout.compose(source, width, height,
+                            overlayPath == null ? null : ImageIO.read(overlayPath.toFile())));
                     Minecraft.getInstance().execute(() -> {
-                        if (!CACHE_LOADS.remove(key, token) || IN_MEMORY_CACHE.get(id) != original) { pixels.close(); return; }
+                        if (!CACHE_LOADS.remove(key, token) || IN_MEMORY_CACHE.get(id) != original
+                                || ready && IN_MEMORY_CACHE.get(overlayId) != layer) { pixels.close(); return; }
                         cacheTexture(key, new DynamicTexture(() -> "Screen layout " + key, pixels));
                         variants.put(key, id);
+                        if (ready) overlaySources.put(key, overlayId);
                     });
                 } catch (IOException | RuntimeException invalid) { CACHE_LOADS.remove(key, token); }
             });
@@ -472,7 +480,7 @@ public class ClientImageManager {
     public static void clearCache() {
         synchronized (CACHE_PUBLICATION_LOCK) { cacheEpoch++; REQUEST_IDS.clear(); }
         CACHE_LOADS.clear();
-        variants.clear();
+        variants.clear(); overlaySources.clear();
         animations.clear();
         TEXTURE_BUDGET.clear(); CACHED_EXTENSIONS.clear(); prefetchWindow = 0; prefetchRequests = 0;
         DOWNLOADS.clear();

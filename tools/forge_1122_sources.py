@@ -219,6 +219,9 @@ def convert(text,name):
     }
 }
 '''
+ text=text.replace('.offset(dx, dy, dz)', '.add(dx, dy, dz)')
+ text=text.replace('oldChunk.getTileEntity(relocatedFrom)', 'oldChunk.getTileEntity(relocatedFrom, net.minecraft.world.chunk.Chunk.EnumCreateEntityType.CHECK)')
+ text=text.replace('oldChunk.getBlockState(relocatedFrom).isAir()', 'oldChunk.getBlockState(relocatedFrom).getBlock() == net.minecraft.init.Blocks.AIR')
  text=re.sub(r'chunk\.getTileEntity\(([^(),]*)\)',r'chunk.getTileEntity(\1, net.minecraft.world.chunk.Chunk.EnumCreateEntityType.CHECK)',text)
  text=text.replace('online.getName().getUnformattedText()', 'online.getName()').replace('player.getName().getUnformattedText()', 'player.getName()')
  text=text.replace('.getPlayer().level()', '.getPlayer().world')

@@ -8,6 +8,9 @@ public final class DisplayLayout {
     public final String spec, caption, title, panel, status;
     public final int light, alpha, zoom, horizontal, vertical;
     public final boolean paused;
+    public final String overlay;
+    public final java.util.UUID overlayId;
+    private final int[] bounds = new int[5];
     private final String fit;
     public static final DisplayLayout DEFAULT = new DisplayLayout("contain 100 100 100 50 50", "");
 
@@ -20,6 +23,23 @@ public final class DisplayLayout {
     }
 
     private DisplayLayout(String spec, String caption, String title, String panel, String status) {
+        this(spec, caption, title, panel, status, "");
+    }
+
+    private DisplayLayout(String spec, String caption, String title, String panel, String status, String overlay) {
+        if (overlay == null || overlay.length() > 64) throw new IllegalArgumentException();
+        this.overlay = overlay;
+        if (overlay.isEmpty()) overlayId = null;
+        else {
+            String[] parts = overlay.split(" ", -1);
+            if (parts.length != 6) throw new IllegalArgumentException();
+            overlayId = java.util.UUID.fromString(parts[0]);
+            if (!overlayId.toString().equals(parts[0])) throw new IllegalArgumentException();
+            for (int i = 0; i < bounds.length; i++) bounds[i] = percent(parts[i+1]);
+            if (bounds[2] == 0 || bounds[3] == 0 || bounds[4] == 0 ||
+                    bounds[0] + bounds[2] > 100 || bounds[1] + bounds[3] > 100)
+                throw new IllegalArgumentException();
+        }
         if (panel == null || status == null || title == null || caption == null || spec == null
                 || panel.length() > 32 || (!panel.isEmpty() && !panel.matches("(left|right) [0-9a-fA-F]{6} [0-9a-fA-F]{6} (mono|sans)"))
                 || status.length() > 48 || status.codePoints().anyMatch(Character::isISOControl) || status.indexOf('§') >= 0)
@@ -52,11 +72,16 @@ public final class DisplayLayout {
         return value;
     }
 
+    public DisplayLayout withOverlay(String value) {
+        return new DisplayLayout(spec, caption, title, panel, status, value);
+    }
+
     public DisplayLayout field(String name, String text) {
-        if ("title".equals(name)) return new DisplayLayout(spec, caption, text, panel, status);
-        if ("caption".equals(name)) return new DisplayLayout(spec, text, title, panel, status);
-        if ("status".equals(name)) return new DisplayLayout(spec, caption, title, panel, text);
-        if ("panel".equals(name)) return new DisplayLayout(spec, caption, title, text, status);
+        if ("overlay".equals(name)) return withOverlay(text);
+        if ("title".equals(name)) return new DisplayLayout(spec, caption, text, panel, status, overlay);
+        if ("caption".equals(name)) return new DisplayLayout(spec, text, title, panel, status, overlay);
+        if ("status".equals(name)) return new DisplayLayout(spec, caption, title, panel, text, overlay);
+        if ("panel".equals(name)) return new DisplayLayout(spec, caption, title, text, status, overlay);
         throw new IllegalArgumentException();
     }
 
@@ -69,19 +94,27 @@ public final class DisplayLayout {
     }
 
     public DisplayLayout format(String value) {
-        return new DisplayLayout(value, caption, title, panel, status);
+        return new DisplayLayout(value, caption, title, panel, status, overlay);
     }
 
     public String cacheKey() {
-        return String.join("\n", spec, title, caption, panel, status);
+        return String.join("\n", spec, title, caption, panel, status, overlay);
     }
 
     public static DisplayLayout restore(String spec, String caption, String title, String panel, String status) {
-        try { return spec == null || spec.isEmpty() ? null : new DisplayLayout(spec, caption, title, panel, status); }
+        return restore(spec, caption, title, panel, status, "");
+    }
+
+    public static DisplayLayout restore(String spec, String caption, String title, String panel, String status, String overlay) {
+        try { return spec == null || spec.isEmpty() ? null : new DisplayLayout(spec, caption, title, panel, status, overlay); }
         catch (IllegalArgumentException badData) { return null; }
     }
 
     public BufferedImage compose(BufferedImage source, int columns, int rows) {
+        return compose(source, columns, rows, null);
+    }
+
+    public BufferedImage compose(BufferedImage source, int columns, int rows, BufferedImage layer) {
         int longest = Math.max(1, Math.max(columns, rows));
         int w = Math.max(1, (int)(1024L * columns / longest));
         int h = Math.max(1, (int)(1024L * rows / longest));
@@ -94,8 +127,14 @@ public final class DisplayLayout {
             int dh = Math.max(1, (int)Math.round(source.getHeight() * sy * zoom / 100));
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             g.drawImage(source, (int)((long)(w - dw) * horizontal / 100), (int)((long)(h - dh) * vertical / 100), dw, dh, null);
+            if (layer != null && overlayId != null) {
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, bounds[4] / 100f));
+                g.drawImage(layer, w * bounds[0] / 100, h * bounds[1] / 100,
+                        Math.max(1, w * bounds[2] / 100), Math.max(1, h * bounds[3] / 100), null);
+                g.setComposite(AlphaComposite.SrcOver);
+            }
             if (!panel.isEmpty()) {
-                // A side panel uses only the existing authorized image. Never fetch a second asset.
+                // Paint the text panel last so that images cannot obscure the labels.
                 String[] parts = panel.split(" ");
                 int width = Math.max(1, w / 2), left = "left".equals(parts[0]) ? 0 : w - width;
                 g.setColor(new Color(Integer.parseInt(parts[1], 16)));

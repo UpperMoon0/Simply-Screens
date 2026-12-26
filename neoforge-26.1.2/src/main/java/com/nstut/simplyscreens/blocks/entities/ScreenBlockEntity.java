@@ -161,6 +161,7 @@ public class ScreenBlockEntity extends BlockEntity {
 
     private String screenId = ""; // User-defined ID for linking multiple screens to the same image
     private BlockPos anchorPos;
+    private BlockPos relocatedFrom;
     private int screenWidth = 1;
     private int screenHeight = 1;
     private boolean maintainAspectRatio = true;
@@ -178,8 +179,23 @@ public class ScreenBlockEntity extends BlockEntity {
         refreshAuthoritativeContent();
     }
 
+    private boolean publicLayer(java.util.UUID id) {
+        if (!(level instanceof ServerLevel serverLevel)) return false;
+        var item = com.nstut.simplyscreens.helpers.ServerImageManager.getImageMetadata(serverLevel.getServer(), id);
+        return item != null && item.readable(null);
+    }
+
+    public void revokeOverlay(java.util.UUID id) {
+        if (layout == null || !id.equals(layout.overlayId) || !(level instanceof ServerLevel)) return;
+        layout = layout.withOverlay("");
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+    }
+
     public boolean configureLayout(com.nstut.simplyscreens.helpers.DisplayLayout next) {
         if (level == null || !isAnchor() || level.getGameTime() < lastLayoutTick + 5) return false;
+        if (next != null && next.overlayId != null && (layout == null || !next.overlayId.equals(layout.overlayId))
+                && !publicLayer(next.overlayId)) return false;
         lastLayoutTick = level.getGameTime();
         layout = next;
         setChanged();
@@ -211,7 +227,20 @@ public class ScreenBlockEntity extends BlockEntity {
 
     void reconcileAfterLoad() {
         if (level == null || level.isClientSide() || isRemoved()) return;
+        if (layout != null && layout.overlayId != null && !publicLayer(layout.overlayId))
+            revokeOverlay(layout.overlayId);
         restoreDisplayState();
+        if (relocatedFrom != null && isAnchor() && level instanceof ServerLevel serverLevel) {
+            // Keep the new address even if the previous chunk is unavailable.
+            String oldKey = anchorIdentityKey(relocatedFrom);
+            if (displayId.equals(ScreenRegistry.networks().displayAt(oldKey))) {
+                ScreenRegistry.registerDisplayAnchor(anchorIdentityKey(worldPosition), displayId);
+                var oldChunk = serverLevel.getChunkSource().getChunkNow(relocatedFrom.getX() >> 4, relocatedFrom.getZ() >> 4);
+                if (oldChunk != null && oldChunk.getBlockEntity(relocatedFrom) == null && oldChunk.getBlockState(relocatedFrom).isAir())
+                    ScreenRegistry.networks().forgetAnchor(oldKey, displayId);
+            }
+            relocatedFrom = null;
+        }
         com.nstut.simplyscreens.helpers.ScreenAccessService.state(this);
         if (isAnchor()) {
             var authoritative = ScreenRegistry.networks().snapshot(accessKey());
@@ -335,6 +364,7 @@ public class ScreenBlockEntity extends BlockEntity {
             tag.putString("layoutTitle", layout.title);
             tag.putString("layoutPanel", layout.panel);
             tag.putString("layoutStatus", layout.status);
+            tag.putString("layoutOverlay", layout.overlay);
         }
         tag.putBoolean("maintainAspectRatio", maintainAspectRatio);
         tag.putInt("screenWidth", screenWidth);
@@ -344,6 +374,10 @@ public class ScreenBlockEntity extends BlockEntity {
             tag.putInt("anchorX", anchorPos.getX());
             tag.putInt("anchorY", anchorPos.getY());
             tag.putInt("anchorZ", anchorPos.getZ());
+            // A moving sub-level changes storage coordinates. Preserve the local offset.
+            tag.putInt("anchorDX", anchorPos.getX() - worldPosition.getX());
+            tag.putInt("anchorDY", anchorPos.getY() - worldPosition.getY());
+            tag.putInt("anchorDZ", anchorPos.getZ() - worldPosition.getZ());
         }
     }
 
@@ -357,12 +391,21 @@ public class ScreenBlockEntity extends BlockEntity {
             try { return UUID.fromString(value); } catch (IllegalArgumentException ignored) { return null; }
         }).orElse(null);
         screenId = com.nstut.simplyscreens.ScreenRegistryHelper.normalizeScreenId(tag.getStringOr("screenId", ""));
-        layout = com.nstut.simplyscreens.helpers.DisplayLayout.restore(tag.getStringOr("layout", ""), tag.getStringOr("caption", ""), tag.getStringOr("layoutTitle", ""), tag.getStringOr("layoutPanel", ""), tag.getStringOr("layoutStatus", ""));
+        layout = com.nstut.simplyscreens.helpers.DisplayLayout.restore(tag.getStringOr("layout", ""), tag.getStringOr("caption", ""), tag.getStringOr("layoutTitle", ""), tag.getStringOr("layoutPanel", ""), tag.getStringOr("layoutStatus", ""), tag.getStringOr("layoutOverlay", ""));
         maintainAspectRatio = tag.getBooleanOr("maintainAspectRatio", true);
         screenWidth = Math.max(1, Math.min(64, tag.getIntOr("screenWidth", 1)));
         screenHeight = Math.max(1, Math.min(64, tag.getIntOr("screenHeight", 1)));
 
-        if (tag.getInt("anchorX").isPresent() && tag.getInt("anchorY").isPresent() && tag.getInt("anchorZ").isPresent()) {
+        relocatedFrom = null;
+        if (tag.getInt("anchorDX").isPresent() && tag.getInt("anchorDY").isPresent() && tag.getInt("anchorDZ").isPresent()) {
+            int dx = tag.getIntOr("anchorDX", 0), dy = tag.getIntOr("anchorDY", 0), dz = tag.getIntOr("anchorDZ", 0);
+            anchorPos = dx >= -63 && dx <= 63 && dy >= -63 && dy <= 63 && dz >= -63 && dz <= 63
+                    ? worldPosition.offset(dx, dy, dz) : worldPosition;
+            if (worldPosition.equals(anchorPos) && tag.getInt("anchorX").isPresent() && tag.getInt("anchorY").isPresent() && tag.getInt("anchorZ").isPresent()) {
+                BlockPos previous = new BlockPos(tag.getIntOr("anchorX", 0), tag.getIntOr("anchorY", 0), tag.getIntOr("anchorZ", 0));
+                if (!previous.equals(worldPosition)) relocatedFrom = previous;
+            }
+        } else if (tag.getInt("anchorX").isPresent() && tag.getInt("anchorY").isPresent() && tag.getInt("anchorZ").isPresent()) {
             anchorPos = new BlockPos(
                     tag.getIntOr("anchorX", 0),
                     tag.getIntOr("anchorY", 0),

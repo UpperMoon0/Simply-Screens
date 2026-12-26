@@ -68,3 +68,5 @@ processResources { duplicatesStrategy=DuplicatesStrategy.EXCLUDE; exclude '**/*.
 
 // Source archives retain target-specific overlays before common resource fallbacks.
 sourcesJar { dependsOn generateModernSources, generateModernResources; duplicatesStrategy=DuplicatesStrategy.EXCLUDE }
+
+sourceSets.test.resources.srcDir('../common/src/test/resources')
