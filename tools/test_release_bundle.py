@@ -49,7 +49,12 @@ class ReleaseBundleTests(unittest.TestCase):
                 if mutation == 'symlink':
                     saved = root / 'saved.jar'
                     jar.rename(saved)
-                    jar.symlink_to(saved)
+                    try:
+                        jar.symlink_to(saved)
+                    except OSError as error:
+                        if getattr(error, 'winerror', None) != 1314:
+                            raise
+                        self.skipTest("Windows requires permission to create a symbolic link")
                 with self.assertRaises((ValueError, zipfile.BadZipFile)):
                     collect(source, root / 'out', '0.10.1')
 

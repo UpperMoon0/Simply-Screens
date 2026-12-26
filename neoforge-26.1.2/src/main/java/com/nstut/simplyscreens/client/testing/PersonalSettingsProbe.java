@@ -24,7 +24,7 @@ public final class PersonalSettingsProbe {
                 for(String name:new String[]{"resizeDisplay","resizeGui"}) try { Minecraft.class.getMethod(name).invoke(client);break; }catch(NoSuchMethodException ignored) { }
                 SimplyScreensUiPreferences.setViewDistance(64);
                 SimplyScreensUiPreferences.setThemeMode(phase%2==0?com.nstut.simplyscreens.client.ui.UiThemeMode.DARK:com.nstut.simplyscreens.client.ui.UiThemeMode.LIGHT);
-                screen=offlineScreen();client.setScreen(screen);screen.smokeSelectTab(1);ticks=0;
+                screen=offlineScreen();client.setScreen(screen);screen.smokeSelectTab(3);screen.smokeSettingsSection(3);ticks=0;
             }
             screen.uiRuntime().mouseScrolled(0,0,0);
             long now=System.nanoTime();if(now-lastStep<50_000_000L)return;lastStep=now;ticks++;
@@ -51,7 +51,7 @@ public final class PersonalSettingsProbe {
                 int saved=com.nstut.simplyscreens.client.DisplayPreferencesStore.load(directory);
                 if(saved<300 || saved!=SimplyScreensUiPreferences.getViewDistance())throw new IllegalStateException("Render distance did not persist through native input");
                 client.setScreen(null);
-                screen=offlineScreen();client.setScreen(screen);screen.smokeSelectTab(1);
+                screen=offlineScreen();client.setScreen(screen);screen.smokeSelectTab(3);screen.smokeSettingsSection(3);
                 var field=ImageLoadScreen.class.getDeclaredField("personalViewDistance");field.setAccessible(true);
                 if(Math.round((Double)((com.nstut.openui.state.Signal<?>)field.get(screen)).get())!=saved)throw new IllegalStateException("Render distance did not survive reopening");
             }

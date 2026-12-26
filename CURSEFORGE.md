@@ -1,6 +1,6 @@
 # Simply Screens
 
-Simply Screens adds configurable screen blocks that display images from your local computer or the web in Minecraft. Build multi-block displays of any size, create synchronized screen networks across your world, and easily manage your media in game.
+Simply Screens adds configurable screen blocks that display local images and MP4 clips or images from the web in Minecraft. Build multi-block displays of any size, create synchronized screen networks across your world, and easily manage your media in game.
 
 ## Features
 
@@ -12,7 +12,9 @@ Simply Screens adds configurable screen blocks that display images from your loc
 - **Screen Controllers:** Link a controller to a Screen ID or standalone/local-override display. Choose redstone pulse, analog slideshow selection, or continuous enable/blank; access rules still apply.
 - **Optional ComputerCraft:** On supported builds, CC:Tweaked peripherals expose permission-checked image and slideshow automation. See the [Lua API](https://github.com/UpperMoon0/Simply-Screens/blob/main/docs/cc_api.md) for the supported target list.
 - **Local Image Override:** Show different content on one linked display without changing the network. Aspect ratio remains local to each display.
-- **Local File Uploads:** Upload PNG, JPG, and JPEG images directly from your computer via an in-game file picker.
+- **Local MP4 clips** — Choose Gallery → + → From computer. Only the importer needs FFmpeg. Install it when prompted or use the offline companion. Clips up to 60 seconds loop muted by default. Seek, pause, restart or change speed for everyone and adjust positional sound for yourself. [Limits and setup](https://github.com/UpperMoon0/Simply-Screens/blob/main/docs/local-mp4.md)
+- **Display settings** — Preview fit, zoom, position and captions. Display changes save automatically. Personal settings affect only your client.
+- **Local File Uploads:** Upload PNG, JPEG, GIF and RGB/RGBA APNG images directly from your computer via an in-game file picker.
 - **Safe Web Downloads:** Download images directly from URLs with built-in security protections.
 - **Multiplayer Synchronized:** Fully server-authoritative and dedicated-multiplayer ready with client-side synchronization and robust cross-chunk structure recovery.
 
@@ -59,6 +61,8 @@ geometric warps and later postprocessing are outside the guarantee. See the
 
 Settings are in `config/simply_screens.properties`. Important defaults:
 
+- `uploadPolicy=OPERATORS` and `urlImportPolicy=OPERATORS` restrict both import paths to operators. Each accepts EVERYONE, OPERATORS or DISABLED and takes precedence over its own legacy switch. Omitted policies use the old settings.
+- `animations=false` keeps only the first frame of new animations.
 - `disableUpload=false`: allow in-game client uploads
 - `disableUrlDownload=false`: allow image imports from URLs
 - `maxUploadSize=5242880`: 5 MiB per upload

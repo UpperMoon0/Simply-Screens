@@ -2,6 +2,7 @@ package com.nstut.simplyscreens.client.screens;
 
 import com.nstut.openui.api.UIComponent;
 import com.nstut.openui.api.ButtonWidget;
+import com.nstut.simplyscreens.client.ui.ScreenButton;
 import com.nstut.openui.api.VStack;
 import com.nstut.openui.state.Subscription;
 import com.nstut.openui.controls.Dialog;
@@ -104,7 +105,7 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
         for (var mode : MODES) {
 
             String id = mode.name();
-            ButtonWidget option = Ui.secondaryButton(modeName(id), () -> {
+            ButtonWidget option = ScreenButton.secondaryButton(modeName(id), () -> {
                 chooseMode(mode);
                 handle[0].close();
             });
@@ -125,7 +126,7 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
                 Ui.heading(tr("mode_picker")),
                 Ui.textField(query).maxLength(96).placeholder(tr("mode_search").getString()).fillWidth().key("controller.mode_search"),
                 scroll,
-                Ui.closeButton(tr("close"), () -> handle[0].close()).fillWidth()
+                ScreenButton.closeButton(tr("close"), () -> handle[0].close()).fillWidth()
         ).gap(6)).padding(12);
         card.width(Math.max(100, Math.min(300, width-24)));
         handle[0] = Dialog.show(uiRuntime().overlays(), card);
@@ -280,14 +281,14 @@ public final class ScreenControllerScreen extends SimplyScreensUiScreen {
                         .gap(8).align(Alignment.CENTER).fillWidth().key("controller.header"),
                 targetEditor(),
                 Ui.row(Ui.text(tr("mode_label")).flex(),
-                        Ui.secondaryButton(() -> tr("mode_selected", modeName(action.get())), this::openModePicker)
+                        ScreenButton.secondaryButton(() -> tr("mode_selected", modeName(action.get())), this::openModePicker)
                                 .width(Math.max(96, Math.min(180, width-100)))
                                 .key("controller.mode"))
                         .gap(6).align(Alignment.CENTER).fillWidth(),
                 modeDetails(),
-                Ui.row(Ui.confirmButton(tr("save"), () -> request(true)),
-                       Ui.secondaryButton(tr("refresh"), () -> request(false)),
-                       Ui.closeButton(tr("close"), this::onClose)).gap(6).key("controller.actions"),
+                Ui.row(ScreenButton.confirmButton(tr("save"), () -> request(true)),
+                       ScreenButton.secondaryButton(tr("refresh"), () -> request(false)),
+                       ScreenButton.closeButton(tr("close"), this::onClose)).gap(6).key("controller.actions"),
                 statusPanel()).gap(8).fillWidth()).padding(12).fillWidth()));
     }
 }

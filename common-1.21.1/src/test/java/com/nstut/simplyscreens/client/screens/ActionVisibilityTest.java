@@ -52,6 +52,15 @@ class ActionVisibilityTest {
                 screen.width=viewport[0]; screen.height=viewport[1];
                 for (int tab=0; tab<5; tab++) {
                     screen.smokeSelectTab(tab);
+                    if (tab == 3) {
+                        for (int section=0; section<4; section++) {
+                            screen.smokeSettingsSection(section);
+                            var settings=screen.buildUI();
+                            try {checkTree(settings, mode, viewport, "section "+section+" manager="+manager);}
+                            finally {settings.dispose();}
+                        }
+                        continue;
+                    }
                     var tree=screen.buildUI();
                     try {checkTree(tree, mode, viewport, "tab "+tab+" manager="+manager);} finally {tree.dispose();}
                 }
@@ -66,7 +75,7 @@ class ActionVisibilityTest {
         }
     }
 
-    private static ImageLoadScreen fixture(boolean manager) throws Exception {
+    static ImageLoadScreen fixture(boolean manager) throws Exception {
         ImageLoadScreen screen = new ImageLoadScreen(BlockPos.ZERO);
         UUID image=UUID.randomUUID(), list=UUID.randomUUID(), owner=UUID.randomUUID();
         var state=new ScreenNetworkService.State(owner, Set.of(UUID.randomUUID()),
@@ -91,7 +100,7 @@ class ActionVisibilityTest {
         root.layoutTree(font,0,0,viewport[0],viewport[1]);
         List<ButtonWidget> buttons=ActionAudit.buttons(root);
         assertFalse(buttons.isEmpty(),context+" must contain actions");
-        if(context.equals("tab 3 manager=true")) {
+        if(context.equals("section 2 manager=true")) {
             for(String key:List.of("settings.access_view","settings.access_control","settings.trusted","settings.owner_menu"))
                 assertTrue(buttons.stream().anyMatch(b->key.equals(b.key())), "Missing screenshot control "+key);
         }

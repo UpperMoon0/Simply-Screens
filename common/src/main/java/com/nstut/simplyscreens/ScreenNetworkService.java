@@ -65,7 +65,22 @@ public final class ScreenNetworkService {
     }
     public synchronized Set<String> keys() { return healthy ? Set.copyOf(states.keySet()) : Set.of(); }
     public synchronized DisplayState displayState(UUID id) { return healthy ? displays.get(id) : null; }
+    public synchronized Map<String, UUID> registeredAnchors() {
+        return healthy ? new java.util.TreeMap<>(anchors) : java.util.Collections.emptyMap();
+    }
+
     public synchronized UUID displayAt(String anchor) { return healthy ? anchors.get(anchor) : null; }
+    /** Drop only a stale location. Preserve display state, ACLs, media and other locations. */
+    public synchronized boolean forgetAnchor(String anchor, UUID expected) {
+        requireHealthy();
+        if (expected == null || !anchors.remove(anchor, expected)) return false;
+        try { save(); } catch (RuntimeException failure) {
+            anchors.put(anchor, expected);
+            throw failure;
+        }
+        return true;
+    }
+
     synchronized void registerAnchor(String anchor, UUID id) {
         requireHealthy();
         UUID old = anchors.put(anchor, id);

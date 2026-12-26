@@ -30,9 +30,11 @@ public final class ScreenBlockEntityRenderer extends TileEntitySpecialRenderer<S
   BlockPos far=origin.offset(across,data.getScreenWidth()-1).offset(up,data.getScreenHeight()-1);
   net.minecraft.entity.Entity camera=Minecraft.getMinecraft().getRenderViewEntity();
   if(camera==null||!ScreenVisibility.isWithinDistance(camera.posX,camera.posY,camera.posZ,origin.getX(),origin.getY(),origin.getZ(),far.getX(),far.getY(),far.getZ(),com.nstut.simplyscreens.client.ui.SimplyScreensUiPreferences.getViewDistance()))return;
+  id=ClientImageManager.display(id,data.displayLayout(),data.getScreenWidth(),data.getScreenHeight(),tile.getWorld().getTotalWorldTime(),partial,data.playback(),data.getPos().toLong());
+  if(id==null)return;
   ResourceLocation location=ClientImageManager.getTextureLocation(id);LegacyDynamicTexture texture=ClientImageManager.getImageTexture(id);if(location==null||texture==null||texture.getPixels()==null)return;
   float width=data.getScreenWidth(),height=data.getScreenHeight();
-  if(data.isMaintainAspectRatio()) { float aspect=(float)texture.getPixels().getWidth()/texture.getPixels().getHeight();if(aspect>width/height)height=width/aspect;else width=height*aspect; }
+  if(data.displayLayout()==null && data.isMaintainAspectRatio()) { float aspect=(float)texture.getPixels().getWidth()/texture.getPixels().getHeight();if(aspect>width/height)height=width/aspect;else width=height*aspect; }
   BlockPos pos=tile.getPos();int dx=pos.getX()-origin.getX(),dy=pos.getY()-origin.getY(),dz=pos.getZ()-origin.getZ();
   ScreenTileLayout.Tile quad=ScreenTileLayout.calculate(data.getScreenWidth(),data.getScreenHeight(),dx*across.getXOffset()+dy*across.getYOffset()+dz*across.getZOffset(),dx*up.getXOffset()+dy*up.getYOffset()+dz*up.getZOffset(),width,height);if(quad.isEmpty())return;
   float lightX=OpenGlHelper.lastBrightnessX,lightY=OpenGlHelper.lastBrightnessY;

@@ -12,9 +12,56 @@ public class ImageMetadata {
     private final String name;
     private final String id;
     private final String extension;
+    int videoMillis;
+    public int videoMillis() { return videoMillis; }
     private final String ownerUUID;
+    private String category = "", tags = "", share = "", source = "legacy";
+    private long created;
 
-    private static final Set<String> VALID_EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif", "webp", "bmp");
+    public boolean readable(String viewer) {
+        return ownerUUID == null || ownerUUID.equals(viewer) || "public".equals(share)
+                || (viewer != null && !viewer.isEmpty() && viewer.equals(share));
+    }
+
+    public String description() {
+        return name + (category.isEmpty() ? "" : " [" + category + "]") + (tags.isEmpty() ? "" : " #" + tags);
+    }
+
+    public String category() { return category; }
+    public long created() { return created; }
+    public String source() { return source; }
+
+    private static String clean(String value) {
+        return value != null && value.length() <= 64 && !value.matches("(?s).*[\\p{Cntrl}§].*") ? value.trim() : "";
+    }
+
+    public ImageMetadata edit(String field, String value) {
+        if (clean(value).isEmpty()) throw new IllegalArgumentException();
+        ImageMetadata next = new ImageMetadata("name".equals(field) ? value : name, id, extension, ownerUUID);
+        next.tags = tags;
+        next.category = category;
+        next.share = share;
+        next.created = created;
+        next.source = source;
+        switch (field) {
+            case "name": break;
+            case "tags": next.tags = value; break;
+            case "category": next.category = value; break;
+            case "share":
+                next.share = "private".equals(value) ? "" : "public".equals(value) ? value : UUID.fromString(value).toString();
+                break;
+            default: throw new IllegalArgumentException();
+        }
+        next.videoMillis = videoMillis;
+        return next;
+    }
+
+    void imported(String origin) {
+        created = System.currentTimeMillis();
+        source = origin;
+    }
+
+    private static final Set<String> VALID_EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif", "webp", "bmp", "ssv");
 
     public ImageMetadata(String name, String id, String extension) {
         this(name, id, extension, null);
@@ -56,7 +103,14 @@ public class ImageMetadata {
                 extension = alt;
             }
         }
-        return new ImageMetadata(name, raw.id, extension, ownerUUID);
+        ImageMetadata item = new ImageMetadata(name, raw.id, extension, ownerUUID);
+        item.category = clean(raw.category);
+        item.tags = clean(raw.tags);
+        item.share = "public".equals(raw.share) || isValidUuid(raw.share) ? raw.share : "";
+        item.source = clean(raw.source);
+        item.created = Math.max(0, raw.created);
+        item.videoMillis = raw.videoMillis;
+        return item;
     }
 
     private static boolean isValidUuid(String value) {
@@ -80,6 +134,8 @@ public class ImageMetadata {
         this.id = buf.readUtf(36);
         this.extension = buf.readUtf(8);
         this.ownerUUID = buf.readBoolean() ? buf.readUtf(36) : null;
+        category = buf.readUtf(64);
+        tags = buf.readUtf(64);
     }
 
     public void write(FriendlyByteBuf buf) {
@@ -90,6 +146,8 @@ public class ImageMetadata {
         if (ownerUUID != null) {
             buf.writeUtf(ownerUUID, 36);
         }
+        buf.writeUtf(category, 64);
+        buf.writeUtf(tags, 64);
     }
 
     public String getName() {

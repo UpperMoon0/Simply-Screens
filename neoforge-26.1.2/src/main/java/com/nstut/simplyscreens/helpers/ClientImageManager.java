@@ -50,13 +50,16 @@ public class ClientImageManager {
     private static void cacheTexture(UUID id, DynamicTexture texture) {
         var pixels = texture.getPixels();
         long bytes = pixels == null ? 0 : (long)pixels.getWidth()*pixels.getHeight()*4;
-        evictTexture(id);
+        if (IN_MEMORY_CACHE.containsKey(id)) evictTexture(id);
         while (!TEXTURE_BUDGET.isEmpty() && (TEXTURE_BUDGET.size() >= MAX_TEXTURES
                 || TEXTURE_BUDGET.values().stream().mapToLong(Long::longValue).sum()+bytes > MAX_TEXTURE_BYTES))
             evictTexture(TEXTURE_BUDGET.keySet().iterator().next());
         IN_MEMORY_CACHE.put(id,texture); TEXTURE_BUDGET.put(id,bytes);
     }
     private static void evictTexture(UUID id) {
+        variants.remove(id); overlaySources.remove(id);
+        animations.remove(id);
+        forgetVideo(id);
         TEXTURE_BUDGET.remove(id);
         var location = TEXTURE_LOCATIONS.remove(id);
         var texture = IN_MEMORY_CACHE.remove(id);
@@ -64,7 +67,9 @@ public class ClientImageManager {
         else if (texture != null) texture.close();
     }
 
-    private static final Path CACHE_DIR = Minecraft.getInstance().gameDirectory.toPath().resolve("simply_screens_cache");
+    private static Path cacheDirectory() {
+        return Minecraft.getInstance().gameDirectory.toPath().resolve("simply_screens_cache");
+    }
     private static final Map<UUID, DynamicTexture> IN_MEMORY_CACHE = new ConcurrentHashMap<>();
     private static final Map<UUID, Identifier> TEXTURE_LOCATIONS = new ConcurrentHashMap<>();
     private static final Map<UUID, ImageMetadata> METADATA_CACHE = new ConcurrentHashMap<>();
@@ -85,12 +90,16 @@ public class ClientImageManager {
     private static DynamicTexture errorTexture;
     private static Identifier errorTextureLocation;
 
+    private static final Map<UUID, Integer> videoDownloads = new ConcurrentHashMap<>();
+    public static int videoProgress(UUID id) { return videoDownloads.getOrDefault(id, 0); }
     public static void handleImageChunk(UUID imageId, UUID transferId, int chunkIndex, int totalChunks, byte[] data, String extension) {
         if (!REQUEST_IDS.touch(imageId, transferId)) return;
         Object peer = Minecraft.getInstance().getConnection();
         long epoch = cacheEpoch;
         if (chunkIndex == -1 && data.length == 0) { failDownload(imageId, transferId); return; }
         long credit = DOWNLOADS.admit(imageId, transferId, chunkIndex, totalChunks, data, extension);
+        if (credit >= 0 && totalChunks > 0 && ("ssv".equals(extension) || videoDownloads.containsKey(imageId)))
+            videoDownloads.put(imageId, (chunkIndex + 1) * 100 / totalChunks);
         if (credit != 0) {
             if (credit < 0) failDownload(imageId, transferId);
             PacketRegistries.sendToServer(new com.nstut.simplyscreens.network.ImageTransferReceiptC2SPacket(transferId, credit));
@@ -125,6 +134,7 @@ public class ClientImageManager {
         synchronized (CACHE_PUBLICATION_LOCK) {
             if (!REQUEST_IDS.remove(imageId, transferId)) return;
         }
+        videoDownloads.remove(imageId);
         DOWNLOADS.cancel(imageId);
         PENDING_DOWNLOADS.release(imageId);
         RETRY_BACKOFF.tryAcquire(imageId);
@@ -132,6 +142,10 @@ public class ClientImageManager {
 
     public static void invalidateImage(UUID imageId) {
         if (imageId == null) return;
+        for (UUID key : new java.util.ArrayList<>(variants.keySet()))
+            if (imageId.equals(variants.get(key)) || imageId.equals(overlaySources.get(key))) evictTexture(key);
+        animations.remove(imageId);
+        forgetVideo(imageId);
         TEXTURE_BUDGET.remove(imageId); CACHED_EXTENSIONS.remove(imageId); CACHE_LOADS.remove(imageId);
         DynamicTexture texture = IN_MEMORY_CACHE.remove(imageId);
         Identifier location = TEXTURE_LOCATIONS.remove(imageId);
@@ -144,13 +158,14 @@ public class ClientImageManager {
         synchronized (CACHE_PUBLICATION_LOCK) {
             REQUEST_IDS.remove(imageId);
             try {
-                for (String ext : List.of("png", "jpg", "jpeg")) {
+                for (String ext : List.of("png", "jpg", "jpeg", "gif", "ssv")) {
                     Files.deleteIfExists(getImagePath(imageId, ext));
                 }
             } catch (IOException error) {
                 SimplyScreens.LOGGER.warn("Could not remove invalidated cached image {}", imageId, error);
             }
         }
+        videoDownloads.remove(imageId);
         DOWNLOADS.cancel(imageId);
         FAILED_IMAGES.remove(imageId);
         PENDING_DOWNLOADS.release(imageId);
@@ -183,6 +198,7 @@ public class ClientImageManager {
 
     public static void initialize() {
         dev.architectury.event.events.client.ClientTickEvent.CLIENT_POST.register(client -> {
+            VideoAudio.tick(client);
             Object currentPeer = Minecraft.getInstance().getConnection();
             if (currentPeer != transferPeer) {
                 if (transferPeer != null) com.nstut.packetweave.api.OutboundTransfers.shared().cancelPeer(transferPeer);
@@ -198,7 +214,7 @@ public class ClientImageManager {
             }
         });
         try {
-            Files.createDirectories(CACHE_DIR);
+            Files.createDirectories(cacheDirectory());
         } catch (IOException e) {
             SimplyScreens.LOGGER.error("Failed to create cache directory", e);
         }
@@ -244,10 +260,15 @@ public class ClientImageManager {
         try {
             CACHE_IO.execute(() -> {
                 try (InputStream input = Files.newInputStream(path)) {
-                    NativeImage image = loadImage(input, extension);
+                    byte[] raw = MediaFiles.readBounded(input, com.nstut.simplyscreens.Config.MAX_UPLOAD_SIZE_LIMIT);
+                    VideoClip clip = "ssv".equals(extension) ? VideoClip.read(raw) : null;
+                    Frames frames = clip == null ? Frames.decode(raw) : null;
+                    NativeImage image = clip != null ? toNative(clip.image(0)) : loadImage(new ByteArrayInputStream(raw), extension);
                     Minecraft.getInstance().execute(() -> {
                         if (epoch != cacheEpoch || !CACHE_LOADS.remove(imageId, token)) { image.close(); return; }
                         cacheTexture(imageId, new DynamicTexture(() -> "Simply Screens image " + imageId, image));
+                        CACHED_EXTENSIONS.putIfAbsent(imageId, extension);
+                        remember(imageId, frames, clip);
                     });
                 } catch (IOException | RuntimeException error) {
                     Minecraft.getInstance().execute(() -> {
@@ -269,8 +290,10 @@ public class ClientImageManager {
                 || !request.equals(REQUEST_IDS.get(imageId)) || peer != Minecraft.getInstance().getConnection()) return false;
         Path imagePath = getImagePath(imageId, extension);
         try {
+            VideoClip clip = "ssv".equals(extension) ? VideoClip.read(imageData) : null;
+            Frames frames = clip == null ? Frames.decode(imageData) : null;
             NativeImage nativeImage = MediaFiles.decodeAndWriteAtomically(imagePath, imageData,
-                    bytes -> loadImage(new ByteArrayInputStream(bytes), extension),
+                    bytes -> clip != null ? toNative(clip.image(0)) : loadImage(new ByteArrayInputStream(bytes), extension),
                     CACHE_PUBLICATION_LOCK,
                     () -> epoch == cacheEpoch && request.equals(REQUEST_IDS.get(imageId))
                             && peer == Minecraft.getInstance().getConnection());
@@ -280,6 +303,7 @@ public class ClientImageManager {
                         || peer != Minecraft.getInstance().getConnection()) { nativeImage.close(); return; }
                 CACHED_EXTENSIONS.put(imageId, extension);
                 cacheTexture(imageId, new DynamicTexture(() -> "Simply Screens image " + imageId, nativeImage));
+                remember(imageId, frames, clip);
             });
             return true;
         } catch (IOException | RuntimeException error) {
@@ -346,12 +370,139 @@ public class ClientImageManager {
         if (bi == null) {
             throw new IOException("Failed to decode image");
         }
+        return toNative(bi);
+    }
+
+    private static final Map<UUID, UUID> variants = new java.util.HashMap<>();
+    private static final Map<UUID, UUID> overlaySources = new java.util.HashMap<>();
+    private static final Map<UUID, Frames> animations = new java.util.LinkedHashMap<>();
+    private static final Map<UUID, VideoClip> videos = new java.util.LinkedHashMap<>();
+    private static final Map<UUID, VideoBuffer<NativeImage>> buffers = new java.util.LinkedHashMap<>();
+
+    public static VideoClip video(UUID id) { return videos.get(id); }
+    private static void forgetVideo(UUID key) {
+        VideoBuffer<NativeImage> buffer = buffers.remove(key);
+        if (buffer != null) buffer.close();
+        VideoClip clip = videos.remove(key);
+        if (clip != null) {
+            VideoAudio.forget(clip);
+            for (UUID child : new java.util.ArrayList<>(buffers.keySet()))
+                if (key.equals(variants.get(child))) evictTexture(child);
+        }
+    }
+    private static void remember(UUID id, Frames frames, VideoClip clip) {
+        if (clip != null) {
+            while (videos.values().stream().mapToLong(VideoClip::size).sum() + clip.size() > 48L * 1024 * 1024)
+                evictTexture(videos.keySet().iterator().next());
+            videoDownloads.remove(id);
+            videos.put(id, clip);
+        }
+        if (frames == null || frames.count() < 2) return;
+        while (animations.values().stream().mapToLong(Frames::bytes).sum() + frames.bytes() > 33554432L)
+            animations.remove(animations.keySet().iterator().next());
+        animations.put(id, frames);
+    }
+
+    public static UUID display(UUID id, DisplayLayout layout, int width, int height, long tick,
+                               float partial, VideoClock clock, long anchor) {
+        VideoClip clip = videos.get(id);
+        if (clip == null) return variant(id, layout, width, height, tick);
+        if (layout != null && (layout.light == 0 || layout.alpha == 0)) return null;
+        TEXTURE_BUDGET.get(id);
+        UUID overlay = layout == null ? null : layout.overlayId;
+        boolean ready = overlay != null && getImageTexture(overlay) != null && !FAILED_IMAGES.contains(overlay);
+        Path layer = ready ? getImagePath(overlay, CACHED_EXTENSIONS.getOrDefault(overlay, "png")) : null;
+        String spec = layout == null ? "" : layout.cacheKey() + ":" + width + ":" + height + ":" + ready;
+        UUID key = UUID.nameUUIDFromBytes((id + ":video:" + anchor + ":" + spec)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        VideoBuffer<NativeImage> buffer = buffers.get(key);
+        if (buffer == null) {
+            if (buffers.size() >= 8) {
+                UUID idle = null;
+                for (UUID candidate : buffers.keySet()) {
+                    if (buffers.get(candidate).idle()) { idle = candidate; break; }
+                }
+                if (idle == null) return id;
+                evictTexture(idle);
+            }
+            buffer = new VideoBuffer<>(clip.frames, new VideoBuffer.Decode<NativeImage>() {
+                private BufferedImage overlayImage;
+                public NativeImage frame(int index) throws IOException {
+                    BufferedImage source = clip.image(index);
+                    if (layer != null && overlayImage == null) overlayImage = ImageIO.read(layer.toFile());
+                    return toNative(layout == null ? source : layout.compose(source, width, height, overlayImage, 480));
+                }
+            });
+            buffers.put(key, buffer);
+            variants.put(key, id);
+            if (ready) overlaySources.put(key, overlay);
+        }
+        boolean frozen = layout != null && layout.paused;
+        int ms = frozen ? 0 : clock.position(tick + (double)partial, clip.duration());
+        NativeImage pixels = buffer.take(Math.min(clip.frames - 1, ms * VideoClip.FPS / 1000));
+        DynamicTexture current = IN_MEMORY_CACHE.get(key);
+        if (pixels != null) {
+            if (current == null) {
+                cacheTexture(key, new DynamicTexture(() -> "Screen video " + key, pixels));
+            } else {
+                try {
+                    current.getPixels().copyFrom(pixels);
+                    current.upload();
+                } finally { pixels.close(); }
+            }
+        }
+        return IN_MEMORY_CACHE.containsKey(key) ? key : id;
+    }
+
+    /** Called only for rendered displays. Never publish a stale variant after base eviction. */
+    public static UUID variant(UUID id, DisplayLayout layout, int width, int height, long tick) {
+        if (id == null) return null;
+        if (layout != null && (layout.light == 0 || layout.alpha == 0)) return null;
+        DynamicTexture original = getImageTexture(id);
+        Frames frames = animations.get(id);
+        if (original == null || FAILED_IMAGES.contains(id) || (frames == null && layout == null)) return id;
+        int index = frames == null || layout != null && layout.paused ? 0 : frames.index(tick * 50L);
+        UUID overlayId = layout == null ? null : layout.overlayId;
+        DynamicTexture layer = overlayId == null ? null : getImageTexture(overlayId);
+        boolean ready = layer != null && !FAILED_IMAGES.contains(overlayId);
+        Path overlayPath = ready ? getImagePath(overlayId, CACHED_EXTENSIONS.getOrDefault(overlayId, "png")) : null;
+        String spec = layout == null ? "" : layout.cacheKey() + ":" + ready;
+        UUID key = UUID.nameUUIDFromBytes((id + ":" + width + ":" + height + ":" + index + ":" + spec)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (IN_MEMORY_CACHE.containsKey(key)) return key;
+        Object token = new Object();
+        if (CACHE_LOADS.putIfAbsent(key, token) != null) return layout == null ? id : null;
+        String extension = CACHED_EXTENSIONS.getOrDefault(id, "png");
+        Path path = getImagePath(id, extension);
+        try {
+            CACHE_IO.execute(() -> {
+                try {
+                    BufferedImage source = frames == null ? ImageIO.read(path.toFile()) : frames.image(index);
+                    if (source == null) throw new IOException("Missing source");
+                    NativeImage pixels = toNative(layout == null ? source : layout.compose(source, width, height,
+                            overlayPath == null ? null : ImageIO.read(overlayPath.toFile())));
+                    Minecraft.getInstance().execute(() -> {
+                        if (!CACHE_LOADS.remove(key, token) || IN_MEMORY_CACHE.get(id) != original
+                                || ready && IN_MEMORY_CACHE.get(overlayId) != layer) { pixels.close(); return; }
+                        cacheTexture(key, new DynamicTexture(() -> "Screen layout " + key, pixels));
+                        variants.put(key, id);
+                        if (ready) overlaySources.put(key, overlayId);
+                    });
+                } catch (IOException | RuntimeException invalid) { CACHE_LOADS.remove(key, token); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException busy) { CACHE_LOADS.remove(key, token); }
+        return layout == null ? id : null;
+    }
+
+    private static NativeImage toNative(BufferedImage bi) {
         int width = bi.getWidth();
         int height = bi.getHeight();
         NativeImage ni = new NativeImage(width, height, false);
+        int[] row = new int[width];
         for (int y = 0; y < height; y++) {
+            bi.getRGB(0, y, width, 1, row, 0, width);
             for (int x = 0; x < width; x++) {
-                int rgb = bi.getRGB(x, y);
+                int rgb = row[x];
                 int a = rgb >> 24 & 0xFF;
                 int r = rgb >> 16 & 0xFF;
                 int g = rgb >> 8 & 0xFF;
@@ -398,12 +549,28 @@ public class ClientImageManager {
     }
 
     private static Path getImagePath(UUID imageId, String extension) {
-        return CACHE_DIR.resolve(imageId + "." + extension);
+        return cacheDirectory().resolve(imageId + "." + extension);
+    }
+
+    public static String diagnostics(UUID image) {
+        String state = image == null ? "BLANK" : FAILED_IMAGES.contains(image) ? "DECODE_FAILED"
+                : IN_MEMORY_CACHE.containsKey(image) ? "READY" : CACHE_LOADS.containsKey(image) ? "DECODING"
+                : REQUEST_IDS.get(image) != null ? "RECEIVING" : "NOT_CACHED";
+        long bytes = TEXTURE_BUDGET.values().stream().mapToLong(Long::longValue).sum();
+        return state + "  •  " + TEXTURE_BUDGET.size() + "/" + MAX_TEXTURES + " textures  •  "
+                + bytes / 1048576 + "/" + MAX_TEXTURE_BYTES / 1048576 + " MiB  •  queue " + CACHE_LOADS.size();
     }
 
     public static void clearCache() {
         synchronized (CACHE_PUBLICATION_LOCK) { cacheEpoch++; REQUEST_IDS.clear(); }
         CACHE_LOADS.clear();
+        variants.clear(); overlaySources.clear();
+        animations.clear();
+        buffers.values().forEach(VideoBuffer::close);
+        buffers.clear();
+        videos.clear();
+        videoDownloads.clear();
+        VideoAudio.clear();
         TEXTURE_BUDGET.clear(); CACHED_EXTENSIONS.clear(); prefetchWindow = 0; prefetchRequests = 0;
         DOWNLOADS.clear();
         PENDING_DOWNLOADS.clear();

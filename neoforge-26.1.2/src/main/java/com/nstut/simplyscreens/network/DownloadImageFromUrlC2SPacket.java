@@ -80,10 +80,11 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
             if (player == null) {
                 return;
             }
-            if (Config.DISABLE_URL_DOWNLOAD || !ScreenPacketSecurity.canModify(player, packet.getBlockPos())) return;
+            if (!com.nstut.simplyscreens.helpers.ScreenAccessService.canImport(player, true) || !ScreenPacketSecurity.canModify(player, packet.getBlockPos())) return;
 
             // Validate URL
             String url = packet.getUrl();
+            if (com.nstut.simplyscreens.ImageImportSupport.fileNameFromUrl(url).toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) return;
             if (url == null || url.isEmpty()) {
                 SimplyScreens.LOGGER.warn("Received empty URL from player {}", player.getName().getString());
                 return;
@@ -100,8 +101,10 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
             net.minecraft.server.MinecraftServer server = intendedLevel != null ? intendedLevel.getServer() : null;
             if (server == null) return;
             if (!ACTIVE_PLAYERS.add(playerUUID)) return;
+            java.util.function.BooleanSupplier grant = com.nstut.simplyscreens.helpers.ScreenAccessService.urlGrant(player);
             try {
                 URL_EXECUTOR.execute(() -> {
+                    if (!grant.getAsBoolean()) { ACTIVE_PLAYERS.remove(playerUUID); return; }
                     String sanitizedUrl = UrlSecurity.sanitizeForLogging(url);
                     try {
                         HttpRequest request = HttpRequest.newBuilder()
@@ -132,8 +135,10 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
                                 return;
                             }
 
+                            if (!grant.getAsBoolean()) return;
                             String fileName = packet.getFileName() != null ? packet.getFileName() : "url_image";
-                            UUID imageId = ServerImageManager.saveImage(server, fileName, imageData, null, playerUUID.toString());
+                            ServerImageManager.saveAuthorized(server, player, intendedLevel, packet.getBlockPos(), true, fileName, imageData,
+                                    grant, imageId -> {
                             if (imageId != null) {
                                 SimplyScreens.LOGGER.info("Successfully downloaded image from URL: {} (ID: {})", sanitizedUrl, imageId);
 
@@ -160,6 +165,7 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
                                     }
                                 });
                             }
+                            });
                         } else if (response.statusCode() == 403) {
                             SimplyScreens.LOGGER.warn("Access forbidden (403) for URL: {} - The server is blocking this request. Try a different image host like Imgur or direct image links.", sanitizedUrl);
                         } else if (response.statusCode() == 404) {
@@ -168,7 +174,7 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
                             SimplyScreens.LOGGER.warn("Failed to download image from URL: {} - HTTP {}", sanitizedUrl, response.statusCode());
                         }
                     } catch (Exception e) {
-                        SimplyScreens.LOGGER.error("Error downloading image from URL: {}", sanitizedUrl, e);
+                        SimplyScreens.LOGGER.error("Error downloading image from URL: {}", sanitizedUrl);
                     } finally {
                         ACTIVE_PLAYERS.remove(playerUUID);
                     }

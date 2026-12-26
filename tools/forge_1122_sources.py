@@ -47,8 +47,14 @@ TYPES={
  'net.minecraft.world.item.Item':'net.minecraft.item.Item',
  'net.minecraft.client.gui.screens.Screen':'net.minecraft.client.gui.GuiScreen',
 }
-SKIP={'ScreenBlock.java','ClientScreenBlock.java','ScreenControllerBlock.java','ClientScreenControllerBlock.java','BlockRegistries.java','BlockEntityRegistries.java','CreativeTabRegistries.java','ItemRegistries.java','ScreenBlockEntityRenderer.java','ScreenColorRenderTypes.java','ScreenColorRestore.java','GameRendererMixin.java','ScreenCommands.java','ScreenLoadReconciler.java'}
+SKIP={'SoundPhysics.java','ScreenBlock.java','ClientScreenBlock.java','ScreenControllerBlock.java','ClientScreenControllerBlock.java','BlockRegistries.java','BlockEntityRegistries.java','CreativeTabRegistries.java','ItemRegistries.java','ScreenBlockEntityRenderer.java','ScreenColorRenderTypes.java','ScreenColorRestore.java','GameRendererMixin.java','ScreenCommands.java','ScreenLoadReconciler.java'}
 def convert(text,name):
+ if name=='VideoAudio.java':
+  text=text.replace('net.minecraft.sounds.SoundSource','net.minecraft.util.SoundCategory').replace('SoundSource.', 'SoundCategory.')
+  text=text.replace('client.options.getSoundSourceVolume(', 'client.gameSettings.getSoundLevel(').replace('client.isPaused()', 'client.isGamePaused()')
+  text=text.replace('AL10.alGetListenerfv(', 'AL10.alGetListener(')
+  text=text.replace('if (org.lwjgl.openal.ALC10.alcGetCurrentContext() == 0) return null;', '').replace('org.lwjgl.openal.AL.getCapabilities()', 'org.lwjgl.openal.ALC10.alcGetCurrentContext()')
+  text=text.replace('SoundPhysics.reset();','').replace('SoundPhysics.update(source, center.x, center.y, center.z);','')
  text=legacy.legacy_media_hooks(text,name)
  if name=='ClientImageManager.java':text=legacy.image_texture_lifecycle(text)
  text=legacy.java8(text)
@@ -87,6 +93,7 @@ def convert(text,name):
  text=text.replace('Minecraft.getMinecraft().screen', 'Minecraft.getMinecraft().currentScreen')
  text=re.sub(r'\b(mc|client)\.screen\b', r'\1.currentScreen',text)
  # Game member names, kept distinct from our own records and services.
+ text=text.replace("server.overworld()", "server.getWorld(0)").replace(".getDayTime()", ".getWorldTime()").replace(".getGameTime()", ".getTotalWorldTime()")
  methods={'getUUID':'getUniqueID','serverLevel':'getServerWorld','getTickCount':'getTickCounter','getBlockEntity':'getTileEntity','hasChunkAt':'isBlockLoaded','getChunkSource':'getChunkProvider','getChunkNow':'getLoadedChunk','getChunkAt':'getChunk','getBlockPos':'getPos','setChanged':'markDirty','isRemoved':'isInvalid','relative':'offset','immutable':'toImmutable','asLong':'toLong','getCounterClockWise':'rotateYCCW','getClockWise':'rotateY','getStepX':'getXOffset','getStepY':'getYOffset','getStepZ':'getZOffset','sendBlockUpdated':'notifyBlockUpdate','setBlock':'setBlockState','distanceToSqr':'getDistanceSq','isSameThread':'isCallingFromMinecraftThread','getWorldPath':'getWorldPath','getConnection':'getConnection','setScreen':'displayGuiScreen'}
  for a,b in methods.items():text=re.sub(r'\.'+a+r'\(','.'+b+'(',text)
  text=text.replace('.isClientSide()', '.isRemote').replace('.isClientSide', '.isRemote')
@@ -218,6 +225,9 @@ def convert(text,name):
     }
 }
 '''
+ text=text.replace('.offset(dx, dy, dz)', '.add(dx, dy, dz)')
+ text=text.replace('oldChunk.getTileEntity(relocatedFrom)', 'oldChunk.getTileEntity(relocatedFrom, net.minecraft.world.chunk.Chunk.EnumCreateEntityType.CHECK)')
+ text=text.replace('oldChunk.getBlockState(relocatedFrom).isAir()', 'oldChunk.getBlockState(relocatedFrom).getBlock() == net.minecraft.init.Blocks.AIR')
  text=re.sub(r'chunk\.getTileEntity\(([^(),]*)\)',r'chunk.getTileEntity(\1, net.minecraft.world.chunk.Chunk.EnumCreateEntityType.CHECK)',text)
  text=text.replace('online.getName().getUnformattedText()', 'online.getName()').replace('player.getName().getUnformattedText()', 'player.getName()')
  text=text.replace('.getPlayer().level()', '.getPlayer().world')

@@ -116,3 +116,7 @@ Image selection cancels the active slideshow; playlist mutations synchronize
 loaded displays, while unloaded displays reconcile on reload.
 The API is not a client packet protocol and must not be exposed to untrusted
 external calls without independent authorization.
+
+## Advanced controls
+
+See [advanced displays](advanced-displays.md) for display discovery, bounded batches, programmable text, library controls and recovery.

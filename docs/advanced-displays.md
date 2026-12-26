@@ -1,0 +1,109 @@
+# Advanced displays
+
+## Administration
+
+Set these values in `config/simply_screens.properties` and restart the server.
+
+```properties
+uploadPolicy=OPERATORS
+urlImportPolicy=DISABLED
+animations=true
+```
+
+Each policy accepts EVERYONE, OPERATORS or DISABLED. Without an explicit setting, the corresponding legacy switch (`disableUpload` or `disableUrlDownload`) maps true to DISABLED and false or missing to EVERYONE. A malformed value denies that path. Operator changes update the existing capability flags. Display access and permission to introduce media are separate. Administrators can still provision files and their metadata in the world image directory. Use matching client and server builds. Gallery entries now include category and tags. List requests can carry an owner edit. The aspect packet carries bounded operation and value strings.
+
+## Two billboards, one source
+
+Link two displays using the same ID in Settings > Linking and select an image in Gallery. In Settings > Display choose Fill, set brightness to 80%, opacity to 95% and zoom to 120%. Open Position and set Vertical to 0% to crop toward the top. Each physical screen saves its own changes automatically. Reset all restores Fit, clears the caption and resets the sliders and freeze switch. It leaves other layers intact.
+
+Fit shows the whole image at 100% zoom. Fill crops it and Stretch changes the proportions. Zero brightness or opacity blanks the output. Advanced accepts the equivalent `cover 80 95 120 50 0` with Apply. Zoom ranges from 100 to 400 and the other numeric values range from 0 to 100.
+
+Use the title operation with /screenstyle for a top banner. Use Caption for a literal line of up to 96 characters over an existing image. On Brigadier targets a nearby controller can use `/screenstyle 10 64 8 caption Northbound 12:40` or `/screenstyle 10 64 8 format contain 100 100 100 50 50 pause`. Java callers can use ScreenApi.configureDisplay with a live player on the server thread. Each anchor accepts one update per five ticks. The bottom caption uses a contrasting background. No markup is evaluated. Formatted output is composited off-thread at up to 1024 pixels on the longer edge, with no new server asset. Leave formatting unset for full native resolution.
+
+GIF and 8-bit RGB/RGBA APNG loop on game time at most 10 fps, with a 1024 by 1024 canvas limit, 120 frames and 4,194,304 total canvas pixels. Pause shows frame zero. Server `animations=false` applies to new imports. The client retains at most 32 MiB of decoded sequences alongside the texture cache. Over-budget sequences fall back to a still. Formatted variants use the original renderer and geometry. Shader packs and moving Sable bodies still need visual verification.
+
+## Station layout
+
+Use an existing authorized image as the background. A side panel covers half of it, so pan the subject toward the other half. These commands set the side, background RGB, text RGB, typeface and three independent lines. Wait at least five game ticks between changes.
+
+```
+/screenstyle 10 64 8 panel right 102030 FFFFFF mono
+/screenstyle 10 64 8 title Northbound
+/screenstyle 10 64 8 status 12:40
+/screenstyle 10 64 8 caption Platform 3
+```
+
+The side accepts left or right and the typeface accepts mono or sans. Status appears only on a panel. Use `panel -` to return to the banner layout. Operators can copy the complete layout with the bulk copy command below. The target keeps its own media. The panel uses local logical fonts and accepts no file paths or remote resources.
+
+## Image overlays
+
+To add a logo, first select a background, then choose a second image shared publicly in the gallery. Replace LOGO below with its image UUID.
+
+```
+/screenstyle 10 64 8 overlay LOGO 5 5 25 25 85
+/screenstyle 10 64 8 overlay -
+```
+
+The five numbers are left, top, width, height and opacity percentages. The example places a 25% by 25% logo near the upper left at 85% opacity. Width, height and opacity must be positive. The rectangle must fit on the display. The second command clears the overlay. ComputerCraft can use `setField("overlay", spec)` or an empty value to clear it. The display's control permissions and five-tick update limit still apply.
+
+Each layout accepts one independently positioned overlay. It uses the first frame of the second asset, above the transformed background and below the text. The brightness and opacity controls apply to the whole composition. A missing overlay leaves the underlying content visible. Removing public access invalidates connected caches and clears the layer on loaded screens. Unloaded screens check it when they return. This cannot recall copies already downloaded.
+
+## Gallery commands
+
+Use the three-dot menu on an owned image to rename, move, tag or share it. Use a player UUID, public or private to choose access. On Brigadier targets use `/screenlibrary find date` to see up to 20 accessible UUIDs. Sort by name, date, owner or category. An optional trailing query searches names, tags, categories, owner, source and ID. Substitute actual UUIDs below.
+
+```
+/screenlibrary name IMAGE Station board
+/screenlibrary tags IMAGE railway departures
+/screenlibrary category IMAGE Transport
+/screenlibrary share IMAGE PLAYER
+/screenlibrary share IMAGE private
+/screenlibrary confirm-category A,B Transport
+/screenlibrary find category railway
+```
+
+Only owners edit records. Sharing accepts one player UUID, public or private. A new choice replaces the old one. Sharing grants library selection, never deletion. Reopen the gallery after editing. Prefix multi-image edits with confirm- and supply up to 16 IDs. Edits preserve UUIDs.
+
+## Periodic refresh
+
+An owner may use `/screenlibrary refresh IMAGE 900 https://example.org/board.png` for an existing PNG-backed entry and `/screenlibrary refresh IMAGE off` to stop. Use public, credential-free paths only. Commands and world properties can be read by server administrators. Query strings, redirects, nonstandard ports, chunked bodies and non-HTTPS sources are refused. Sources must support HTTP/1.0 with Content-Length. Each request checks the resolved address, connects to that IP and verifies the TLS hostname. ETags and byte comparison avoid unnecessary transfers. Failed refreshes retain the last good image and back off with jitter. Four sources per owner, 64 per world and intervals of 300 to 86400 seconds are allowed. Under OPERATORS the owner must be online and still an operator. Deletion cancels the source.
+
+## Schedule a station board
+
+Network owners can program a Screen ID using Minecraft overworld time. Replace DAY and NIGHT with image UUIDs, blank or playlist/UUID for an owned playlist. A named program replaces the previous program for that network.
+
+```
+/screenprogram Station weekday 12000 DAY NIGHT
+/screenprogram Station announce 600 IMAGE
+/screenprogram Station off
+```
+
+Day starts at 0, night at the chosen tick. A temporary announcement expires after the specified number of game ticks, then the current phase starts. Manual and controller changes last until the next transition. Restart reconciles the current phase, skipping missed transitions. Removing a schedule leaves the current content in place. Up to eight of 256 programs are checked every ten ticks. Execution rechecks ownership and library access without loading chunks.
+
+## Operator recovery
+
+Use `/screens list 1` and `/screens info Station` to inspect owner, policies, revision, slide and asset. MISSING_ASSET means the metadata or backing image is absent. Select an accessible replacement. Use `/screens display minecraft:overworld 10 64 8` to check a loaded anchor, then `/screens reconcile Station` to refresh loaded members without deleting media. `/screens health` reports pending uploads, processing bytes, policies and failed refreshes. It omits URLs.
+
+```
+/screens bulk set Station,Square IMAGE
+/screens bulk play Station,Square OWNER,PLAYLIST
+/screens bulk pause Station,Square
+/screens bulk resume Station,Square
+/screens bulk confirm-clear Station,Square
+```
+
+Use `/screens anchors 1` to list registered coordinates and display UUIDs. Append a filter such as `active`, `offline`, a dimension, an owner UUID or an image UUID. A record describes the last registered anchor. Check stale coordinates with the display command.
+
+If the display command reports STALE_ANCHOR and empty=true, verify the dimension and position before appending `confirm-forget UUID` to that same command. The server rechecks the UUID, loaded chunk, air block and absence of a block entity. Only the coordinate is removed. The display, access rules, network and media remain intact.
+
+Use physical UUIDs for these operations. Copy takes formatting and text from a loaded anchor. Format requires loaded targets. Confirm-relink moves registered displays to an existing network, clears local override and reconciles offline displays when loaded.
+
+```
+/screens bulk copy DISPLAY1,DISPLAY2 SOURCE
+/screens bulk format DISPLAY1,DISPLAY2 cover 70 100 125 50 50
+/screens bulk confirm-relink DISPLAY1,DISPLAY2 Station
+```
+
+Settings > Display > Advanced shows the local image state, texture count, cache size and queued reads. DECODE_FAILED means the client could not decode the cached asset. Check that the original image meets the dimension and format limits before reimporting it.
+
+Batches accept up to 16 comma-separated IDs without spaces. Each target commits independently and reports success or rejection. Use the normal commands for IDs containing spaces. Classic Forge 1.12 has a separate command adapter. Use this page as a guide when Patchouli is unavailable.

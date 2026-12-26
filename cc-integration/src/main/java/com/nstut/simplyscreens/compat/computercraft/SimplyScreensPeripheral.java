@@ -125,6 +125,16 @@ public final class SimplyScreensPeripheral implements IPeripheral {
     }
 
     @LuaFunction(mainThread = true)
+    public final boolean setField(String name, String text) {
+        Status current = status();
+        if (!visible(current) || !current.canControl()) return false;
+        var layout = screen.displayLayout();
+        if (layout == null) layout = com.nstut.simplyscreens.helpers.DisplayLayout.DEFAULT;
+        try { return screen.configureLayout(layout.field(name, text)); }
+        catch (IllegalArgumentException invalid) { return false; }
+    }
+
+    @LuaFunction(mainThread = true)
     public final boolean setImage(String image) {
         MinecraftServer server = server();
         if (server == null || image == null) return false;

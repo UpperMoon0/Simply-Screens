@@ -14,6 +14,20 @@ class ScreenNetworkServiceTest {
     ScreenNetworkService create() {
         var service = new ScreenNetworkService(); assertTrue(service.createOwned(key, owner, image)); return service;
     }
+    @Test void recoveryCannotForgetAReplacementOrOtherLocation() {
+        var s = create();
+        var id = UUID.randomUUID();
+        s.registerAnchor("old", id);
+        s.registerAnchor("new", id);
+        assertFalse(s.forgetAnchor("old", UUID.randomUUID()));
+        assertEquals(id, s.displayAt("old"));
+        assertTrue(s.forgetAnchor("old", id));
+        assertFalse(s.forgetAnchor("old", id));
+        assertNull(s.displayAt("old"));
+        assertEquals(id, s.displayAt("new"));
+        assertEquals(image, s.snapshot(key).image());
+    }
+
     @Test void detachPreservesPhysicalIdentityAndAdvancesItsExistingRevision() {
         var s = create();
         UUID id = UUID.randomUUID();

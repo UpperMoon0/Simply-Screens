@@ -1,6 +1,7 @@
 package com.nstut.simplyscreens.client.screens;
 
 import com.nstut.openui.api.ButtonWidget;
+import com.nstut.simplyscreens.client.ui.ScreenButton;
 import com.nstut.openui.api.HStack;
 import com.nstut.openui.api.UIComponent;
 import com.nstut.openui.api.Ui;
@@ -31,6 +32,12 @@ import com.nstut.simplyscreens.network.PacketRegistries;
 import com.nstut.simplyscreens.network.RemoveImageC2SPacket;
 import com.nstut.simplyscreens.network.RequestImageListC2SPacket;
 import com.nstut.simplyscreens.network.UpdateScreenAspectRatioC2SPacket;
+import com.nstut.simplyscreens.client.ui.ScreenIconButton;
+import com.nstut.simplyscreens.helpers.VideoAudio;
+import com.nstut.simplyscreens.helpers.DisplayLayout;
+import com.nstut.simplyscreens.helpers.VideoClock;
+import com.nstut.simplyscreens.helpers.VideoClip;
+import com.nstut.simplyscreens.helpers.VideoTools;
 import com.nstut.simplyscreens.network.UpdateScreenSelectedImageC2SPacket;
 import com.nstut.simplyscreens.network.UploadImageChunkC2SPacket;
 import net.minecraft.client.Minecraft;
@@ -80,7 +87,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         String completedAction = pendingPlaylistAction;
         pendingPlaylistAction = "";
         playlistMutationPending = false; pendingPlaylistRequest = 0;
-        selectedPlaylist = view.selected(); playlistView.set(view); savedPlaylists.set(view.playlists());
+        selectedPlaylist = view.selected(); playlistView.set(view); editable.set(view.control()); savedPlaylists.set(view.playlists());
         var rows = new ArrayList<SlideRow>();
         for (int i=0;i<view.slides().size();i++) rows.add(new SlideRow(i,view.slides().get(i),view.libraryRevision(),view.selected(),view.key()));
         savedSlides.set(List.copyOf(rows)); savedSlidesEmpty.set(rows.isEmpty()); rows.clear();
@@ -105,6 +112,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void playlistAction(String action) { playlistAction(action, null, -1, -1, 10000, ""); }
     @Override public void tick() {
         super.tick();
+        updateVideo();
         ++playlistRefreshTicks;
         // A lost/rejected packet cannot leave mutations disabled forever; ordinary refresh never cancels a pending write.
         if (playlistRefreshTicks >= 80 && pendingPlaylistRequest != 0) {
@@ -168,7 +176,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 playlistHelp("edit_help"),
                 Ui.switcher(savedSlidesEmpty)
                         .when(true, () -> Ui.column(Ui.text(() -> pt(selectedPlaylist == null ? "no_playlists" : "empty")).wrap(),
-                                Ui.confirmButton(() -> pt(selectedPlaylist == null ? "create" : "browse"), () -> {
+                                ScreenButton.confirmButton(() -> pt(selectedPlaylist == null ? "create" : "browse"), () -> {
                                     if (selectedPlaylist == null) playlistNameDialog("CREATE"); else tab.set(Tab.GALLERY);
                                 }).small()).gap(6))
                         .when(false, () -> Ui.list(savedSlides, row -> buildSlideRow(row, false)).key(row -> row.index()).itemHeight(28).gap(2).flex()).flex()).gap(6);
@@ -227,8 +235,28 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 ).gap(6)).key("playlist.queue_content");
     }
     private void galleryPlaylistActions(UUID image) {
-        if (!canControlPlaylist()) return;
-        playlistMenu().item(pt("add"), () -> choosePlaylist(image))
+        var menu = playlistMenu();
+        if (owned.contains(image)) {
+            for (String field : java.util.List.of("name", "category", "tags", "share")) {
+                Component title = Component.translatable("gui.simplyscreens.edit." + field);
+                menu.item(title, () -> textPlaylistDialog(title, "",
+                        Component.translatable("gui.simplyscreens.edit." + ("share".equals(field) ? "sharing" : "value")), input -> {
+                    String next = input.trim();
+                    if (next.isEmpty() || !owned.contains(image)) return false;
+                    if ("share".equals(field) && !"public".equals(next) && !"private".equals(next)) {
+                        try { UUID.fromString(next); } catch (IllegalArgumentException invalid) { return false; }
+                    }
+                    PacketRegistries.sendToServer(new RequestImageListC2SPacket(image, field, next));
+                    return true;
+                }));
+            }
+            if (canControlPlaylist()) menu.separator();
+        }
+        if (!canControlPlaylist()) {
+            if (owned.contains(image)) menu.show(uiRuntime().overlays());
+            return;
+        }
+        menu.item(pt("add"), () -> choosePlaylist(image))
                 .item(pt("queue_next"), () -> playlistAction("QUEUE_NEXT",image,-1,-1,10000,""))
                 .item(pt("queue_last"), () -> playlistAction("QUEUE_LAST",image,-1,-1,10000,""))
                 .separator().item(pt("announce"), () -> playlistAction("ANNOUNCE",image,-1,-1,10000,""))
@@ -245,8 +273,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         }).secondary().small()).key(p -> p.id()).itemHeight(26).gap(2).height(Math.max(40,Math.min(160,height-150)));
         Card dialog=Ui.card(Ui.column(Ui.heading(pt(addImage==null?"choose":"add")),
                 Ui.textField(query).placeholder(pt("search").getString()).maxLength(64).fillWidth(), list,
-                Ui.secondaryButton(pt("create"), () -> {handle[0].close();playlistNameDialog("CREATE", addImage);}).small(),
-                Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> handle[0].close())).gap(6)).padding(12);
+                ScreenButton.secondaryButton(pt("create"), () -> {handle[0].close();playlistNameDialog("CREATE", addImage);}).small(),
+                ScreenButton.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> handle[0].close())).gap(6)).padding(12);
         dialog.width(Math.max(120,Math.min(320,width-32))); handle[0]=Dialog.show(uiRuntime().overlays(),dialog,true,true,matches::close);
     }
     private void playlistNameDialog(String action) { playlistNameDialog(action, null); }
@@ -277,16 +305,16 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void textPlaylistDialog(Component title,String initial,Component help,java.util.function.Predicate<String> submit) {
         Signal<String> input=Signals.of(initial);Signal<String> error=Signals.of("");OverlayHandle[] handle={null};
         Card dialog=Ui.card(Ui.column(Ui.heading(title),Ui.text(help).wrap(),Ui.textField(input).maxLength(64).fillWidth(),Ui.text(error).wrap(),
-                Ui.row(Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"),()->handle[0].close()),
-                        Ui.confirmButton(pt("save"),()->{if(submit.test(input.get()))handle[0].close();else error.set(pt("invalid").getString());})).gap(6)).gap(8)).padding(12);
+                Ui.row(ScreenButton.cancelButton(Component.translatable("gui.simplyscreens.cancel"),()->handle[0].close()),
+                        ScreenButton.confirmButton(pt("save"),()->{if(submit.test(input.get()))handle[0].close();else error.set(pt("invalid").getString());})).gap(6)).gap(8)).padding(12);
         dialog.width(Math.max(120,Math.min(320,width-32)));handle[0]=Dialog.show(uiRuntime().overlays(),dialog);
     }
     private void confirmDeletePlaylist() {
         if (selectedPlaylist == null || !canControlPlaylist()) return;
         UUID target=selectedPlaylist;OverlayHandle[] handle={null};
         Card dialog=Ui.card(Ui.column(Ui.heading(pt("delete")),Ui.text(pt("delete_help",selectedPlaylistName())).wrap(),
-                Ui.row(Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"),()->handle[0].close()),
-                        Ui.destructiveButton(pt("delete"),()->{selectedPlaylist=target;playlistAction("DELETE");handle[0].close();})).gap(6)).gap(8)).padding(12);
+                Ui.row(ScreenButton.cancelButton(Component.translatable("gui.simplyscreens.cancel"),()->handle[0].close()),
+                        ScreenButton.destructiveButton(pt("delete"),()->{selectedPlaylist=target;playlistAction("DELETE");handle[0].close();})).gap(6)).gap(8)).padding(12);
         dialog.width(Math.max(120,Math.min(320,width-32)));handle[0]=Dialog.show(uiRuntime().overlays(),dialog);
     }
     private boolean playlistPlaying() {
@@ -334,11 +362,12 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private final BlockPos blockEntityPos;
     private final Signal<Tab> tab = Signals.of(Tab.GALLERY);
     private final Signal<String> search = Signals.of("");
+    private final Signal<String> format = Signals.of("");
+    private final Signal<String> caption = Signals.of("");
     private final Signal<List<ImageEntry>> images = Signals.of(List.of());
     private final Signal<UUID> selectedImageId = Signals.of(null);
     private final Signal<UUID> displayedImageId = Signals.of(null);
     private final Signal<String> screenId = Signals.of("");
-    private final Signal<Boolean> maintainAspectRatio = Signals.of(true);
     private final Signal<String> imageUrl = Signals.of("");
     private final Signal<Component> status = Signals.of(Component.empty());
     private final Computed<Boolean> statusVisible = Signals.computed(() -> !status.get().getString().isBlank());
@@ -361,9 +390,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     private final Signal<Double> personalViewDistance = Signals.of((double)com.nstut.simplyscreens.client.ui.SimplyScreensUiPreferences.getViewDistance());
     private Subscription displaySubscription = Subscription.EMPTY;
-    private Subscription aspectSubscription = Subscription.EMPTY;
     private Subscription settingsSubscription = Subscription.EMPTY;
-    private boolean applyingRemoteState;
     private static final java.util.concurrent.atomic.AtomicLong LINK_REQUEST_IDS = new java.util.concurrent.atomic.AtomicLong();
     private long pendingLinkRequest;
     private String accessKey = "";
@@ -394,6 +421,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (snapshot.requestId() != 0 && snapshot.requestId() == pendingLinkRequest) {
             pendingLinkRequest = 0;
             screenId.set(snapshot.key().startsWith("network/") ? snapshot.key().substring("network/".length()) : "");
+            linked.set(screenId.get());
             if (snapshot.success()) status.set(Component.translatable("gui.simplyscreens.status.linked"));
         }
         if (!snapshot.success()) showError(Component.translatable("gui.simplyscreens.access.denied"));
@@ -413,27 +441,22 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
     private UIComponent buildAccess() {
         return Ui.column(
-                Ui.heading(accessText("title")),
                 Ui.row(Ui.text(accessText("owner")), Ui.text(accessSummary).marquee().flex(),
-                        Ui.switcher(accessManager).when(true, () -> Ui.switcher(accessUnclaimed)
-                                .when(true, () -> Ui.secondaryButton(accessText("claim"), () -> accessAction("CLAIM", "")).small().tooltip(accessText("claim.help")))
-                                .when(false, () -> Ui.secondaryButton(Component.literal("..."), () -> playerPolicyDialog(true)).small().tooltip(accessText("transfer_help")).key("settings.owner_menu")))).gap(6),
+                        Ui.switcher(accessManager).when(false, Ui::column).when(true, () -> Ui.switcher(accessUnclaimed)
+                                .when(true, () -> ScreenButton.secondaryButton(accessText("claim"), () -> accessAction("CLAIM", "")).small().tooltip(accessText("claim.help")))
+                                .when(false, () -> ScreenButton.secondaryButton(setting("transfer"), () -> playerPolicyDialog(true)).small().tooltip(accessText("transfer_help")).key("settings.owner_menu")))).gap(6),
                 buildPolicyControl("VIEW", "view_label", viewPolicy),
                 buildPolicyControl("CONTROL", "control_label", controlPolicy),
                 Ui.row(Ui.text(() -> accessText("trusted_count", accessView.get() == null ? 0 : accessView.get().state().trusted().size()))
                                 .marquee().flex(),
-                        Ui.switcher(accessManager).when(true, () -> Ui.secondaryButton(accessText("manage"), this::manageTrustedPlayers).small().tooltip(accessText("trusted_help")).key("settings.trusted"))).gap(6),
-                Ui.text(accessText("help")).wrap(),
-                Ui.switcher(accessManager).when(true, () -> Ui.secondaryButton(() -> accessText("override",
-                        Component.translatable(localOverride.get() ? "options.on" : "options.off")),
-                        () -> accessAction("OVERRIDE", Boolean.toString(!localOverride.get()))).small()
-                        .tooltip(accessText("override.help")))
-        ).gap(8).key("settings.access");
+                        Ui.switcher(accessManager).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(accessText("manage"), this::manageTrustedPlayers).small().tooltip(accessText("trusted_help")).key("settings.trusted"))).gap(6),
+                Ui.text(accessText("help")).wrap()
+        ).gap(6).key("settings.access");
     }
     private UIComponent buildPolicyControl(String action, String label, Signal<String> signal) {
         return Ui.row(Ui.text(accessText(label)).marquee().flex().tooltip(accessText(label + ".help")),
                 Ui.switcher(accessManager)
-                        .when(true, () -> Ui.secondaryButton(() -> policyLabel(signal.get()), () -> chooseAccessMode(action)).small().tooltip(accessText(label + ".help")).key("settings.access_" + action.toLowerCase(Locale.ROOT)))
+                        .when(true, () -> ScreenButton.secondaryButton(() -> policyLabel(signal.get()), () -> chooseAccessMode(action)).small().tooltip(accessText(label + ".help")).key("settings.access_" + action.toLowerCase(Locale.ROOT)))
                         .when(false, () -> Ui.text(() -> policyLabel(signal.get())).marquee().flex().tooltip(accessText(label + ".help")))
         ).gap(6).tooltip(accessText("policy_help"));
     }
@@ -477,9 +500,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 Ui.text(accessText(transfer ? "transfer_help" : "player_help")).wrap(),
                 Ui.textField(input).maxLength(36).placeholder(accessText("player_placeholder").getString()).fillWidth().tooltip(accessText("player_help")),
                 Ui.text(error).wrap(),
-                Ui.row(Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> {
+                Ui.row(ScreenButton.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> {
                     if (handle[0] != null) handle[0].close();
-                }), Ui.confirmButton(accessText(transfer ? "transfer" : "add"), () -> {
+                }), ScreenButton.confirmButton(accessText(transfer ? "transfer" : "add"), () -> {
                     String value = input.get().trim();
                     if (com.nstut.simplyscreens.ScreenPlayerInput.resolve(value, name -> new UUID(0, 0)) == null) {
                         error.set(accessText("invalid_player").getString()); return;
@@ -501,16 +524,16 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                         .when(true, () -> Ui.text(accessText("none_trusted")))
                         .when(false, () -> Ui.list(trustedPlayers, id -> Ui.row(
                                 Ui.text(playerName(id)).marquee().flex().tooltip(id.toString()),
-                                Ui.destructiveButton(accessText("remove"), () -> accessAction("UNTRUST", id.toString())).small().tooltip(accessText("remove.help"))
+                                ScreenButton.destructiveButton(accessText("remove"), () -> accessAction("UNTRUST", id.toString())).small().tooltip(accessText("remove.help"))
                         ).gap(6)).key(UUID::toString).itemHeight(24).gap(3)
                                 .height(Math.min(160, Math.max(24, Math.min(trustedPlayers.get().size() * 27, height - 180))))),
-                Ui.row(Ui.secondaryButton(accessText("add_trusted"), () -> {
+                Ui.row(ScreenButton.secondaryButton(accessText("add_trusted"), () -> {
                     if (accessView.get() != null && accessView.get().state().trusted().size() >= 64) {
                         showError(accessText("trust_limit")); return;
                     }
                     if (handle[0] != null) handle[0].close();
                     playerPolicyDialog(false);
-                }).tooltip(accessText("player_help")), Ui.closeButton(Component.translatable("gui.simplyscreens.close"), () -> {
+                }).tooltip(accessText("player_help")), ScreenButton.closeButton(Component.translatable("gui.simplyscreens.close"), () -> {
                     if (handle[0] != null) handle[0].close();
                 })).gap(6)).gap(8));
         dialog.width(Math.min(320, Math.max(160, width - 40)));
@@ -520,18 +543,17 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     public ImageLoadScreen(BlockPos blockEntityPos) {
         super(Component.translatable("gui.simplyscreens.screen.title"));
         this.blockEntityPos = blockEntityPos;
+        bindEditor();
+        progress.subscribe(value -> {
+            if (!followingClock && videoVisible.get() && videoControl()) seekDelay = 4;
+        });
     }
 
     @Override
     protected void init() {
-        aspectSubscription.close();
         displaySubscription.close();
         fetchDataFromBlockEntity();
         super.init();
-        aspectSubscription = maintainAspectRatio.subscribe(value -> {
-            if (applyingRemoteState || !hasAnchor()) return;
-            PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, value));
-        });
         displaySubscription = personalViewDistance.subscribe(value -> {
             if (!com.nstut.simplyscreens.client.ui.SimplyScreensUiPreferences.setViewDistance((int)Math.round(value)))
                 showError(Component.translatable("gui.simplyscreens.personal.save_failed"));
@@ -546,6 +568,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         settingsSubscription.close();
         settingsSubscription = tab.subscribe(value -> {
             if (value == Tab.SETTINGS) accessAction("GET", "");
+            else saveDraft();
         });
     }
 
@@ -558,7 +581,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         UIComponent navigation;
         if (Math.min(PANEL_WIDTH, width - 48) >= 440) {
             VStack sidebar = Ui.column().gap(5);
-            for (Tab destination : Tab.values()) sidebar.child(Ui.secondaryButton(
+            for (Tab destination : Tab.values()) sidebar.child(ScreenButton.secondaryButton(
                     Component.translatable("gui.simplyscreens.tab."+destination.name().toLowerCase(Locale.ROOT)),
                     () -> tab.set(destination)).small());
             navigation = Ui.row(sidebar.width(86), Ui.divider().width(1).fillHeight(), views).gap(10).flex();
@@ -568,7 +591,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                     .tab(Tab.PLAYLIST, pt("tab")).tab(Tab.QUEUE, pt("queue"))
                     .tab(Tab.SETTINGS, Component.translatable("gui.simplyscreens.tab.settings")), views).gap(6).flex();
         }
-        VStack content = Ui.column(buildHeader(), Ui.divider(), navigation, Ui.divider(), buildPlaylistTransport(),
+        VStack content = Ui.column(buildHeader(), Ui.divider(), navigation,
+                Ui.switcher(settingsOpen).when(true, Ui::column).when(false, () -> Ui.column(Ui.divider(),
+                        Ui.switcher(videoFooter).when(true, this::videoControls).when(false, this::buildPlaylistTransport)).gap(4)),
                 Ui.switcher(statusVisible).when(true, () -> Ui.text(() -> status.get()).wrap().maxLines(2))
                         .when(false, Ui::column)).gap(height < 300 ? 4 : 6);
         content.height(Math.max(180, Math.min(440, height - (height < 300 ? 32 : 48))));
@@ -596,15 +621,123 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         return Ui.row(imageStatus,buildThemeToggle()).gap(8).align(Alignment.CENTER).key("screen.header");
     }
 
+    private final Signal<Boolean> videoVisible = Signals.of(false);
+    private final Computed<Boolean> videoFooter = Signals.computed(() -> videoVisible.get() && tab.get() == Tab.GALLERY);
+    private final Signal<Double> progress = Signals.of(0.0);
+    private final Signal<String> time = Signals.of("");
+    private final Signal<Boolean> playingVideo = Signals.of(false);
+    private final Signal<Boolean> repeating = Signals.of(true);
+    private final Signal<Integer> rate = Signals.of(100);
+    private final Signal<String> sound = Signals.of("");
+    private VideoClip watching;
+    private int seekDelay;
+    private boolean followingClock;
+
+    private boolean videoControl() { return playlistView.get() != null && playlistView.get().control(); }
+    private void videoAction(String action) {
+        // A queued slider update must never undo a later transport command.
+        if ("stop".equals(action) || "restart".equals(action) || action.startsWith("seek=")) seekDelay = 0;
+        if (videoControl() && watching != null && watching == ClientImageManager.video(displayedImageId.get()))
+            PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "video", displayedImageId.get() + ":" + action));
+    }
+    private void seekVideo(int delta) {
+        if (watching == null) return;
+        int pos = (int)Math.round(progress.get() * watching.duration() / 100);
+        videoAction("seek=" + Math.max(0, Math.min(watching.duration() - 1, pos + delta)));
+    }
+    private static String minutes(int ms) {
+        int seconds = ms / 1000;
+        return seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
+    }
+    private void updateVideo() {
+        if (Minecraft.getInstance() == null) return;
+        var level = Minecraft.getInstance().level;
+        if (level == null) return;
+        ScreenBlockEntity anchor = level.getBlockEntity(blockEntityPos) instanceof ScreenBlockEntity screen ? screen.getAnchorEntity() : null;
+        UUID id = displayedImageId.get();
+        VideoClip clip = anchor == null || id == null || !id.equals(anchor.getImageId()) ? null : ClientImageManager.video(id);
+        if (watching != clip) {
+            watching = clip;
+            seekDelay = 0;
+            audible.set(clip != null && clip.sound());
+            videoVisible.set(clip != null);
+        }
+        if (tab.get() == Tab.SETTINGS || saveDelay > 0 || awaiting > 0) {
+            updateEditor(anchor);
+            if (clip != null && Math.round(volume.get()) != VideoAudio.level(clip, blockEntityPos)) volume.set((double)VideoAudio.level(clip, blockEntityPos));
+        }
+        if (clip == null) return;
+        VideoClock clock = anchor.playback();
+        int duration = clip.duration();
+        int at = clock.position(level.getGameTime(), duration);
+        playingVideo.set(!clock.paused && at < duration);
+        repeating.set(clock.loop);
+        rate.set(clock.speed);
+        if (!videoControl()) seekDelay = 0;
+        if (seekDelay > 0) {
+            at = (int)(progress.get() * duration / 100);
+            if (--seekDelay == 0) seekVideo(0);
+        } else {
+            followingClock = true;
+            progress.set(at * 100.0 / duration);
+            followingClock = false;
+        }
+        time.set(minutes(at) + " / " + minutes(duration));
+        sound.set(!clip.sound() ? "Silent" : VideoAudio.unavailable && VideoAudio.level(clip, blockEntityPos) > 0 ? "Retrying" :
+                VideoAudio.level(clip, blockEntityPos) == 0 ? "Muted" : VideoAudio.level(clip, blockEntityPos) + "%");
+    }
+
+    private UIComponent volumeControl() {
+        return Ui.switcher(audible)
+                .when(false, () -> Ui.text(() -> setting("silent")))
+                .when(true, () -> ScreenButton.secondaryButton(() -> Component.literal(sound.get()), () -> {
+                    if (watching != null && watching.sound()) {
+                        int percent = VideoAudio.level(watching, blockEntityPos);
+                        VideoAudio.set(watching, blockEntityPos, (percent / 25 + 1) % 5 * 25);
+                    }
+                }).small().key("video.volume").tooltip(Component.literal("Your volume only · Click to cycle 0–100%")));
+    }
+
+    private UIComponent videoControls() {
+        return Ui.switcher(editable).when(true, this::interactiveVideoControls)
+                .when(false, () -> Ui.row(Ui.text(() -> Component.literal(time.get() + "  " + rate.get() / 100.0 + "x")),
+                        volumeControl()).gap(6).justify(Justification.CENTER).align(Alignment.CENTER));
+    }
+
+    private UIComponent interactiveVideoControls() {
+        return Ui.column(
+                Ui.row(Ui.text(() -> Component.literal(time.get())),
+                        Ui.slider(progress, 0, 100).flex().key("video.seek"))
+                        .gap(6).align(Alignment.CENTER),
+                Ui.row(
+                        new ScreenIconButton(ScreenIconButton.Icon.BACK, Component.literal("Back 5 seconds"), () -> seekVideo(-5000)).enabledWhen(this::videoControl),
+                        new ScreenIconButton(() -> playingVideo.get() ? ScreenIconButton.Icon.PAUSE : ScreenIconButton.Icon.PLAY,
+                                () -> pt(playingVideo.get() ? "pause" : "play"),
+                                () -> videoAction(playingVideo.get() ? "pause" : "play")).enabledWhen(this::videoControl),
+                        new ScreenIconButton(ScreenIconButton.Icon.FORWARD, Component.literal("Forward 5 seconds"), () -> seekVideo(5000)).enabledWhen(this::videoControl),
+                        new ScreenIconButton(ScreenIconButton.Icon.STOP, pt("stop"), () -> videoAction("stop")).enabledWhen(this::videoControl),
+                        new ScreenIconButton(ScreenIconButton.Icon.RESTART, pt("restart"), () -> videoAction("restart")).enabledWhen(this::videoControl),
+                        new ScreenIconButton(() -> ScreenIconButton.Icon.REPEAT,
+                                () -> Component.literal(repeating.get() ? "Loop on" : "Play once"), () -> videoAction("loop"))
+                                .texture(() -> repeating.get() ? "loop_current" : "loop_off").enabledWhen(this::videoControl),
+                        ScreenButton.secondaryButton(() -> Component.literal(rate.get() / 100.0 + "x"), () -> videoAction("speed")).small().key("video.speed"),
+                        volumeControl()
+                ).gap(4).justify(Justification.CENTER).align(Alignment.CENTER)
+        ).gap(4).key("video.controls");
+    }
+
     private UIComponent buildGallery() {
         UIComponent searchField = Ui.textField(search)
                 .placeholder(Component.translatable("gui.simplyscreens.screen.search.placeholder").getString())
                 .maxLength(128)
+                .tooltip(Component.translatable("gui.simplyscreens.library.help"))
                 .flex();
-        ButtonWidget refresh = Ui.secondaryButton(
+        ButtonWidget refresh = ScreenButton.secondaryButton(
                 Component.translatable("gui.simplyscreens.screen.refresh"), this::refreshImageList).small();
         return Ui.column(
-                Ui.row(searchField, refresh, new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.PLUS, Component.translatable("gui.simplyscreens.screen.add_image"), () -> tab.set(Tab.IMPORT))).gap(6).align(Alignment.CENTER),
+                Ui.row(searchField, refresh, new com.nstut.simplyscreens.client.ui.ScreenIconButton(() -> com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.PLUS, () -> Component.translatable(ClientServerConfig.disableUpload() && ClientServerConfig.disableUrlDownload()
+                        ? "gui.simplyscreens.import.disabled" : "gui.simplyscreens.screen.add_image"), () -> tab.set(Tab.IMPORT))
+                        .enabledWhen(() -> !ClientServerConfig.disableUpload() || !ClientServerConfig.disableUrlDownload())).gap(6).align(Alignment.CENTER),
                 Ui.switcher(galleryState)
                         .when(GalleryState.EMPTY, this::buildEmptyGallery)
                         .when(GalleryState.NO_MATCHES, this::buildNoMatches)
@@ -624,7 +757,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private UIComponent buildNoMatches() {
         return Ui.column(
                 Ui.text(noMatchesText).wrap(),
-                Ui.secondaryButton(Component.translatable("gui.simplyscreens.screen.clear_search"), () -> search.set("")).small()
+                ScreenButton.secondaryButton(Component.translatable("gui.simplyscreens.screen.clear_search"), () -> search.set("")).small()
         ).gap(6);
     }
 
@@ -648,12 +781,12 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             actions.child(Ui.badge(Component.translatable("gui.simplyscreens.gallery.selected"), Badge.Variant.NEUTRAL));
         }
         if (!row.displayed()) {
-            actions.child(Ui.confirmButton(Component.translatable("gui.simplyscreens.screen.select"),
+            actions.child(ScreenButton.confirmButton(Component.translatable("gui.simplyscreens.screen.select"),
                     () -> selectImage(image.imageId())).small());
         }
-        actions.child(Ui.destructiveButton(Component.translatable("gui.simplyscreens.screen.remove"),
+        actions.child(ScreenButton.destructiveButton(Component.translatable("gui.simplyscreens.screen.remove"),
                 () -> confirmRemove(image)).small());
-        actions.child(new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.MORE, pt("slide_actions"), () -> galleryPlaylistActions(image.imageId())).enabledWhen(this::canControlPlaylist));
+        actions.child(new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.MORE, pt("slide_actions"), () -> galleryPlaylistActions(image.imageId())).enabledWhen(() -> owned.contains(image.imageId()) || canControlPlaylist()));
         IconWidget thumbnail = IconWidget.custom(30,
                 graphics -> ClientImageManager.renderThumbnail(graphics, image.imageId(), 30));
         UIComponent label = Ui.column(
@@ -666,40 +799,253 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         return card;
     }
 
-    private UIComponent buildPersonalSettings() {
-        Component help = Component.translatable("gui.simplyscreens.personal.view_distance.help");
-        return Ui.card(Ui.column(
-            Ui.heading(Component.translatable("gui.simplyscreens.personal.title")),
-            Ui.text(Component.translatable("gui.simplyscreens.personal.scope")).wrap(),
-            Ui.row(Ui.text(Component.translatable("gui.simplyscreens.personal.view_distance")).wrap().flex().tooltip(help),
-                Ui.text(() -> Component.literal(Math.round(personalViewDistance.get()) + " blocks")).tooltip(help)).gap(6).align(Alignment.CENTER),
-            Ui.slider(personalViewDistance, 8, 512).fillWidth().tooltip(help).key("settings.view_distance")
-        ).gap(6)).outlined(true).padding(10).key("settings.personal");
+    private final Signal<Integer> section = Signals.of(0);
+    private final Signal<String> fit = Signals.of("contain");
+    private final Signal<Double> brightness = Signals.of(100.0);
+    private final Signal<Double> opacity = Signals.of(100.0);
+    private final Signal<Double> zoom = Signals.of(100.0);
+    private final Signal<Double> horizontal = Signals.of(50.0);
+    private final Signal<Double> vertical = Signals.of(50.0);
+    private final Signal<Double> volume = Signals.of(0.0);
+    private final Signal<Boolean> freeze = Signals.of(false);
+    private final Signal<Boolean> position = Signals.of(false);
+    private final Signal<Boolean> advanced = Signals.of(false);
+    private final Signal<Boolean> audible = Signals.of(false);
+    private final Signal<Boolean> editable = Signals.of(false);
+    private final Signal<String> linked = Signals.of("");
+    private final Computed<Boolean> connected = Signals.computed(() -> !linked.get().isEmpty());
+    private final Signal<String> saveState = Signals.of("auto");
+    private final Computed<Boolean> settingsOpen = Signals.computed(() -> tab.get() == Tab.SETTINGS);
+    private final Computed<Boolean> movable = Signals.computed(() -> !"stretch".equals(fit.get()) || Math.round(zoom.get()) > 100);
+    private DisplayLayout draft = DisplayLayout.DEFAULT;
+    private String received = "";
+    private int saveDelay, awaiting;
+    private boolean loading;
+
+    private static Component setting(String key, Object... args) {
+        return Component.translatable("gui.simplyscreens.settings." + key, args);
     }
 
+    private void bindEditor() {
+        fit.subscribe(v -> changed());
+        freeze.subscribe(v -> changed());
+        caption.subscribe(v -> changed());
+        for (Signal<Double> slider : List.of(brightness, opacity, zoom, horizontal, vertical))
+            slider.subscribe(v -> changed());
+        volume.subscribe(v -> {
+            if (watching != null && watching.sound() && VideoAudio.level(watching, blockEntityPos) != Math.round(v))
+                VideoAudio.set(watching, blockEntityPos, (int)Math.round(v));
+        });
+    }
+
+    private void loadDraft(DisplayLayout layout) {
+        loading = true;
+        try {
+            draft = layout;
+            fit.set(layout.fit);
+            brightness.set((double)layout.light);
+            opacity.set((double)layout.alpha);
+            zoom.set((double)layout.zoom);
+            horizontal.set((double)layout.horizontal);
+            vertical.set((double)layout.vertical);
+            freeze.set(layout.paused);
+            caption.set(layout.caption);
+            format.set(layout.spec);
+        } finally { loading = false; }
+    }
+
+    private void changed() {
+        if (loading) return;
+        String spec = fit.get() + " " + Math.round(brightness.get()) + " " + Math.round(opacity.get())
+                + " " + Math.round(zoom.get()) + " " + Math.round(horizontal.get()) + " " + Math.round(vertical.get())
+                + (freeze.get() ? " pause" : "");
+        try {
+            draft = draft.format(spec).field("caption", caption.get());
+            format.set(spec);
+            saveDelay = 7;
+            saveState.set("saving");
+        } catch (IllegalArgumentException invalid) {
+            saveDelay = 0;
+            saveState.set("invalid");
+        }
+    }
+
+    private void saveDraft() {
+        if (saveDelay == 0) return;
+        saveDelay = 0;
+        if (!videoControl() || !hasAnchor()) {
+            saveState.set("failed");
+            return;
+        }
+        PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "edit", draft.editValue()));
+        awaiting = 80;
+    }
+
+    private void updateEditor(ScreenBlockEntity anchor) {
+        editable.set(videoControl());
+        if (saveDelay > 1) { --saveDelay; return; }
+        if (saveDelay == 1) saveDraft();
+        if (anchor == null || "invalid".equals(saveState.get())) return;
+        DisplayLayout current = anchor.displayLayout();
+        if (current == null) current = anchor.isMaintainAspectRatio() ? DisplayLayout.DEFAULT : STRETCHED;
+        String key = current.cacheKey();
+        if (awaiting > 0) {
+            if (current.editValue().equals(draft.editValue())) {
+                awaiting = 0;
+                saveState.set("saved");
+            } else if (--awaiting > 0) return;
+            else {
+                saveState.set("failed");
+                received = "";
+            }
+        }
+        if (!key.equals(received)) {
+            received = key;
+            loadDraft(current);
+        }
+    }
+
+    private static final DisplayLayout STRETCHED = new DisplayLayout("stretch 100 100 100 50 50", "");
+
+    private UIComponent slider(String name, Signal<Double> value, int min, int max, int reset) {
+        Component label = setting(name);
+        Component help = "distance".equals(name) ? Component.translatable("gui.simplyscreens.personal.view_distance.help") : label;
+        String key = "distance".equals(name) ? "view_distance" : name;
+        return Ui.row(Ui.text(label).width(65),
+                Ui.slider(value, min, max).flex().tooltip(help).key("settings." + key),
+                Ui.text(() -> Component.literal(Math.round(value.get()) + ("distance".equals(name) ? " blocks" : "%")))
+                        .width("distance".equals(name) ? 61 : 28),
+                ScreenButton.secondaryButton(setting("reset"), () -> value.set((double)reset)).small()
+                        .tooltip(setting("restore", label, reset)).key("settings.reset_" + name)
+        ).gap(5).align(Alignment.CENTER);
+    }
+
+    private UIComponent buildPersonalSettings() {
+        return Ui.column(Ui.heading(setting("device")), Ui.text(setting("local")).wrap(),
+                slider("distance", personalViewDistance, 8, 512, 64), Ui.divider(),
+                Ui.heading(setting("audio")),
+                Ui.switcher(audible).when(true, () -> Ui.column(slider("volume", volume, 0, 100, 0),
+                        Ui.text(setting("volume_help")).wrap()).gap(5))
+                        .when(false, () -> Ui.text(() -> setting(videoVisible.get() ? "silent" : "no_video")).wrap())
+        ).gap(5).key("settings.personal");
+    }
+
+    // A native edit box scrolls to the end before it knows its laid-out width.
+    private com.nstut.openui.controls.TextField editorField(Signal<String> value) {
+        var field = Ui.textField(value);
+        if (!value.get().isEmpty()) {
+            field.getEditBox().setCursorPosition(0);
+            field.getEditBox().setHighlightPos(0);
+        }
+        return field;
+    }
+
+    private UIComponent buildLinking() {
+        return Ui.column(Ui.text(() -> linked.get().isEmpty() ? setting("independent") : setting("linked", linked.get())).wrap(),
+                Ui.text(setting("link_help")).wrap(),
+                Ui.switcher(accessManager).when(true, () -> Ui.column(
+                        Ui.row(editorField(screenId).placeholder(setting("id").getString())
+                                        .maxLength(ScreenRegistryHelper.MAX_SCREEN_ID_LENGTH).flex().key("settings.id"),
+                                ScreenButton.confirmButton(Component.translatable("gui.simplyscreens.screen.link"), this::onLinkScreenId)
+                                        .small().key("settings.link"),
+                                Ui.switcher(connected).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(setting("unlink"), () -> linkScreenId("")).small()
+                                        .key("settings.unlink"))).gap(5).align(Alignment.CENTER),
+                        Ui.text(setting("id_help")).wrap(),
+                        Ui.switcher(connected).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(() -> accessText("override",
+                                Component.translatable(localOverride.get() ? "options.on" : "options.off")),
+                                () -> accessAction("OVERRIDE", Boolean.toString(!localOverride.get()))).small()
+                                .tooltip(accessText("override.help")))).gap(7))
+                        .when(false, () -> Ui.text(setting("manager")).wrap())
+        ).gap(7);
+    }
+
+    public void smokeSettingsSection(int index) { section.set(index); }
+
     private UIComponent buildSettings() {
-        UIComponent idField = Ui.textField(screenId)
-                .placeholder(Component.translatable("gui.simplyscreens.screen.id.placeholder").getString())
-                .maxLength(ScreenRegistryHelper.MAX_SCREEN_ID_LENGTH)
-                .tooltip(Component.translatable("gui.simplyscreens.screen.id.tooltip")).flex();
-        UIComponent link = Ui.confirmButton(
-                Component.translatable("gui.simplyscreens.screen.link"), this::onLinkScreenId)
-                .tooltip(Component.translatable("gui.simplyscreens.screen.link.tooltip"));
-        Card card = Ui.card().outlined(true).padding(12);
-        card.addChild(Ui.column(
-                Ui.text(Component.translatable("gui.simplyscreens.screen.id.label")),
-                Ui.row(idField, link).gap(6).align(Alignment.CENTER),
-                Ui.divider(),
-                Ui.row(
-                        Ui.toggle(maintainAspectRatio).tooltip(Component.translatable("gui.simplyscreens.screen.maintain_aspect.tooltip")),
-                        Ui.text(Component.translatable("gui.simplyscreens.screen.maintain_aspect"))
-                                .tooltip(Component.translatable("gui.simplyscreens.screen.maintain_aspect.tooltip"))
-                ).gap(7).align(Alignment.CENTER),
-                Ui.text(Component.translatable("gui.simplyscreens.screen.maintain_aspect.help"))
-                        .wrap()
-                        .maxLines(3)
-        ).gap(8).child(Ui.divider()).child(buildAccess()));
-        return Ui.scroll(Ui.column(buildPersonalSettings(), card).gap(10)).key("settings.content");
+        return Ui.column(Ui.tabs(section).tab(0, setting("display")).tab(1, setting("linking"))
+                        .tab(2, accessText("title")).tab(3, setting("personal")).key("settings.sections"),
+                Ui.switcher(section)
+                        .when(0, this::buildDisplay)
+                        .when(1, () -> settingsScroll(buildLinking()))
+                        .when(2, () -> settingsScroll(buildAccess()))
+                        .when(3, () -> settingsScroll(buildPersonalSettings())).flex()
+        ).gap(6);
+    }
+
+    private UIComponent settingsScroll(UIComponent body) {
+        return Ui.scroll(Ui.column(body)).key("settings.content");
+    }
+
+    private com.nstut.openui.controls.ScrollView displayScroll;
+
+    private void expand(Signal<Boolean> target) {
+        boolean open = !target.get();
+        position.set(open && target == position);
+        advanced.set(open && target == advanced);
+        if (!advanced.get()) format.set(draft.spec);
+        // The scroll view clamps to the new content height during its next layout.
+        if (displayScroll != null) displayScroll.scrollTo(open ? Integer.MAX_VALUE : 0);
+    }
+
+    private UIComponent buildDisplay() {
+        int size = width >= 560 ? 96 : width < 380 ? 54 : 68;
+        UIComponent preview = Ui.column(Ui.text(() -> setting(displayedImageId.get() == null ? "empty" : "preview")),
+                IconWidget.custom(size, graphics -> {
+                    var client = Minecraft.getInstance();
+                    graphics.fill(0, 0, size, size, 0xff111114);
+                    if (client == null || client.level == null || displayedImageId.get() == null) return;
+                    if (!(client.level.getBlockEntity(blockEntityPos) instanceof ScreenBlockEntity screen)) return;
+                    var anchor = screen.getAnchorEntity();
+                    if (anchor == null) return;
+                    UUID id = ClientImageManager.display(displayedImageId.get(), draft, anchor.getScreenWidth(),
+                            anchor.getScreenHeight(), client.level.getGameTime(), 0, anchor.playback(), anchor.getBlockPos().asLong());
+                    if (id != null) ClientImageManager.renderThumbnail(graphics, id, size);
+                }), Ui.text(() -> setting(saveState.get())).wrap()
+        ).gap(5).align(Alignment.CENTER).width(size);
+        UIComponent controls = Ui.switcher(editable).when(true, this::buildFormat)
+                .when(false, () -> Ui.text(setting("readonly")).wrap());
+        displayScroll = Ui.scroll(Ui.column(controls));
+        return Ui.row(preview, displayScroll.key("settings.content").flex()).gap(10);
+    }
+
+    private UIComponent buildFormat() {
+        return Ui.column(
+                Ui.tabs(fit).tab("contain", setting("fit")).tab("cover", setting("fill"))
+                        .tab("stretch", setting("stretch")).key("settings.fit"),
+                Ui.text(() -> setting(fit.get() + "_help")).wrap(),
+                slider("brightness", brightness, 0, 100, 100),
+                slider("opacity", opacity, 0, 100, 100),
+                slider("zoom", zoom, 100, 400, 100),
+                Ui.row(Ui.text(setting("freeze")).flex(), Ui.toggle(freeze).key("settings.freeze")).align(Alignment.CENTER),
+                Ui.row(Ui.text(setting("caption")).width(65),
+                        editorField(caption).placeholder(setting("placeholder").getString()).maxLength(96).flex()
+                                .key("settings.caption")).gap(5).align(Alignment.CENTER),
+                Ui.row(Ui.switcher(movable).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(
+                                () -> setting(position.get() ? "center_hide" : "position"), () -> expand(position))
+                                .small().key("settings.position")),
+                        ScreenButton.secondaryButton(() -> setting(advanced.get() ? "hide" : "advanced"),
+                                () -> expand(advanced)).small().key("settings.advanced"),
+                        ScreenButton.secondaryButton(setting("defaults"), () -> {
+                            loadDraft(draft.format(DisplayLayout.DEFAULT.spec).field("caption", ""));
+                            changed();
+                        }).small().key("settings.defaults")).gap(6),
+                Ui.switcher(movable).when(false, Ui::column).when(true, () -> Ui.switcher(position).when(false, Ui::column).when(true, () -> Ui.column(
+                        slider("horizontal", horizontal, 0, 100, 50),
+                        slider("vertical", vertical, 0, 100, 50)).gap(4))),
+                Ui.switcher(advanced).when(false, Ui::column).when(true, () -> Ui.column(
+                        Ui.text(Component.translatable("gui.simplyscreens.format.help")).wrap(),
+                        Ui.row(editorField(format).maxLength(64).flex(),
+                                ScreenButton.confirmButton(Component.translatable("gui.simplyscreens.format"), () -> {
+                                    try {
+                                        loadDraft(draft.format(format.get().trim()));
+                                        changed();
+                                    } catch (IllegalArgumentException invalid) {
+                                        showError(Component.translatable("gui.simplyscreens.format.help"));
+                                    }
+                                }).small()).gap(4),
+                        Ui.text(() -> Minecraft.getInstance() == null ? Component.empty()
+                                : Component.literal(ClientImageManager.diagnostics(displayedImageId.get()))).wrap()).gap(5))
+        ).gap(3);
     }
 
     private UIComponent buildImport() {
@@ -708,7 +1054,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             content.child(Ui.card(Ui.column(
                     Ui.heading(Component.translatable("gui.simplyscreens.import.computer")),
                     Ui.text(Component.translatable("gui.simplyscreens.import.computer.help")).wrap().maxLines(3),
-                    Ui.confirmButton(Component.translatable("gui.simplyscreens.screen.upload"), this::onUploadFromComputer)
+                    ScreenButton.confirmButton(Component.translatable("gui.simplyscreens.screen.upload"), this::onUploadFromComputer)
             ).gap(6)).outlined(true).padding(12));
         }
         if (!ClientServerConfig.disableUrlDownload()) {
@@ -718,7 +1064,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                             .placeholder(Component.translatable("gui.simplyscreens.screen.url.placeholder").getString())
                             .maxLength(2048)
                             .fillWidth(),
-                    Ui.secondaryButton(Component.translatable("gui.simplyscreens.screen.url.load"), this::onDownloadFromUrl)
+                    ScreenButton.secondaryButton(Component.translatable("gui.simplyscreens.screen.url.load"), this::onDownloadFromUrl)
             ).gap(6)).outlined(true).padding(12));
         }
         if (ClientServerConfig.disableUpload() && ClientServerConfig.disableUrlDownload()) {
@@ -743,6 +1089,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             showError(Component.translatable("gui.simplyscreens.screen.id.error.invalid"));
             return;
         }
+        if (normalized.isEmpty()) { showError(setting("need_id")); return; }
         linkScreenId(normalized);
     }
 
@@ -755,9 +1102,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void confirmRemove(ImageEntry image) {
         Card dialog = Ui.card().elevated(true).outlined(true).padding(14);
         OverlayHandle[] handle = { null };
-        ButtonWidget cancel = Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"),
+        ButtonWidget cancel = ScreenButton.cancelButton(Component.translatable("gui.simplyscreens.cancel"),
                 () -> { if (handle[0] != null) handle[0].close(); });
-        ButtonWidget remove = Ui.destructiveButton(Component.translatable("gui.simplyscreens.screen.remove"), () -> {
+        ButtonWidget remove = ScreenButton.destructiveButton(Component.translatable("gui.simplyscreens.screen.remove"), () -> {
             if (handle[0] != null) handle[0].close();
             PacketRegistries.sendToServer(new RemoveImageC2SPacket(image.imageId()));
             status.set(Component.translatable("gui.simplyscreens.status.removing", image.displayName()));
@@ -775,7 +1122,10 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     private void onUploadFromComputer() {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            PointerBuffer filters = stack.mallocPointer(3);
+            PointerBuffer filters = stack.mallocPointer(6);
+            filters.put(stack.UTF8("*.mp4"));
+            filters.put(stack.UTF8("*.gif"));
+            filters.put(stack.UTF8("*.apng"));
             filters.put(stack.UTF8("*.png"));
             filters.put(stack.UTF8("*.jpg"));
             filters.put(stack.UTF8("*.jpeg"));
@@ -794,6 +1144,99 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private void uploadFile(Path path) {
+        String name = path.getFileName().toString();
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".mp4")) {
+            sendFile(path, name, false);
+            return;
+        }
+        prepareVideo(path, false);
+    }
+
+    private boolean videoBusy;
+    private void prepareVideo(Path path, boolean install) {
+        Object peer = Minecraft.getInstance().getConnection();
+        if (peer == null || videoBusy) return;
+        videoBusy = true;
+        String name = path.getFileName().toString();
+        Path game = Minecraft.getInstance().gameDirectory.toPath();
+        int budget = ClientServerConfig.maxUploadSize();
+        tab.set(Tab.GALLERY);
+        status.set(Component.translatable(install ? "gui.simplyscreens.video.install" : "gui.simplyscreens.video.preparing"));
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                Path executable;
+                try {
+                    executable = install ? VideoTools.install(game, percent -> Minecraft.getInstance().execute(() -> {
+                        if (currentImport(peer)) status.set(Component.translatable("gui.simplyscreens.video.progress", percent));
+                    })) : VideoTools.find(game);
+                } catch (java.io.IOException | RuntimeException failure) {
+                    SimplyScreens.LOGGER.warn("MP4 setup failed", failure);
+                    Minecraft.getInstance().execute(() -> {
+                        videoBusy = false;
+                        if (currentImport(peer)) offerVideoSetup(path, true);
+                    });
+                    return;
+                }
+                if (executable == null) {
+                    Minecraft.getInstance().execute(() -> {
+                        videoBusy = false;
+                        if (currentImport(peer)) offerVideoSetup(path, false);
+                    });
+                    return;
+                }
+                if (install) Minecraft.getInstance().execute(() -> {
+                    if (currentImport(peer)) status.set(Component.translatable("gui.simplyscreens.video.preparing"));
+                });
+                Path prepared = com.nstut.simplyscreens.helpers.Mp4Import.prepare(path, budget, executable);
+                Minecraft.getInstance().execute(() -> {
+                    videoBusy = false;
+                    if (currentImport(peer)) sendFile(prepared, name.length() > 128 ? name.substring(0, 124) + ".mp4" : name, true);
+                    else discardClip(prepared);
+                });
+            } catch (java.io.IOException | RuntimeException error) {
+                Minecraft.getInstance().execute(() -> {
+                    videoBusy = false;
+                    if (!currentImport(peer)) return;
+                    showError(Component.literal("MP4: " + error.getMessage()));
+                });
+            }
+        });
+    }
+
+    private boolean currentImport(Object peer) {
+        return Minecraft.getInstance().getConnection() == peer && Minecraft.getInstance().screen == this;
+    }
+
+    private void offerVideoSetup(Path path, boolean retry) {
+        status.set(Component.empty());
+        int size = VideoTools.downloadMiB();
+        if (size == 0) {
+            showError(Component.translatable("gui.simplyscreens.video.unsupported"));
+            return;
+        }
+        Card dialog = Ui.card().elevated(true).outlined(true).padding(12);
+        OverlayHandle[] handle = { null };
+        dialog.addChild(Ui.column(
+                Ui.heading(Component.translatable(retry ? "gui.simplyscreens.video.failed" : "gui.simplyscreens.video.enable")),
+                Ui.text(Component.translatable(retry ? "gui.simplyscreens.video.retry_help" : "gui.simplyscreens.video.help", size)).wrap(),
+                Ui.row(ScreenButton.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> handle[0].close()),
+                        ScreenButton.confirmButton(Component.translatable(retry ? "gui.simplyscreens.video.retry" : "gui.simplyscreens.video.install"),
+                                () -> {
+                                    handle[0].close();
+                                    prepareVideo(path, true);
+                                }).key("video.install")).gap(6).justify(Justification.CENTER)
+        ).gap(8));
+        dialog.width(Math.min(300, Math.max(180, width - 40)));
+        handle[0] = Dialog.show(uiRuntime().overlays(), dialog);
+    }
+
+    private static void discardClip(Path path) {
+        try { Files.deleteIfExists(path); }
+        catch (java.io.IOException failed) { SimplyScreens.LOGGER.warn("Could not remove temporary clip", failed); }
+    }
+
+    private void sendFile(Path path, String name, boolean temporary) {
+        boolean started = false;
         try {
             long fileSize = Files.size(path);
             if (fileSize <= 0 || fileSize > ClientServerConfig.maxUploadSize()) {
@@ -807,25 +1250,35 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             boolean admitted = com.nstut.packetweave.api.OutboundTransfers.shared().start(peer, transactionId, path,
                     ClientServerConfig.maxUploadSize(), Minecraft.getInstance()::execute, (index, total, chunk) -> {
                         if (Minecraft.getInstance().getConnection() != peer) throw new java.io.IOException("Connection changed");
+                        if (temporary) status.set(Component.literal(index + 1 == total ? "Finishing MP4 upload…"
+                                : "Uploading MP4 · " + ((index + 1) * 100 / total) + "%"));
                         PacketRegistries.sendToServer(new UploadImageChunkC2SPacket(blockEntityPos, transactionId, index, total,
-                                chunk, index == 0 ? path.getFileName().toString() : null));
+                                chunk, index == 0 ? name : null));
                     }, failure -> {
+                        if (temporary) discardClip(path);
                         if (failure != null) Minecraft.getInstance().execute(() -> {
                             if (Minecraft.getInstance().getConnection() == peer)
                                 showError(Component.literal("Image upload failed or timed out. Please retry."));
                         });
                     });
+            started = admitted;
             if (!admitted) { showError(Component.literal("Other media transfers are busy. Please retry.")); return; }
             tab.set(Tab.GALLERY);
             status.set(Component.translatable("gui.simplyscreens.status.uploading"));
         } catch (java.io.IOException | SecurityException exception) {
             SimplyScreens.LOGGER.error("Failed to read image file", exception);
             showError(Component.translatable("gui.simplyscreens.screen.upload.error.read"));
+        } finally {
+            if (temporary && !started) discardClip(path);
         }
     }
 
     private void onDownloadFromUrl() {
         String url = imageUrl.get().trim();
+        if (ImageImportSupport.fileNameFromUrl(url).toLowerCase(Locale.ROOT).endsWith(".mp4")) {
+            showError(Component.literal("For MP4, choose From computer. URLs support images only."));
+            return;
+        }
         if (!ImageImportSupport.isHttpUrl(url)) {
             showError(Component.translatable("gui.simplyscreens.screen.url.error.invalid"));
             return;
@@ -849,6 +1302,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (displayed == null) return Component.translatable("gui.simplyscreens.gallery.none_displayed");
         for (ImageEntry image : images.get()) {
             if (image.imageId().equals(displayed)) {
+                if (image.displayName().startsWith("MP4  ·  ") && ClientImageManager.video(displayed) == null)
+                    return Component.literal("Buffering " + image.displayName().substring(8) + " · " + ClientImageManager.videoProgress(displayed) + "%");
                 return Component.translatable("gui.simplyscreens.gallery.now_displaying", image.displayName());
             }
         }
@@ -862,30 +1317,31 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private void fetchDataFromBlockEntity() {
-        applyingRemoteState = true;
-        try {
-            if (Minecraft.getInstance().level == null) return;
-            BlockEntity blockEntity = Minecraft.getInstance().level.getBlockEntity(blockEntityPos);
-            if (blockEntity instanceof ScreenBlockEntity screen) {
-                ScreenBlockEntity anchor = screen.getAnchorEntity();
-                if (anchor != null) {
-                    displayedImageId.set(anchor.getImageId());
-                    selectedImageId.set(anchor.getImageId());
-                    screenId.set(anchor.getScreenId() != null ? anchor.getScreenId() : "");
-                    maintainAspectRatio.set(anchor.isMaintainAspectRatio());
-                }
+        if (Minecraft.getInstance().level == null) return;
+        BlockEntity blockEntity = Minecraft.getInstance().level.getBlockEntity(blockEntityPos);
+        if (blockEntity instanceof ScreenBlockEntity screen) {
+            ScreenBlockEntity anchor = screen.getAnchorEntity();
+            if (anchor != null) {
+                displayedImageId.set(anchor.getImageId());
+                selectedImageId.set(anchor.getImageId());
+                screenId.set(anchor.getScreenId() != null ? anchor.getScreenId() : "");
+                linked.set(screenId.get());
+                updateEditor(anchor);
             }
-        } finally {
-            applyingRemoteState = false;
         }
     }
 
+    private final java.util.Set<UUID> owned = new java.util.HashSet<>();
     public void updateImageList(List<ImageMetadata> metadata) {
+        owned.clear();
         List<ImageEntry> next = new ArrayList<>();
         if (metadata != null) {
             for (ImageMetadata image : metadata) {
                 try {
-                    next.add(new ImageEntry(image.getName(), UUID.fromString(image.getId())));
+                    UUID id = UUID.fromString(image.getId());
+                    if (image.getOwnerUUID() != null && Minecraft.getInstance() != null && Minecraft.getInstance().player != null
+                            && image.getOwnerUUID().equals(Minecraft.getInstance().player.getUUID().toString())) owned.add(id);
+                    next.add(new ImageEntry(("ssv".equals(image.getExtension()) ? "MP4  ·  " : "") + image.description(), id));
                 } catch (IllegalArgumentException ignored) {
                 }
             }
@@ -917,20 +1373,19 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     public void updateScreenState(UUID imageId, boolean maintainAspectRatio, String screenId) {
         if (!java.util.Objects.equals(displayedImageId.get(), imageId) || !java.util.Objects.equals(this.screenId.get(), screenId))
             playlistDirty = true;
-        applyingRemoteState = true;
-        try {
-            displayedImageId.set(imageId);
-            selectedImageId.set(imageId);
-            this.maintainAspectRatio.set(maintainAspectRatio);
-            this.screenId.set(screenId != null ? screenId : "");
-        } finally {
-            applyingRemoteState = false;
-        }
+        displayedImageId.set(imageId);
+        selectedImageId.set(imageId);
+        String id = screenId != null ? screenId : "";
+        if (!id.equals(linked.get())) this.screenId.set(id);
+        linked.set(id);
     }
 
     @Override
     public void removed() {
-        aspectSubscription.close();
+        saveDraft();
+        settingsOpen.close();
+        movable.close();
+        connected.close();
         displaySubscription.close();
         settingsSubscription.close();
         statusVisible.close();

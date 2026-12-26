@@ -1,4 +1,5 @@
 import copy
+import os
 import json
 from unittest.mock import patch
 import shutil
@@ -18,9 +19,11 @@ class RequestedVisualTest(unittest.TestCase):
     def test_standalone_commands_keep_native_paths_and_explicit_dependencies(self):
         result=runner.command(Path('/stage'),'fabric-26.2','classes',
             {'openui':Path('/deps/openui.jar'),'packetweave':Path('/deps/pw.jar')})
-        self.assertEqual('/stage/fabric-26.2/gradlew',result[0])
-        self.assertIn('/stage/fabric-26.2',result)
-        self.assertIn('-PopenuiJar=/deps/openui.jar',result)
+        project = Path('/stage/fabric-26.2')
+        wrapper = 'gradlew.bat' if os.name == 'nt' else 'gradlew'
+        self.assertEqual(str(project / wrapper), result[0])
+        self.assertIn(str(project), result)
+        self.assertIn('-PopenuiJar=' + str(Path('/deps/openui.jar')), result)
         self.assertFalse(any(arg.startswith('-PpacketweaveSource=') for arg in result))
     def test_shared_driver_instrumentation_is_native_and_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

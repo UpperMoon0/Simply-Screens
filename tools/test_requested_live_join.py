@@ -108,7 +108,9 @@ class RequestedLiveJoinTest(unittest.TestCase):
         self.assertNotIn('LWJGL_DISABLE_XRANDR',build+(root/'tools/requested_live_join.py').read_text())
     def test_commands_use_native_project_wrapper_and_bounded_workers(self):
         command=live.command(Path('/project/fabric-26.2'),'runLiveJoinTestServer')
-        self.assertEqual('/project/fabric-26.2/gradlew',command[0]);self.assertIn('--max-workers=2',command)
+        wrapper = 'gradlew.bat' if os.name == 'nt' else 'gradlew'
+        self.assertEqual(str(Path('/project/fabric-26.2') / wrapper), command[0])
+        self.assertIn('--max-workers=2', command)
         self.assertNotIn(':fabric-26.2:runLiveJoinTestServer',command)
     def test_native_acceptance_rejects_stale_warning_suppression_without_mutation(self):
         with tempfile.TemporaryDirectory() as tmp:

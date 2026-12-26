@@ -32,6 +32,76 @@ public final class ScreenApi {
                               UUID selectedImage, int width, int height, boolean localOverride) { }
     private ScreenApi() { }
 
+    private static PresentationClock programs;
+    public static void loadPrograms(java.nio.file.Path root) {
+        programs = null;
+        try { programs = new PresentationClock(root); }
+        catch (java.io.IOException | IllegalArgumentException invalid) {
+            com.nstut.simplyscreens.SimplyScreens.LOGGER.warn("Cannot load screen programs");
+        }
+    }
+
+    public static boolean program(ServerPlayer player, String key, String settings) {
+        if (programs == null || player == null || !key.startsWith("network/")) return false;
+        var state = ScreenRegistry.networks().snapshot(key);
+        if (state == null || !player.getUUID().equals(state.owner())) return false;
+        try {
+            programs.configure(key, player.getUUID(), settings, player.level().getGameTime());
+            return true;
+        } catch (java.io.IOException | IllegalArgumentException invalid) { return false; }
+    }
+
+    public static void tickPrograms(MinecraftServer server) {
+        if (programs == null || programs.isEmpty() || server.overworld() == null || server.getTickCount() % 10 != 0) return;
+        programs.tick(server.overworld().getDayTime(), server.overworld().getGameTime(), (key, owner, media) -> {
+            var state = ScreenRegistry.networks().snapshot(key);
+            if (state == null || !owner.equals(state.owner())) return false;
+            Actor caller = new Actor(owner, false);
+            boolean playlist = media.startsWith("playlist/");
+            boolean ok = playlist
+                    ? control().play(caller, key, owner, UUID.fromString(media.substring(9)), id -> canUseImage(server, caller, id))
+                    : control().select(caller, key, "blank".equals(media) ? null : UUID.fromString(media), id -> canUseImage(server, caller, id));
+            if (ok) {
+                if (playlist) ScreenPlaylistRuntime.reconcile(key);
+                else ScreenAccessService.refreshLoadedContent(key);
+            }
+            return ok;
+        });
+    }
+
+    public static boolean configureDisplay(ServerPlayer player, net.minecraft.core.BlockPos pos, String operation, String value) {
+        if (player == null || !player.level().getServer().isSameThread()) return false;
+        ScreenBlockEntity screen = com.nstut.simplyscreens.helpers.ScreenPacketSecurity.nearby(player, pos);
+        if (screen == null || !ScreenAccessService.allowed(player, screen,
+                com.nstut.simplyscreens.ScreenNetworkService.Permission.CONTROL)) return false;
+        com.nstut.simplyscreens.helpers.DisplayLayout old = screen.displayLayout();
+        if (old == null) old = com.nstut.simplyscreens.helpers.DisplayLayout.DEFAULT;
+        try {
+            if ("video".equals(operation)) {
+                java.util.UUID media = screen.getResolvedImageId();
+                if (media == null || value == null || !value.startsWith(media.toString() + ":")) return false;
+                var info = com.nstut.simplyscreens.helpers.ServerImageManager.getImageMetadata(player.level().getServer(), media);
+                return info != null && "ssv".equals(info.getExtension()) && screen.controlVideo(value.substring(37), info.videoMillis());
+            }
+            if ("edit".equals(operation)) {
+                var next = old.applyEdit(value);
+                // Recheck distance and permissions if a final edit arrives during the cooldown.
+                return screen.editLayout(next, () -> {
+                    if (com.nstut.simplyscreens.helpers.ScreenPacketSecurity.nearby(player, pos) == screen)
+                        configureDisplay(player, pos, operation, value);
+                });
+            }
+            if ("reset".equals(operation)) return screen.configureLayout(null);
+            if ("overlay".equals(operation) && value != null) {
+                return screen.configureLayout(old.withOverlay("-".equals(value) ? "" : value));
+            }
+            if ("caption".equals(operation) || "title".equals(operation) || "panel".equals(operation) || "status".equals(operation))
+                return screen.configureLayout(old.field(operation, "-".equals(value) ? "" : value));
+            if ("format".equals(operation)) return screen.configureLayout(old.format(value));
+        } catch (IllegalArgumentException invalid) { return false; }
+        return false;
+    }
+
     public static String networkKey(String id) {
         return ScreenNetworkService.network(id);
     }
@@ -56,7 +126,7 @@ public final class ScreenApi {
 
     private static boolean canReadMetadata(Actor caller, ImageMetadata image) {
         return image != null && caller != null && (caller.operator() || image.getOwnerUUID() == null
-                || caller.id() != null && image.getOwnerUUID().equals(caller.id().toString()));
+                || caller.id() != null && image.readable(caller.id().toString()));
     }
 
     static boolean canUseImage(MinecraftServer server, Actor caller, UUID id) {

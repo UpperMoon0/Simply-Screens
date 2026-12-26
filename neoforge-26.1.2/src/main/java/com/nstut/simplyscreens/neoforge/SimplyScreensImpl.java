@@ -43,8 +43,8 @@ public final class SimplyScreensImpl {
     public void onPlayerLoggedIn(PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
             PacketRegistries.sendToPlayer(player, new ServerConfigSyncS2CPacket(
-                com.nstut.simplyscreens.Config.DISABLE_UPLOAD,
-                com.nstut.simplyscreens.Config.DISABLE_URL_DOWNLOAD,
+                !com.nstut.simplyscreens.helpers.ScreenAccessService.canImport(player, false),
+                !com.nstut.simplyscreens.helpers.ScreenAccessService.canImport(player, true),
                 com.nstut.simplyscreens.Config.MAX_UPLOAD_SIZE));
         }
     }

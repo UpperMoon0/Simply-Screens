@@ -10,7 +10,7 @@ import java.nio.file.StandardCopyOption;
 public final class MediaFiles {
     private MediaFiles() { }
     public static boolean isImageExtension(String extension) {
-        return "png".equals(extension) || "jpg".equals(extension) || "jpeg".equals(extension);
+        return "ssv".equals(extension) || "gif".equals(extension) || "png".equals(extension) || "jpg".equals(extension) || "jpeg".equals(extension);
     }
     public static byte[] readBounded(java.io.InputStream input, int limit) throws IOException {
         java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
@@ -83,7 +83,13 @@ public final class MediaFiles {
         finally { Files.deleteIfExists(staged); }
     }
 
-    private static Path stage(Path destination, byte[] bytes) throws IOException {
+    static void discard(Path staged) {
+        if (staged == null) return;
+        try { Files.deleteIfExists(staged); }
+        catch (IOException ignored) { staged.toFile().deleteOnExit(); }
+    }
+
+    static Path stage(Path destination, byte[] bytes) throws IOException {
         Path parent = destination.toAbsolutePath().getParent();
         Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, ".simply-screens-", ".part");
@@ -96,7 +102,7 @@ public final class MediaFiles {
         }
     }
 
-    private static void publish(Path staged, Path destination) throws IOException {
+    static void publish(Path staged, Path destination) throws IOException {
         try { Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
         catch (AtomicMoveNotSupportedException unsupported) {
             Files.move(staged, destination, StandardCopyOption.REPLACE_EXISTING);

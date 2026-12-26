@@ -227,8 +227,9 @@ class ImageLoadScreenLayoutTest {
         }
     }
 
-    @Test void settingsScrollbarCanBeDraggedOutsideThePanelAndReleased() {
-        ImageLoadScreen screen=new ImageLoadScreen(BlockPos.ZERO);screen.width=480;screen.height=270;
+    @Test void settingsScrollbarCanBeDraggedOutsideThePanelAndReleased() throws Exception {
+        ImageLoadScreen screen=ActionVisibilityTest.fixture(true);
+        screen.width=480;screen.height=270;
         screen.smokeSelectTab(3);
         UIComponent root=screen.buildUI();
         var runtime=new com.nstut.openui.runtime.UiRuntime(stubFont(),new com.nstut.openui.runtime.NativeWidgetHost() {
@@ -238,6 +239,16 @@ class ImageLoadScreenLayoutTest {
         try {
             runtime.setRoot(root);runtime.setViewport(0,0,480,270);runtime.flushFrameTasks();
             root.layoutTree(stubFont(),0,0,480,270);
+            assertNull(find(root,"video.speed"));
+            assertNotNull(find(root,"settings.brightness"));
+            var position=find(root,"settings.position");
+            assertNotNull(position);
+            int px=position.getX()+2,py=position.getY()+2;
+            assertTrue(position.mouseClicked(px,py,0));
+            position.mouseReleased(px,py,0);
+            runtime.flushFrameTasks();
+            root.layoutTree(stubFont(),0,0,480,270);
+            assertNotNull(find(root,"settings.horizontal"));
             ScrollView scroll=findScroll(root);assertNotNull(scroll);
             int x=scroll.getX()+scroll.getWidth()-1,y=scroll.getY();
             assertTrue(runtime.mouseClicked(x,y+2,0));
@@ -247,6 +258,10 @@ class ImageLoadScreenLayoutTest {
             double offset=scroll.scrollOffset();
             runtime.mouseDragged(x+40,y-40,0,0,-100);runtime.flushFrameTasks();
             assertEquals(offset,scroll.scrollOffset());
+            position.mouseClicked(position.getX()+2,position.getY()+2,0);
+            position.mouseReleased(position.getX()+2,position.getY()+2,0);
+            runtime.flushFrameTasks();
+            assertNull(find(root,"settings.horizontal"),"Closing Position must unmount the sliders");
         } finally {runtime.close();}
     }
     private static ScrollView findScroll(UIComponent node) {

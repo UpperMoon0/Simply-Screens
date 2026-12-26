@@ -21,6 +21,13 @@ public class UpdateScreenAspectRatioC2SPacket implements CustomPacketPayload {
 
     private final BlockPos pos;
     private final boolean maintainAspectRatio;
+    private String operation = "", value = "";
+
+    public UpdateScreenAspectRatioC2SPacket(BlockPos pos, String operation, String value) {
+        this(pos, true);
+        this.operation = operation;
+        this.value = value;
+    }
 
     public UpdateScreenAspectRatioC2SPacket(BlockPos pos, boolean maintainAspectRatio) {
         this.pos = pos;
@@ -30,11 +37,15 @@ public class UpdateScreenAspectRatioC2SPacket implements CustomPacketPayload {
     public UpdateScreenAspectRatioC2SPacket(RegistryFriendlyByteBuf buf) {
         pos = buf.readBlockPos();
         maintainAspectRatio = buf.readBoolean();
+        operation = buf.readUtf(12);
+        value = buf.readUtf("edit".equals(operation) ? 161 : 96);
     }
 
     public void write(RegistryFriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
         buf.writeBoolean(maintainAspectRatio);
+        buf.writeUtf(operation, 12);
+        buf.writeUtf(value, "edit".equals(operation) ? 161 : 96);
     }
 
     @Override
@@ -54,6 +65,10 @@ public class UpdateScreenAspectRatioC2SPacket implements CustomPacketPayload {
         context.queue(() -> {
             ServerPlayer player = (ServerPlayer) context.getPlayer();
             if (player == null) {
+                return;
+            }
+            if (!packet.operation.isEmpty()) {
+                com.nstut.simplyscreens.api.ScreenApi.configureDisplay(player, packet.pos, packet.operation, packet.value);
                 return;
             }
             if (!ScreenPacketSecurity.canModify(player, packet.pos)) return;

@@ -30,7 +30,7 @@ public final class ImageImportSupport {
     public static boolean isSupportedFile(String path) {
         if (path == null) return false;
         String lower = path.toLowerCase(java.util.Locale.ROOT);
-        return lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg");
+        return lower.endsWith(".mp4") || lower.endsWith(".gif") || lower.endsWith(".apng") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg");
     }
 
     public static BufferedImage decode(byte[] data) throws IOException {

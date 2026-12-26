@@ -125,6 +125,7 @@ public class ScreenBlockEntity extends BlockEntity {
         screenWidth = 1;
         screenHeight = 1;
         maintainAspectRatio = true;
+        layout = null;
         tickSinceLastUpdate = 0;
         screenLinkRegistered = false;
         needsStructureRefresh = true;
@@ -149,6 +150,8 @@ public class ScreenBlockEntity extends BlockEntity {
     public void copyDisplayIdentity(ScreenBlockEntity source) {
         // Self-synchronization during load must retain a deferred split.
         if (source == this) return;
+        layout = source.layout;
+        playback = source.playback;
         displayId = source.displayId;
         unresolvedDisplayIdentity = false;
         needsIdentityFork = false;
@@ -159,9 +162,71 @@ public class ScreenBlockEntity extends BlockEntity {
 
     private String screenId = ""; // User-defined ID for linking multiple screens to the same image
     private BlockPos anchorPos;
+    private BlockPos relocatedFrom;
     private int screenWidth = 1;
     private int screenHeight = 1;
     private boolean maintainAspectRatio = true;
+    private com.nstut.simplyscreens.helpers.DisplayLayout layout;
+    private com.nstut.simplyscreens.helpers.VideoClock playback = new com.nstut.simplyscreens.helpers.VideoClock(0);
+    private long lastVideoTick = Long.MIN_VALUE;
+    public com.nstut.simplyscreens.helpers.VideoClock playback() { return playback; }
+
+    public boolean controlVideo(String action, int duration) {
+        if (level == null || !isAnchor() || duration <= 0 || duration > 60000 || level.getGameTime() < lastVideoTick + 2) return false;
+        playback = playback.change(action, level.getGameTime(), duration);
+        lastVideoTick = level.getGameTime();
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        if (!localImageOverride) broadcastImageIdToLinkedScreens(imageId);
+        return true;
+    }
+
+    private long lastLayoutTick = Long.MIN_VALUE;
+    public com.nstut.simplyscreens.helpers.DisplayLayout displayLayout() { return layout; }
+
+    public void reloadDisplayLink() {
+        String previous = screenId;
+        restoreDisplayState();
+        if (isAnchor() && !java.util.Objects.equals(previous, screenId))
+            ScreenRegistry.updateScreenId(level, worldPosition, previous, screenId);
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        refreshAuthoritativeContent();
+    }
+
+    private boolean publicLayer(java.util.UUID id) {
+        if (!(level instanceof ServerLevel serverLevel)) return false;
+        var item = com.nstut.simplyscreens.helpers.ServerImageManager.getImageMetadata(serverLevel.getServer(), id);
+        return item != null && item.readable(null);
+    }
+
+    public void revokeOverlay(java.util.UUID id) {
+        if (layout == null || !id.equals(layout.overlayId) || !(level instanceof ServerLevel)) return;
+        layout = layout.withOverlay("");
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+    }
+
+    private Runnable pendingEdit;
+
+    public boolean editLayout(com.nstut.simplyscreens.helpers.DisplayLayout next, Runnable retry) {
+        if (level == null || !isAnchor()) return false;
+        if (level.getGameTime() >= lastLayoutTick + 5) return configureLayout(next);
+        pendingEdit = retry;
+        return true;
+    }
+
+    public boolean configureLayout(com.nstut.simplyscreens.helpers.DisplayLayout next) {
+        if (level == null || !isAnchor() || level.getGameTime() < lastLayoutTick + 5) return false;
+        if (next != null && next.overlayId != null && (layout == null || !next.overlayId.equals(layout.overlayId))
+                && !publicLayer(next.overlayId)) return false;
+        pendingEdit = null;
+        lastLayoutTick = level.getGameTime();
+        layout = next;
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        return true;
+    }
     private int tickSinceLastUpdate = 0;
     private boolean screenLinkRegistered;
     private boolean needsStructureRefresh = true;
@@ -187,7 +252,20 @@ public class ScreenBlockEntity extends BlockEntity {
 
     void reconcileAfterLoad() {
         if (level == null || level.isClientSide() || isRemoved()) return;
+        if (layout != null && layout.overlayId != null && !publicLayer(layout.overlayId))
+            revokeOverlay(layout.overlayId);
         restoreDisplayState();
+        if (relocatedFrom != null && isAnchor() && level instanceof ServerLevel serverLevel) {
+            // Keep the new address even if the previous chunk is unavailable.
+            String oldKey = anchorIdentityKey(relocatedFrom);
+            if (displayId.equals(ScreenRegistry.networks().displayAt(oldKey))) {
+                ScreenRegistry.registerDisplayAnchor(anchorIdentityKey(worldPosition), displayId);
+                var oldChunk = serverLevel.getChunkSource().getChunkNow(relocatedFrom.getX() >> 4, relocatedFrom.getZ() >> 4);
+                if (oldChunk != null && oldChunk.getBlockEntity(relocatedFrom) == null && oldChunk.getBlockState(relocatedFrom).isAir())
+                    ScreenRegistry.networks().forgetAnchor(oldKey, displayId);
+            }
+            relocatedFrom = null;
+        }
         com.nstut.simplyscreens.helpers.ScreenAccessService.state(this);
         if (isAnchor()) {
             var authoritative = ScreenRegistry.networks().snapshot(accessKey());
@@ -305,6 +383,15 @@ public class ScreenBlockEntity extends BlockEntity {
         if (screenId != null && !screenId.isEmpty()) {
             tag.putString("screenId", screenId);
         }
+        tag.putString("videoClock", playback.save());
+        if (layout != null) {
+            tag.putString("layout", layout.spec);
+            tag.putString("caption", layout.caption);
+            tag.putString("layoutTitle", layout.title);
+            tag.putString("layoutPanel", layout.panel);
+            tag.putString("layoutStatus", layout.status);
+            tag.putString("layoutOverlay", layout.overlay);
+        }
         tag.putBoolean("maintainAspectRatio", maintainAspectRatio);
         tag.putInt("screenWidth", screenWidth);
         tag.putInt("screenHeight", screenHeight);
@@ -313,6 +400,10 @@ public class ScreenBlockEntity extends BlockEntity {
             tag.putInt("anchorX", anchorPos.getX());
             tag.putInt("anchorY", anchorPos.getY());
             tag.putInt("anchorZ", anchorPos.getZ());
+            // A moving sub-level changes storage coordinates. Preserve the local offset.
+            tag.putInt("anchorDX", anchorPos.getX() - worldPosition.getX());
+            tag.putInt("anchorDY", anchorPos.getY() - worldPosition.getY());
+            tag.putInt("anchorDZ", anchorPos.getZ() - worldPosition.getZ());
         }
     }
 
@@ -326,11 +417,22 @@ public class ScreenBlockEntity extends BlockEntity {
             try { return UUID.fromString(value); } catch (IllegalArgumentException ignored) { return null; }
         }).orElse(null);
         screenId = com.nstut.simplyscreens.ScreenRegistryHelper.normalizeScreenId(tag.getStringOr("screenId", ""));
+        playback = com.nstut.simplyscreens.helpers.VideoClock.restore(tag.getStringOr("videoClock", ""));
+        layout = com.nstut.simplyscreens.helpers.DisplayLayout.restore(tag.getStringOr("layout", ""), tag.getStringOr("caption", ""), tag.getStringOr("layoutTitle", ""), tag.getStringOr("layoutPanel", ""), tag.getStringOr("layoutStatus", ""), tag.getStringOr("layoutOverlay", ""));
         maintainAspectRatio = tag.getBooleanOr("maintainAspectRatio", true);
         screenWidth = Math.max(1, Math.min(64, tag.getIntOr("screenWidth", 1)));
         screenHeight = Math.max(1, Math.min(64, tag.getIntOr("screenHeight", 1)));
 
-        if (tag.getInt("anchorX").isPresent() && tag.getInt("anchorY").isPresent() && tag.getInt("anchorZ").isPresent()) {
+        relocatedFrom = null;
+        if (tag.getInt("anchorDX").isPresent() && tag.getInt("anchorDY").isPresent() && tag.getInt("anchorDZ").isPresent()) {
+            int dx = tag.getIntOr("anchorDX", 0), dy = tag.getIntOr("anchorDY", 0), dz = tag.getIntOr("anchorDZ", 0);
+            anchorPos = dx >= -63 && dx <= 63 && dy >= -63 && dy <= 63 && dz >= -63 && dz <= 63
+                    ? worldPosition.offset(dx, dy, dz) : worldPosition;
+            if (worldPosition.equals(anchorPos) && tag.getInt("anchorX").isPresent() && tag.getInt("anchorY").isPresent() && tag.getInt("anchorZ").isPresent()) {
+                BlockPos previous = new BlockPos(tag.getIntOr("anchorX", 0), tag.getIntOr("anchorY", 0), tag.getIntOr("anchorZ", 0));
+                if (!previous.equals(worldPosition)) relocatedFrom = previous;
+            }
+        } else if (tag.getInt("anchorX").isPresent() && tag.getInt("anchorY").isPresent() && tag.getInt("anchorZ").isPresent()) {
             anchorPos = new BlockPos(
                     tag.getIntOr("anchorX", 0),
                     tag.getIntOr("anchorY", 0),
@@ -490,6 +592,7 @@ public class ScreenBlockEntity extends BlockEntity {
         }
 
         ScreenRegistry.reconcileContent(localImageOverride ? com.nstut.simplyscreens.ScreenNetworkService.display(displayId) : accessKey(), imageId);
+        playback = new com.nstut.simplyscreens.helpers.VideoClock(level.getGameTime());
         this.imageId = imageId;
         var networkState = ScreenRegistry.networks().snapshot(accessKey());
         if (networkState != null) networkRevision = networkState.revision();
@@ -531,6 +634,7 @@ public class ScreenBlockEntity extends BlockEntity {
                     if (chunk == null) continue;
                     BlockEntity be = chunk.getBlockEntity(pos);
                     if (be instanceof ScreenBlockEntity linkedScreen && linkedScreen.isAnchor() && screenId.equals(linkedScreen.getScreenId())) {
+                        if (!linkedScreen.localImageOverride) linkedScreen.playback = playback;
                         linkedScreen.applyLinkedImageId(linkedImageId);
                     }
                 }
@@ -540,6 +644,7 @@ public class ScreenBlockEntity extends BlockEntity {
                 if (pos.equals(worldPosition)) continue;
                 BlockEntity be = getLoadedBlockEntity(pos);
                 if (be instanceof ScreenBlockEntity linkedScreen && linkedScreen.isAnchor() && screenId.equals(linkedScreen.getScreenId())) {
+                    if (!linkedScreen.localImageOverride) linkedScreen.playback = playback;
                     linkedScreen.applyLinkedImageId(linkedImageId);
                 }
             }
@@ -644,6 +749,11 @@ public class ScreenBlockEntity extends BlockEntity {
     public void tick() {
         if (level == null || level.isClientSide()) return;
 
+        if (pendingEdit != null && level.getGameTime() >= lastLayoutTick + 5) {
+            Runnable retry = pendingEdit;
+            pendingEdit = null;
+            if (isAnchor()) retry.run();
+        }
         com.nstut.simplyscreens.helpers.ScreenAccessService.refreshMedia(this);
         if (isAnchor()) {
             if (needsStructureRefresh && ++tickSinceLastUpdate >= Config.SCREEN_TICK_RATE) {

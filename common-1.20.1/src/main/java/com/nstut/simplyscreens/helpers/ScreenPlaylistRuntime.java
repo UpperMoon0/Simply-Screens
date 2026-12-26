@@ -28,6 +28,8 @@ public final class ScreenPlaylistRuntime {
         service = null; worldRoot = null; PENDING_CONTENT.clear();
         ScreenPlaylistService next = new ScreenPlaylistService();
         next.init(root);
+        RefreshRuntime.init(root);
+        com.nstut.simplyscreens.api.ScreenApi.loadPrograms(root);
         service = next; worldRoot = normalized; CLOCK.reset(); lastSave = 0; lastPrefetch = 0; REQUEST_BUDGET.clear();
         // Restored playback is authoritative before any chunk is loaded.
         PENDING_CONTENT.addAll(next.reconciliationSnapshots().keySet());
@@ -46,7 +48,13 @@ public final class ScreenPlaylistRuntime {
         if (service == null) return;
         long now = System.nanoTime();
         long elapsed = CLOCK.advance(server.getTickCount());
-                try {
+        try {
+            RefreshRuntime.tick(server);
+            com.nstut.simplyscreens.api.ScreenApi.tickPrograms(server);
+        } catch (RuntimeException failure) {
+            SimplyScreens.LOGGER.warn("Background display update failed", failure);
+        }
+        try {
             PENDING_CONTENT.addAll(service.tick(elapsed).keySet());
             // Failed content-store writes are retried from the latest timeline, never a stale slide.
             for (String key : List.copyOf(PENDING_CONTENT).stream().limit(32).toList()) {

@@ -11,6 +11,27 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class ClientScreenSpatialResolverTest {
+    @Test void soundFollowsTheTransformedPanelCenterAndRejectsUnresolvedPlots() {
+        var sable = org.mockito.Mockito.mock(dev.ryanhcode.sable.companion.SableCompanion.class);
+        var body = org.mockito.Mockito.mock(dev.ryanhcode.sable.companion.ClientSubLevelAccess.class);
+        var pose = new dev.ryanhcode.sable.companion.math.Pose3d();
+        var pos = new BlockPos(30, 4, 2);
+        var center = new net.minecraft.world.phys.Vec3(32, 5, 2.5);
+        assertSame(center, ClientScreenSpatialResolver.audioPosition(sable, null, pos, center));
+        org.mockito.Mockito.when(sable.isInPlotGrid(null, pos)).thenReturn(true);
+        assertNull(ClientScreenSpatialResolver.audioPosition(sable, null, pos, center));
+        org.mockito.Mockito.when(sable.getContaining(null, pos)).thenReturn(body);
+        org.mockito.Mockito.when(body.renderPose()).thenReturn(pose);
+        pose.rotationPoint().set(30, 4, 2);
+        pose.orientation().rotateY(.7);
+        pose.scale().set(2, 1, 3);
+        for (int i = 0; i < 5; i++) {
+            pose.position().set(10 + i, 4, 3);
+            assertEquals(pose.transformPosition(center), ClientScreenSpatialResolver.audioPosition(sable, null, pos, center));
+        }
+        org.mockito.Mockito.verify(body, org.mockito.Mockito.never()).logicalPose();
+    }
+
     @Test
     void radiusUsesLargestAbsoluteScaleComponent() {
         assertEquals(6.0,

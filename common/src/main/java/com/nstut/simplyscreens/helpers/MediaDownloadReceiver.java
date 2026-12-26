@@ -111,7 +111,7 @@ public final class MediaDownloadReceiver {
     }
 
     private static boolean isImageExtension(String extension) {
-        return "png".equals(extension) || "jpg".equals(extension) || "jpeg".equals(extension);
+        return "ssv".equals(extension) || "gif".equals(extension) || "png".equals(extension) || "jpg".equals(extension) || "jpeg".equals(extension);
     }
     private static final class Header {
         final int count;

@@ -71,6 +71,18 @@ public final class ClientScreenSpatialResolver {
         return visibility;
     }
 
+    /** Same interpolated world transform as the speaker emitter. A missing plot must stay silent. */
+    public static @Nullable Vec3 audioPosition(ClientLevel level, BlockPos anchor, Vec3 center) {
+        if (!SablePresence.LOADED) return center;
+        return audioPosition(SABLE, level, anchor, center);
+    }
+
+    static @Nullable Vec3 audioPosition(SableCompanion sable, ClientLevel level, BlockPos anchor, Vec3 center) {
+        SubLevelAccess body = sable.getContaining(level, anchor);
+        if (body instanceof ClientSubLevelAccess client) return client.renderPose().transformPosition(center);
+        return sable.isInPlotGrid(level, anchor) ? null : center;
+    }
+
     private static @Nullable Boolean resolveVisibility(ClientLevel level, ScreenBlockEntity screen,
                                                         BlockPos anchor, long anchorKey, int viewDistance) {
         SubLevelAccess subLevel = SABLE.getContaining(level, anchor);

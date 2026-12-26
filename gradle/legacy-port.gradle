@@ -76,3 +76,5 @@ compileTestJava {
     options.fork=true
     doFirst { options.forkOptions.jvmArgs += "-javaagent:${configurations.jabelAgent.singleFile}".toString() }
 }
+
+sourceSets.test.resources.srcDir('../common/src/test/resources')

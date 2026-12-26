@@ -117,7 +117,7 @@ public class ServerImageManager {
     private static volatile Path cachedImagesDirectory;
 
     public static void receiveImageChunk(ServerPlayer player, BlockPos blockPos, UUID transactionId, int chunkIndex, int totalChunks, byte[] data, String fileName) {
-        if (!ScreenPacketSecurity.canModify(player, blockPos) || Config.DISABLE_UPLOAD) {
+        if (!ScreenAccessService.canImport(player, false) || !ScreenPacketSecurity.canModify(player, blockPos)) {
             synchronized (TRANSFER_LOCK) { discardUpload(new TransferId("simply_screens_upload", player.getUUID(), transactionId)); }
             PacketRegistries.sendToPlayer(player, new com.nstut.simplyscreens.network.ImageTransferReceiptS2CPacket(transactionId, -1));
             return;
@@ -142,7 +142,7 @@ public class ServerImageManager {
     }
 
     public static void handleImageChunk(ServerPlayer player, BlockPos blockPos, UUID transactionId, int chunkIndex, int totalChunks, byte[] data, String fileName) {
-        if (!ScreenPacketSecurity.canModify(player, blockPos)) {
+        if (!ScreenAccessService.canImport(player, false) || !ScreenPacketSecurity.canModify(player, blockPos)) {
             synchronized (TRANSFER_LOCK) { discardUpload(new TransferId("simply_screens_upload", player.getUUID(), transactionId)); }
             return;
         }
@@ -193,15 +193,11 @@ public class ServerImageManager {
 
     private static void finishImageUpload(MinecraftServer server, ServerPlayer player, BlockPos blockPos, UploadState state, String ownerUUID) {
         try {
-            UUID imageId;
-            synchronized (ServerImageManager.class) {
-                if (!isCurrentUpload(state)) return;
-                imageId = saveImage(server, state.originalName, state.imageData, null, ownerUUID);
-            }
-            if (imageId != null) {
-                List<ImageMetadata> images = getImageListForPlayer(server, ownerUUID);
-                server.execute(() -> {
-                    if (!isCurrentUpload(state) || server.getPlayerList().getPlayer(state.owner) != player) return;
+            if (!isCurrentUpload(state)) return;
+            saveAuthorized(server, player, state.level, blockPos, false, state.originalName, state.imageData,
+                    () -> isCurrentUpload(state), imageId -> {
+                    if (imageId == null) return;
+                    List<ImageMetadata> images = getImageListForPlayer(server, ownerUUID);
                     if (player.level() == state.level && ScreenPacketSecurity.canModify(player, blockPos) &&
                             state.level.getBlockEntity(blockPos) instanceof com.nstut.simplyscreens.blocks.entities.ScreenBlockEntity screen) {
                         screen.setImageId(imageId);
@@ -209,7 +205,6 @@ public class ServerImageManager {
 
                     PacketRegistries.sendToPlayer(player, new UpdateImageListS2CPacket(images));
                 });
-            }
         } catch (RuntimeException e) {
             SimplyScreens.LOGGER.error("Failed to finish image upload", e);
         } finally {
@@ -244,6 +239,42 @@ public class ServerImageManager {
     }
 
     public static synchronized UUID saveImage(MinecraftServer server, String originalName, byte[] data, String contentType, String ownerUUID) {
+        byte[] ready = normalize(originalName, data, contentType);
+        return ready == null ? null : publish(server, originalName, ready, ownerUUID, "manual", null);
+    }
+
+    // Decode on the bounded worker. Authorization and publication are serialized with server mutations.
+    public static void saveAuthorized(MinecraftServer server, ServerPlayer player, ServerLevel level,
+            BlockPos pos, boolean url, String name, byte[] data, java.util.function.BooleanSupplier current,
+            java.util.function.Consumer<UUID> done) {
+        boolean video = !url && name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4");
+        byte[] ready = video ? (data != null && data.length <= Config.MAX_UPLOAD_SIZE && VideoClip.valid(data) ? data : null)
+                : normalize(name, data, null);
+        if (!current.getAsBoolean() || ready == null && !url) return;
+        Path staged;
+        try {
+            staged = ready == null ? null : MediaFiles.stage(getImagesDir(server).resolve("import"), ready);
+        } catch (IOException failure) {
+            SimplyScreens.LOGGER.warn("Cannot stage imported image");
+            return;
+        }
+        try {
+            server.execute(() -> {
+                try {
+                    if (!current.getAsBoolean() || server.getPlayerList().getPlayer(player.getUUID()) != player
+                            || player.level() != level || !ScreenAccessService.canImport(player, url)
+                            || !ScreenPacketSecurity.canModify(player, pos)) return;
+                    done.accept(ready == null ? null : publish(server, name, ready, player.getUUID().toString(),
+                            url ? "url" : "upload", staged));
+                } finally { MediaFiles.discard(staged); }
+            });
+        } catch (RuntimeException stopped) {
+            MediaFiles.discard(staged);
+            throw stopped;
+        }
+    }
+
+    static byte[] normalize(String originalName, byte[] data, String contentType) {
         try {
             originalName = com.nstut.simplyscreens.ImageNameSanitizer.sanitize(originalName);
             if (data == null || data.length > Math.max(Config.MAX_UPLOAD_SIZE, Config.MAX_URL_DOWNLOAD_SIZE)) {
@@ -263,7 +294,16 @@ public class ServerImageManager {
 
             SimplyScreens.LOGGER.info("Saving image. originalName: '{}', contentType: '{}', determined extension: '{}'", originalName, contentType, extension);
 
-            if (!"png".equals(extension)) {
+            if ("gif".equals(extension) || "png".equals(extension)) {
+                try {
+                    Frames frames = Frames.decode(data);
+                    if (frames != null && !Config.ANIMATIONS) {
+                        ByteArrayOutputStream still = new ByteArrayOutputStream();
+                        ImageIO.write(frames.image(0), "png", still);
+                        data = still.toByteArray();
+                    }
+                } catch (IOException invalid) { return null; }
+            } else {
                 try {
                     BufferedImage image = ImageIO.read(new ByteArrayInputStream(data));
                     if (image == null) {
@@ -280,6 +320,17 @@ public class ServerImageManager {
                 }
             }
 
+            return data;
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+    }
+
+    private static synchronized UUID publish(MinecraftServer server, String originalName, byte[] data, String ownerUUID, String source, Path staged) {
+        try {
+            originalName = com.nstut.simplyscreens.ImageNameSanitizer.sanitize(originalName);
+            boolean video = "upload".equals(source) && originalName.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4");
+            String extension = video ? "ssv" : "gif".equals(getImageExtension(data)) ? "gif" : "png";
             long finalLimit = Math.max(Config.MAX_UPLOAD_SIZE, Config.MAX_URL_DOWNLOAD_SIZE);
             if (data.length > finalLimit || !hasStorageCapacity(server, ownerUUID, data.length)) {
                 SimplyScreens.LOGGER.warn("Rejecting normalized image because it exceeds a transfer or storage quota");
@@ -294,12 +345,15 @@ public class ServerImageManager {
             }
 
             File imageFile = imagesDir.resolve(imageId + "." + extension).toFile();
-            MediaFiles.writeAtomically(imageFile.toPath(), data);
+            if (staged == null) MediaFiles.writeAtomically(imageFile.toPath(), data);
+            else MediaFiles.publish(staged, imageFile.toPath());
 
             File metadataFile = imagesDir.resolve(imageId + ".json").toFile();
             String safeOriginalName = originalName;
             String nameWithoutExtension = safeOriginalName.contains(".") ? safeOriginalName.substring(0, safeOriginalName.lastIndexOf('.')) : safeOriginalName;
             ImageMetadata metadata = new ImageMetadata(nameWithoutExtension, imageId.toString(), extension, ownerUUID);
+            if (video) metadata.videoMillis = (java.nio.ByteBuffer.wrap(data).getInt(4) * 1000 + VideoClip.FPS - 1) / VideoClip.FPS;
+            metadata.imported(source);
             try {
                 MediaFiles.writeAtomically(metadataFile.toPath(), GSON.toJson(metadata).getBytes(java.nio.charset.Charset.defaultCharset()));
             } catch (IOException failure) {
@@ -338,6 +392,7 @@ public class ServerImageManager {
             Files.deleteIfExists(imagesDir.resolve(imageId + "." + metadata.getExtension()));
             Files.deleteIfExists(imagesDir.resolve(imageId + ".json"));
             cachedImageList = null;
+            RefreshRuntime.remove(imageId);
             invalidateScreensUsingImage(server, imageId);
             com.nstut.simplyscreens.ScreenRegistry.removeImageReferences(imageId);
             return true;
@@ -403,7 +458,39 @@ public class ServerImageManager {
     }
 
 
-    private static Path getImagesDir(MinecraftServer server) {
+    private static final java.util.Map<ServerPlayer, long[]> editWindows = new java.util.WeakHashMap<>();
+
+    public static synchronized boolean editMetadata(MinecraftServer server, ServerPlayer player, UUID id,
+            String field, String value) {
+        if (server.getPlayerList().getPlayer(player.getUUID()) != player) return false;
+        long now = System.nanoTime();
+        long[] window = editWindows.computeIfAbsent(player, ignored -> new long[]{now, 0});
+        if (now - window[0] >= 1000000000L) { window[0] = now; window[1] = 0; }
+        if (++window[1] > 16) return false;
+        ImageMetadata item = getImageMetadata(server, id);
+        if (item == null || !player.getUUID().toString().equals(item.getOwnerUUID())) return false;
+        try {
+            ImageMetadata next = item.edit(field, value);
+            MediaFiles.writeAtomically(getImagesDir(server).resolve(id + ".json"),
+                    GSON.toJson(next).getBytes(java.nio.charset.Charset.defaultCharset()));
+            cachedImageList = null;
+            if (item.readable(null) && !next.readable(null)) {
+                for (var screen : List.copyOf(LOADED_SCREENS)) screen.revokeOverlay(id);
+                for (ServerPlayer viewer : server.getPlayerList().getPlayers())
+                    PacketRegistries.sendToPlayer(viewer, new InvalidateImageS2CPacket(id));
+            }
+            return true;
+        } catch (IOException | IllegalArgumentException failure) { return false; }
+    }
+
+    public static String health() {
+        synchronized (TRANSFER_LOCK) {
+            return RefreshRuntime.health() + " receiving=" + UPLOADS.size() + " processingBytes=" + processingBytes
+                    + "/" + MAX_PROCESSING_BYTES + " filePolicy=" + Config.uploadPolicy + " urlPolicy=" + Config.urlImportPolicy;
+        }
+    }
+
+    public static Path getImagesDir(MinecraftServer server) {
         return server.getWorldPath(LevelResource.ROOT).resolve("simply_screens_images");
     }
 
@@ -531,7 +618,7 @@ public class ServerImageManager {
         List<ImageMetadata> allImages = getImageList(server);
         List<ImageMetadata> playerImages = new ArrayList<>();
         for (ImageMetadata image : allImages) {
-            if (image.getOwnerUUID() == null || image.getOwnerUUID().equals(playerUUID)) {
+            if (image.readable(playerUUID)) {
                 playerImages.add(image);
             }
         }
@@ -540,13 +627,18 @@ public class ServerImageManager {
 
     public static boolean canPlayerAccessImage(MinecraftServer server, UUID imageId, String playerUUID) {
         ImageMetadata metadata = getImageMetadata(server, imageId);
-        return metadata != null && (metadata.getOwnerUUID() == null || metadata.getOwnerUUID().equals(playerUUID));
+        return metadata != null && (metadata.readable(playerUUID));
     }
 
     private static boolean hasStorageCapacity(MinecraftServer server, String ownerUUID, long incomingBytes) {
+        return fits(server, ownerUUID, incomingBytes, null);
+    }
+
+    static boolean fits(MinecraftServer server, String ownerUUID, long incomingBytes, String replacing) {
         long total = 0L, ownerTotal = 0L;
         int ownerCount = 0;
         for (ImageMetadata metadata : getImageList(server)) {
+            if (metadata.getId().equals(replacing)) continue;
             Path file = getImagesDir(server).resolve(metadata.getId() + "." + metadata.getExtension());
             try {
                 long size = Files.exists(file) ? Files.size(file) : 0L;
@@ -587,6 +679,7 @@ public class ServerImageManager {
     private static void invalidateScreensUsingImage(MinecraftServer server, UUID imageId) {
         java.util.Set<BlockPos> affectedPositions = new java.util.HashSet<>();
         for (com.nstut.simplyscreens.blocks.entities.ScreenBlockEntity screen : List.copyOf(LOADED_SCREENS)) {
+            screen.revokeOverlay(imageId);
             if (screen.isAnchor() && imageId.equals(screen.getImageId())) screen.setImageId(null);
         }
 

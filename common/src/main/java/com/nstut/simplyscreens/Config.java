@@ -12,8 +12,11 @@ public class Config {
     /** Runtime client value loaded from the in-game personal display preferences. */
     public static volatile int VIEW_DISTANCE = 64;
     public static int SCREEN_TICK_RATE = 100;
+    public static volatile ImportPolicy uploadPolicy = ImportPolicy.EVERYONE;
+    public static volatile ImportPolicy urlImportPolicy = ImportPolicy.EVERYONE;
     public static boolean DISABLE_UPLOAD = false;
     public static boolean DISABLE_URL_DOWNLOAD = false;
+    public static boolean ANIMATIONS = true;
     public static boolean DEBUG_RENDERING = false;
     public static int MAX_UPLOAD_SIZE = 5 * 1024 * 1024; // 5MB
     public static int MAX_URL_DOWNLOAD_SIZE = 10 * 1024 * 1024; // 10MB for URL downloads
@@ -41,6 +44,7 @@ public class Config {
     }
 
     public static void load() {
+        properties.clear();
         try {
             Path path = getConfigPath();
             if (Files.notExists(path)) {
@@ -50,12 +54,17 @@ public class Config {
                 properties.load(stream);
             }
         } catch (IOException e) {
+            properties.setProperty("uploadPolicy", "DISABLED");
+            properties.setProperty("urlImportPolicy", "DISABLED");
             System.err.println("Failed to load config file: " + e.getMessage());
         }
 
         SCREEN_TICK_RATE = clamp(getInt("screenTickRate", SCREEN_TICK_RATE), 1, 72_000);
-        DISABLE_UPLOAD = getBoolean("disableUpload", DISABLE_UPLOAD);
-        DISABLE_URL_DOWNLOAD = getBoolean("disableUrlDownload", DISABLE_URL_DOWNLOAD);
+        uploadPolicy = ImportPolicy.read(properties, "uploadPolicy", "disableUpload");
+        urlImportPolicy = ImportPolicy.read(properties, "urlImportPolicy", "disableUrlDownload");
+        DISABLE_UPLOAD = uploadPolicy == ImportPolicy.DISABLED;
+        DISABLE_URL_DOWNLOAD = urlImportPolicy == ImportPolicy.DISABLED;
+        ANIMATIONS = getBoolean("animations", true);
         DEBUG_RENDERING = getBoolean("debugRendering", DEBUG_RENDERING);
         MAX_UPLOAD_SIZE = clamp(getInt("maxUploadSize", MAX_UPLOAD_SIZE), MIN_UPLOAD_SIZE, MAX_UPLOAD_SIZE_LIMIT);
         MAX_URL_DOWNLOAD_SIZE = clamp(getInt("maxUrlDownloadSize", MAX_URL_DOWNLOAD_SIZE), MIN_UPLOAD_SIZE, MAX_UPLOAD_SIZE_LIMIT);

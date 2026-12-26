@@ -6,6 +6,10 @@ The client interface requires **OpenUI MC** on clients, with a compatible build 
 
 [![CurseForge](https://cf.way2muchnoise.eu/simply-screens.svg)](https://www.curseforge.com/minecraft/mc-mods/simply-screens)
 
+## Local MP4 clips
+
+Choose **Gallery → + → From computer** and select an MP4. If needed, choose **Install FFmpeg** when prompted. The game verifies the download and continues with your clip. You can also use the optional offline companion. Viewers and dedicated servers only need compatible mod builds. Clips play on the screen and loop muted by default. The gallery footer has a timeline, playback controls and personal volume. Audio follows the screen in 3D and respects Minecraft’s Master and Jukebox/Note Blocks sliders. Use [the video guide](docs/local-mp4.md) for limits and troubleshooting.
+
 ## Sable compatibility
 
 Sable integration is optional on supported Fabric and NeoForge builds. Check the selected release's compatibility notes and dependency metadata for tested Sable/Companion combinations; future releases are not implicitly runtime-qualified. Sable is not required for ordinary screens.
@@ -15,13 +19,13 @@ Sable integration is optional on supported Fabric and NeoForge builds. Check the
 - **Screen Blocks:** Display customizable images in-game on wall, floor, or ceiling mounts.
 - **Dynamic Multi-Block Scaling:** Combine multiple screen blocks in any rectangle (up to 64x64) — the display automatically adapts and spans across all blocks.
 - **Synchronized Screen Networks:** Group screens using a **Screen ID** to display identical media in real-time across your server.
-- **Aspect Ratio Control:** Choose between full stretching or aspect-ratio preservation.
+- **Display controls** — Preview Fit, Fill or Stretch, adjust brightness, opacity, zoom and position, freeze motion or add a caption in Settings > Display.
 - **Ownership and Access:** Own standalone displays and networks, trust players, transfer ownership, and configure separate viewing/content-control policies in Settings. Management and relinking stay with owners and operators.
 - **Server-Side Screen API:** Actor-aware Java API for network discovery, image selection and slideshow transport, plus logical image/playback events. See [integration documentation](docs/screen-api.md).
 - **Operator Commands:** Use `/screens` or `/simplyscreens` for networks, images, playback controls, multi-dimension loaded-display inspection, and troubleshooting.
 - **Local Image Overrides:** Let an individual linked display show different content while keeping its aspect ratio and the rest of the network independent.
 - **In-Game Media Management:**
-  - Upload PNG, JPG, and JPEG images directly from your computer via an in-game file dialog.
+  - Upload PNG, JPEG, GIF and RGB/RGBA APNG images directly from your computer via an in-game file dialog.
   - Download images from web URLs with built-in SSRF and security filtering.
   - Browse, select, and manage server-stored images in the screen GUI.
 - **Optional In-Game Guide:** Install Patchouli to get a Simply Screens guide in the creative tab, or craft it with a book and an amethyst shard. Covers images, links, display settings, and access. Screens also works without Patchouli.
@@ -126,6 +130,9 @@ Edit `config/simply_screens.properties`; server limits remain authoritative. Nam
 |---|---:|---|
 | `viewDistance` | `64` | View distance; clamped to 8–512 |
 | `screenTickRate` | `100` | Structure check interval in ticks; clamped to 1–72,000 |
+| `uploadPolicy` | legacy or EVERYONE | Local files. EVERYONE, OPERATORS or DISABLED |
+| `urlImportPolicy` | legacy or EVERYONE | Remote imports and refreshes. Independent of files |
+| `animations` | true | Set false to flatten new animations at import |
 | `disableUpload` | `false` | Disable uploads from client files |
 | `disableUrlDownload` | `false` | Disable server image imports from URLs |
 | `debugRendering` | `false` | Enable rendering diagnostics |
@@ -134,6 +141,10 @@ Edit `config/simply_screens.properties`; server limits remain authoritative. Nam
 | `maxImagesPerPlayer` | `256` | Stored images per player; clamped to 1–1,024 |
 | `maxStoragePerPlayer` | `536870912` | Stored bytes per player; 512 MiB |
 | `maxStorageTotal` | `2147483648` | Total stored bytes; 2 GiB |
+
+Each explicit policy overrides its legacy boolean. Invalid values deny that operation. For a public server, set both policies to `OPERATORS`, or set both to `DISABLED` to allow only provisioned media. Existing images retain their access rules.
+
+See [advanced displays](docs/advanced-displays.md) for formatting, captions, gallery sharing, refresh, scheduled playback, troubleshooting and examples.
 
 Both transfer-size limits are clamped to 1 KiB–100 MiB. The properties are `disableUrlDownload` and `maxUrlDownloadSize`; `disableDownload` and `maxDownloadSize` are not recognized configuration keys.
 
@@ -146,7 +157,7 @@ Forge and NeoForge declare the dependency with `side="CLIENT"`.
 
 ### Personal display settings
 
-Open a screen and choose **Settings > Your display settings** to change screen render distance
+Open a screen and choose **Settings > Personal** to change screen render distance
 (8-512 blocks). It applies immediately to all screens for you, saves on this device, and works
 without screen-management permissions. Existing mod-config values are imported once. Server
 visibility policies still apply. See [the settings audit](docs/settings.md) for all configuration options.
@@ -155,7 +166,7 @@ visibility policies still apply. See [the settings audit](docs/settings.md) for 
 
 Open a screen and use a gallery image's **…** menu to add it to a saved playlist. In **Playlists**, choose or create a list, then select **Start** to display it. Drag slide rows to reorder them; each slide's menu changes its duration (1–86400 seconds) or removes it.
 
-Slideshow controls stay visible across tabs: Previous/Next slide, Start/Pause/Resume/Stop slideshow, Restart current slide, Loop (off/all slides/current slide), and Slide order (saved/random). The header identifies the displayed image and elapsed slide time. The toolbar is a single row of buttons; distinct 64x64 mode icons show loop off/all/current and saved/random order, with hover tooltips explaining each mode. Saved edits and deletion leave the current slideshow unchanged; select **Start** to display your edits.
+Playlists and Up next show slideshow controls. Gallery switches to video controls for an MP4. Settings hides the transport while editing. Slideshow actions include Previous/Next slide, Start/Pause/Resume/Stop slideshow, Restart current slide, Loop (off/all slides/current slide), and Slide order (saved/random). The header identifies the displayed image and elapsed slide time. The toolbar is a single row of buttons; distinct 64x64 mode icons show loop off/all/current and saved/random order, with hover tooltips explaining each mode. Saved edits and deletion leave the current slideshow unchanged; select **Start** to display your edits.
 
 **Up next** lists temporary 10-second slides added with **Show next** or **Add temporary slide**. These appear before the next saved slide and do not change the saved playlist. **Show now** temporarily displays an image immediately, then returns to the interrupted slide, timer and paused state. During that image, **Return to slideshow** ends it early.
 

@@ -7,7 +7,7 @@
     {
       "type": "patchouli:text",
       "title": "Image Proportions",
-      "text": "Maintain aspect ratio preserves the original image proportions instead of stretching it to fill the screen."
+      "text": "In Settings > Display, Fit shows the whole image. Fill crops the edges. Stretch changes the proportions to fill the screen."
     },
     {
       "type": "patchouli:text",
@@ -32,12 +32,22 @@
     {
       "type": "patchouli:text",
       "title": "Your display",
-      "text": "Settings > Your display settings offers 8-512 block render distance.$(br2)It applies to all screens for you, saves on this device, and works for read-only viewers."
+      "text": "Settings > Personal offers 8-512 block render distance.$(br2)It applies to all screens for you, saves on this device, and works for read-only viewers."
     },
     {
       "type": "patchouli:text",
       "title": "Your display",
       "text": "Server viewing permissions still apply."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Crop and Dim",
+      "text": "Select Fill, set Brightness to 80% and Zoom to 120%. Open Position and set Vertical to 0% to keep the top in view. The preview updates as you edit and changes save automatically."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Station Boards",
+      "text": "Use Caption to add a line over an image. Each linked display can use its own caption. Try Northbound 12:40."
     }
   ]
 }
