@@ -4,10 +4,12 @@ Audited Config, both Fabric config handlers, the renderer and block-entity ticki
 
 | Setting | Owner and interface |
 | --- | --- |
-| Screen render distance | Personal; screen Settings > Your display settings, 8-512 blocks. Applies immediately to all screens for you. |
+| Screen render distance | Personal; screen Settings > Personal, 8-512 blocks. Applies immediately to all screens for you. |
 | Theme | Personal; existing header theme toggle. |
-| Aspect ratio, linking and local image override | Screen/network settings; existing Settings controls and server authority. |
-| View/control policies, ownership and trusted players | Network settings; existing access-management UI and server authority. |
+| Fit, brightness, opacity, zoom, position, freeze and caption | Settings > Display. Changes preview locally and save together on this screen for everyone with viewing access. |
+| Screen ID and local image override | Settings > Linking. Managers can link by ID, detach or temporarily show a different image. |
+| Video volume | Settings > Personal or the video player. Volume is local to the active clip and starts muted. |
+| View/control policies, ownership and trusted players | Settings > Access. The server enforces these permissions. |
 | screenTickRate | Server structure-reconciliation interval; administrator configuration. |
 | disableUpload, disableUrlDownload | Server upload/download policy; administrator configuration. |
 | maxUploadSize, maxUrlDownloadSize | Server transfer limits; administrator configuration. |

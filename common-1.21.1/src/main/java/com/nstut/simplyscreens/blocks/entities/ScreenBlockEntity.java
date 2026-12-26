@@ -201,10 +201,20 @@ public class ScreenBlockEntity extends BlockEntity {
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
     }
 
+    private Runnable pendingEdit;
+
+    public boolean editLayout(com.nstut.simplyscreens.helpers.DisplayLayout next, Runnable retry) {
+        if (level == null || !isAnchor()) return false;
+        if (level.getGameTime() >= lastLayoutTick + 5) return configureLayout(next);
+        pendingEdit = retry;
+        return true;
+    }
+
     public boolean configureLayout(com.nstut.simplyscreens.helpers.DisplayLayout next) {
         if (level == null || !isAnchor() || level.getGameTime() < lastLayoutTick + 5) return false;
         if (next != null && next.overlayId != null && (layout == null || !next.overlayId.equals(layout.overlayId))
                 && !publicLayer(next.overlayId)) return false;
+        pendingEdit = null;
         lastLayoutTick = level.getGameTime();
         layout = next;
         setChanged();
@@ -610,6 +620,11 @@ public class ScreenBlockEntity extends BlockEntity {
     public void tick() {
         if (level == null || level.isClientSide) return;
 
+        if (pendingEdit != null && level.getGameTime() >= lastLayoutTick + 5) {
+            Runnable retry = pendingEdit;
+            pendingEdit = null;
+            if (isAnchor()) retry.run();
+        }
         com.nstut.simplyscreens.helpers.ScreenAccessService.refreshMedia(this);
         if (isAnchor()) {
             if (needsStructureRefresh && ++tickSinceLastUpdate >= Config.SCREEN_TICK_RATE) {

@@ -11,6 +11,24 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DisplayFeaturesTest {
+    @Test void editorRoundTripsCaptionAndLayoutWithoutReplacingServerLayers() {
+        String layer = UUID.randomUUID() + " 0 0 25 25 100";
+        var original = DisplayLayout.DEFAULT.withOverlay(layer).field("panel", "left 000000 ffffff mono")
+                .field("title", "Title").field("status", "Open");
+        var draft = new DisplayLayout("cover 50 71 400 0 100 pause", "a".repeat(96));
+        var saved = original.applyEdit(draft.editValue());
+        assertEquals(draft.editValue(), saved.editValue());
+        assertEquals("cover", saved.fit);
+        assertEquals(layer, saved.overlay);
+        assertEquals(original.panel, saved.panel);
+        assertEquals(original.status, saved.status);
+        assertEquals(original.title, saved.title);
+        assertEquals("", saved.applyEdit(DisplayLayout.DEFAULT.editValue()).caption);
+        for (String bad : List.of("invalid", "cover 50 50 401 0 0\n", draft.editValue()+"a",
+                DisplayLayout.DEFAULT.editValue()+"line\nbreak"))
+            assertThrows(IllegalArgumentException.class, () -> original.applyEdit(bad));
+    }
+
     @Test void layerBoundsCacheAndOpacity() {
         String id = UUID.randomUUID().toString();
         var base = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);

@@ -14,7 +14,9 @@ Each policy accepts EVERYONE, OPERATORS or DISABLED. Without an explicit setting
 
 ## Two billboards, one source
 
-Place two displays, give them the same Screen ID and select an image through Gallery. Under Settings enter `cover 80 95 120 50 0` and click Apply to crop toward the top with 80% brightness, 95% opacity and 120% zoom. Each physical anchor stores its own settings. Choose contain, cover or stretch. Zoom ranges from 100 through 400. Other values range from 0 through 100. Zero light or opacity blanks the output. Reset clears the caption and restores the original aspect control.
+Link two displays using the same ID in Settings > Linking and select an image in Gallery. In Settings > Display choose Fill, set brightness to 80%, opacity to 95% and zoom to 120%. Open Position and set Vertical to 0% to crop toward the top. Each physical screen saves its own changes automatically. Reset all restores Fit, clears the caption and resets the sliders and freeze switch. It leaves other layers intact.
+
+Fit shows the whole image at 100% zoom. Fill crops it and Stretch changes the proportions. Zero brightness or opacity blanks the output. Advanced accepts the equivalent `cover 80 95 120 50 0` with Apply. Zoom ranges from 100 to 400 and the other numeric values range from 0 to 100.
 
 Use the title operation with /screenstyle for a top banner. Use Caption for a literal line of up to 96 characters over an existing image. On Brigadier targets a nearby controller can use `/screenstyle 10 64 8 caption Northbound 12:40` or `/screenstyle 10 64 8 format contain 100 100 100 50 50 pause`. Java callers can use ScreenApi.configureDisplay with a live player on the server thread. Each anchor accepts one update per five ticks. The bottom caption uses a contrasting background. No markup is evaluated. Formatted output is composited off-thread at up to 1024 pixels on the longer edge, with no new server asset. Leave formatting unset for full native resolution.
 
@@ -102,6 +104,6 @@ Use physical UUIDs for these operations. Copy takes formatting and text from a l
 /screens bulk confirm-relink DISPLAY1,DISPLAY2 Station
 ```
 
-The Settings footer shows the local image state, texture count, cache size and queued reads. DECODE_FAILED means the client could not decode the cached asset. Check that the original image meets the dimension and format limits before reimporting it.
+Settings > Display > Advanced shows the local image state, texture count, cache size and queued reads. DECODE_FAILED means the client could not decode the cached asset. Check that the original image meets the dimension and format limits before reimporting it.
 
 Batches accept up to 16 comma-separated IDs without spaces. Each target commits independently and reports success or rejection. Use the normal commands for IDs containing spaces. Classic Forge 1.12 has a separate command adapter. Use this page as a guide when Patchouli is unavailable.

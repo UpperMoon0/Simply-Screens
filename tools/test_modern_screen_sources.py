@@ -83,7 +83,8 @@ class ModernSourceReuseTest(unittest.TestCase):
             output = Path(tmp)
             generator.generate(output, tests=True)
             tests = list(output.rglob('*.java'))
-            self.assertEqual(16, len(tests))
+            self.assertEqual(17, len(tests))
+            self.assertIn("ScreenButtonTest.java", {path.name for path in tests})
             self.assertIn("ActionVisibilityTest.java", {path.name for path in tests})
             for path in tests:
                 text = path.read_text()

@@ -11,7 +11,16 @@ public final class DisplayLayout {
     public final String overlay;
     public final java.util.UUID overlayId;
     private final int[] bounds = new int[5];
-    private final String fit;
+    public final String fit;
+
+    /** One edit, even when the caption changes during a slider drag. */
+    public String editValue() { return spec + "\n" + caption; }
+
+    public DisplayLayout applyEdit(String value) {
+        int split = value == null ? -1 : value.indexOf('\n');
+        if (split < 0) throw new IllegalArgumentException();
+        return new DisplayLayout(value.substring(0, split), value.substring(split + 1), title, panel, status, overlay);
+    }
     public static final DisplayLayout DEFAULT = new DisplayLayout("contain 100 100 100 50 50", "");
 
     public DisplayLayout(String spec, String caption) {

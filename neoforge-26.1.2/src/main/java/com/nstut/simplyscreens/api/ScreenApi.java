@@ -83,6 +83,14 @@ public final class ScreenApi {
                 var info = com.nstut.simplyscreens.helpers.ServerImageManager.getImageMetadata(player.level().getServer(), media);
                 return info != null && "ssv".equals(info.getExtension()) && screen.controlVideo(value.substring(37), info.videoMillis());
             }
+            if ("edit".equals(operation)) {
+                var next = old.applyEdit(value);
+                // Recheck distance and permissions if a final edit arrives during the cooldown.
+                return screen.editLayout(next, () -> {
+                    if (com.nstut.simplyscreens.helpers.ScreenPacketSecurity.nearby(player, pos) == screen)
+                        configureDisplay(player, pos, operation, value);
+                });
+            }
             if ("reset".equals(operation)) return screen.configureLayout(null);
             if ("overlay".equals(operation) && value != null) {
                 return screen.configureLayout(old.withOverlay("-".equals(value) ? "" : value));

@@ -31,14 +31,14 @@ public class UpdateScreenAspectRatioC2SPacket {
         pos = buf.readBlockPos();
         maintainAspectRatio = buf.readBoolean();
         operation = buf.readUtf(12);
-        value = buf.readUtf(96);
+        value = buf.readUtf("edit".equals(operation) ? 161 : 96);
     }
 
     public void write(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
         buf.writeBoolean(maintainAspectRatio);
         buf.writeUtf(operation, 12);
-        buf.writeUtf(value, 96);
+        buf.writeUtf(value, "edit".equals(operation) ? 161 : 96);
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> context) {

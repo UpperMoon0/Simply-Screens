@@ -34,6 +34,7 @@ import com.nstut.simplyscreens.network.RequestImageListC2SPacket;
 import com.nstut.simplyscreens.network.UpdateScreenAspectRatioC2SPacket;
 import com.nstut.simplyscreens.client.ui.ScreenIconButton;
 import com.nstut.simplyscreens.helpers.VideoAudio;
+import com.nstut.simplyscreens.helpers.DisplayLayout;
 import com.nstut.simplyscreens.helpers.VideoClock;
 import com.nstut.simplyscreens.helpers.VideoClip;
 import com.nstut.simplyscreens.helpers.VideoTools;
@@ -86,7 +87,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         String completedAction = pendingPlaylistAction;
         pendingPlaylistAction = "";
         playlistMutationPending = false; pendingPlaylistRequest = 0;
-        selectedPlaylist = view.selected(); playlistView.set(view); savedPlaylists.set(view.playlists());
+        selectedPlaylist = view.selected(); playlistView.set(view); editable.set(view.control()); savedPlaylists.set(view.playlists());
         var rows = new ArrayList<SlideRow>();
         for (int i=0;i<view.slides().size();i++) rows.add(new SlideRow(i,view.slides().get(i),view.libraryRevision(),view.selected(),view.key()));
         savedSlides.set(List.copyOf(rows)); savedSlidesEmpty.set(rows.isEmpty()); rows.clear();
@@ -367,7 +368,6 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private final Signal<UUID> selectedImageId = Signals.of(null);
     private final Signal<UUID> displayedImageId = Signals.of(null);
     private final Signal<String> screenId = Signals.of("");
-    private final Signal<Boolean> maintainAspectRatio = Signals.of(true);
     private final Signal<String> imageUrl = Signals.of("");
     private final Signal<Component> status = Signals.of(Component.empty());
     private final Computed<Boolean> statusVisible = Signals.computed(() -> !status.get().getString().isBlank());
@@ -390,9 +390,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     private final Signal<Double> personalViewDistance = Signals.of((double)com.nstut.simplyscreens.client.ui.SimplyScreensUiPreferences.getViewDistance());
     private Subscription displaySubscription = Subscription.EMPTY;
-    private Subscription aspectSubscription = Subscription.EMPTY;
     private Subscription settingsSubscription = Subscription.EMPTY;
-    private boolean applyingRemoteState;
     private static final java.util.concurrent.atomic.AtomicLong LINK_REQUEST_IDS = new java.util.concurrent.atomic.AtomicLong();
     private long pendingLinkRequest;
     private String accessKey = "";
@@ -423,6 +421,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (snapshot.requestId() != 0 && snapshot.requestId() == pendingLinkRequest) {
             pendingLinkRequest = 0;
             screenId.set(snapshot.key().startsWith("network/") ? snapshot.key().substring("network/".length()) : "");
+            linked.set(screenId.get());
             if (snapshot.success()) status.set(Component.translatable("gui.simplyscreens.status.linked"));
         }
         if (!snapshot.success()) showError(Component.translatable("gui.simplyscreens.access.denied"));
@@ -442,22 +441,17 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
     private UIComponent buildAccess() {
         return Ui.column(
-                Ui.heading(accessText("title")),
                 Ui.row(Ui.text(accessText("owner")), Ui.text(accessSummary).marquee().flex(),
-                        Ui.switcher(accessManager).when(true, () -> Ui.switcher(accessUnclaimed)
+                        Ui.switcher(accessManager).when(false, Ui::column).when(true, () -> Ui.switcher(accessUnclaimed)
                                 .when(true, () -> ScreenButton.secondaryButton(accessText("claim"), () -> accessAction("CLAIM", "")).small().tooltip(accessText("claim.help")))
-                                .when(false, () -> ScreenButton.secondaryButton(Component.literal("..."), () -> playerPolicyDialog(true)).small().tooltip(accessText("transfer_help")).key("settings.owner_menu")))).gap(6),
+                                .when(false, () -> ScreenButton.secondaryButton(setting("transfer"), () -> playerPolicyDialog(true)).small().tooltip(accessText("transfer_help")).key("settings.owner_menu")))).gap(6),
                 buildPolicyControl("VIEW", "view_label", viewPolicy),
                 buildPolicyControl("CONTROL", "control_label", controlPolicy),
                 Ui.row(Ui.text(() -> accessText("trusted_count", accessView.get() == null ? 0 : accessView.get().state().trusted().size()))
                                 .marquee().flex(),
-                        Ui.switcher(accessManager).when(true, () -> ScreenButton.secondaryButton(accessText("manage"), this::manageTrustedPlayers).small().tooltip(accessText("trusted_help")).key("settings.trusted"))).gap(6),
-                Ui.text(accessText("help")).wrap(),
-                Ui.switcher(accessManager).when(true, () -> ScreenButton.secondaryButton(() -> accessText("override",
-                        Component.translatable(localOverride.get() ? "options.on" : "options.off")),
-                        () -> accessAction("OVERRIDE", Boolean.toString(!localOverride.get()))).small()
-                        .tooltip(accessText("override.help")))
-        ).gap(8).key("settings.access");
+                        Ui.switcher(accessManager).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(accessText("manage"), this::manageTrustedPlayers).small().tooltip(accessText("trusted_help")).key("settings.trusted"))).gap(6),
+                Ui.text(accessText("help")).wrap()
+        ).gap(6).key("settings.access");
     }
     private UIComponent buildPolicyControl(String action, String label, Signal<String> signal) {
         return Ui.row(Ui.text(accessText(label)).marquee().flex().tooltip(accessText(label + ".help")),
@@ -549,6 +543,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     public ImageLoadScreen(BlockPos blockEntityPos) {
         super(Component.translatable("gui.simplyscreens.screen.title"));
         this.blockEntityPos = blockEntityPos;
+        bindEditor();
         progress.subscribe(value -> {
             if (!followingClock && videoVisible.get() && videoControl()) seekDelay = 4;
         });
@@ -556,14 +551,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     @Override
     protected void init() {
-        aspectSubscription.close();
         displaySubscription.close();
         fetchDataFromBlockEntity();
         super.init();
-        aspectSubscription = maintainAspectRatio.subscribe(value -> {
-            if (applyingRemoteState || !hasAnchor()) return;
-            PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, value));
-        });
         displaySubscription = personalViewDistance.subscribe(value -> {
             if (!com.nstut.simplyscreens.client.ui.SimplyScreensUiPreferences.setViewDistance((int)Math.round(value)))
                 showError(Component.translatable("gui.simplyscreens.personal.save_failed"));
@@ -578,6 +568,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         settingsSubscription.close();
         settingsSubscription = tab.subscribe(value -> {
             if (value == Tab.SETTINGS) accessAction("GET", "");
+            else saveDraft();
         });
     }
 
@@ -600,8 +591,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                     .tab(Tab.PLAYLIST, pt("tab")).tab(Tab.QUEUE, pt("queue"))
                     .tab(Tab.SETTINGS, Component.translatable("gui.simplyscreens.tab.settings")), views).gap(6).flex();
         }
-        VStack content = Ui.column(buildHeader(), Ui.divider(), navigation, Ui.divider(),
-                Ui.switcher(videoFooter).when(true, this::videoControls).when(false, this::buildPlaylistTransport),
+        VStack content = Ui.column(buildHeader(), Ui.divider(), navigation,
+                Ui.switcher(settingsOpen).when(true, Ui::column).when(false, () -> Ui.column(Ui.divider(),
+                        Ui.switcher(videoFooter).when(true, this::videoControls).when(false, this::buildPlaylistTransport)).gap(4)),
                 Ui.switcher(statusVisible).when(true, () -> Ui.text(() -> status.get()).wrap().maxLines(2))
                         .when(false, Ui::column)).gap(height < 300 ? 4 : 6);
         content.height(Math.max(180, Math.min(440, height - (height < 300 ? 32 : 48))));
@@ -666,6 +658,11 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             watching = clip;
             seekDelay = 0;
             videoVisible.set(clip != null);
+        }
+        if (tab.get() == Tab.SETTINGS || saveDelay > 0 || awaiting > 0) {
+            updateEditor(anchor);
+            audible.set(clip != null && clip.sound());
+            if (clip != null && Math.round(volume.get()) != VideoAudio.level(clip)) volume.set((double)VideoAudio.level(clip));
         }
         if (clip == null) return;
         VideoClock clock = anchor.playback();
@@ -784,66 +781,253 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         return card;
     }
 
-    private UIComponent buildPersonalSettings() {
-        Component help = Component.translatable("gui.simplyscreens.personal.view_distance.help");
-        return Ui.card(Ui.column(
-            Ui.heading(Component.translatable("gui.simplyscreens.personal.title")),
-            Ui.text(Component.translatable("gui.simplyscreens.personal.scope")).wrap(),
-            Ui.row(Ui.text(Component.translatable("gui.simplyscreens.personal.view_distance")).wrap().flex().tooltip(help),
-                Ui.text(() -> Component.literal(Math.round(personalViewDistance.get()) + " blocks")).tooltip(help)).gap(6).align(Alignment.CENTER),
-            Ui.slider(personalViewDistance, 8, 512).fillWidth().tooltip(help).key("settings.view_distance")
-        ).gap(6)).outlined(true).padding(10).key("settings.personal");
+    private final Signal<Integer> section = Signals.of(0);
+    private final Signal<String> fit = Signals.of("contain");
+    private final Signal<Double> brightness = Signals.of(100.0);
+    private final Signal<Double> opacity = Signals.of(100.0);
+    private final Signal<Double> zoom = Signals.of(100.0);
+    private final Signal<Double> horizontal = Signals.of(50.0);
+    private final Signal<Double> vertical = Signals.of(50.0);
+    private final Signal<Double> volume = Signals.of(0.0);
+    private final Signal<Boolean> freeze = Signals.of(false);
+    private final Signal<Boolean> position = Signals.of(false);
+    private final Signal<Boolean> advanced = Signals.of(false);
+    private final Signal<Boolean> audible = Signals.of(false);
+    private final Signal<Boolean> editable = Signals.of(false);
+    private final Signal<String> linked = Signals.of("");
+    private final Computed<Boolean> connected = Signals.computed(() -> !linked.get().isEmpty());
+    private final Signal<String> saveState = Signals.of("auto");
+    private final Computed<Boolean> settingsOpen = Signals.computed(() -> tab.get() == Tab.SETTINGS);
+    private final Computed<Boolean> movable = Signals.computed(() -> !"stretch".equals(fit.get()) || Math.round(zoom.get()) > 100);
+    private DisplayLayout draft = DisplayLayout.DEFAULT;
+    private String received = "";
+    private int saveDelay, awaiting;
+    private boolean loading;
+
+    private static Component setting(String key, Object... args) {
+        return Component.translatable("gui.simplyscreens.settings." + key, args);
     }
 
+    private void bindEditor() {
+        fit.subscribe(v -> changed());
+        freeze.subscribe(v -> changed());
+        caption.subscribe(v -> changed());
+        for (Signal<Double> slider : List.of(brightness, opacity, zoom, horizontal, vertical))
+            slider.subscribe(v -> changed());
+        volume.subscribe(v -> {
+            if (watching != null && watching.sound() && VideoAudio.level(watching) != Math.round(v))
+                VideoAudio.set(watching, (int)Math.round(v));
+        });
+    }
+
+    private void loadDraft(DisplayLayout layout) {
+        loading = true;
+        try {
+            draft = layout;
+            fit.set(layout.fit);
+            brightness.set((double)layout.light);
+            opacity.set((double)layout.alpha);
+            zoom.set((double)layout.zoom);
+            horizontal.set((double)layout.horizontal);
+            vertical.set((double)layout.vertical);
+            freeze.set(layout.paused);
+            caption.set(layout.caption);
+            format.set(layout.spec);
+        } finally { loading = false; }
+    }
+
+    private void changed() {
+        if (loading) return;
+        String spec = fit.get() + " " + Math.round(brightness.get()) + " " + Math.round(opacity.get())
+                + " " + Math.round(zoom.get()) + " " + Math.round(horizontal.get()) + " " + Math.round(vertical.get())
+                + (freeze.get() ? " pause" : "");
+        try {
+            draft = draft.format(spec).field("caption", caption.get());
+            format.set(spec);
+            saveDelay = 7;
+            saveState.set("saving");
+        } catch (IllegalArgumentException invalid) {
+            saveDelay = 0;
+            saveState.set("invalid");
+        }
+    }
+
+    private void saveDraft() {
+        if (saveDelay == 0) return;
+        saveDelay = 0;
+        if (!videoControl() || !hasAnchor()) {
+            saveState.set("failed");
+            return;
+        }
+        PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "edit", draft.editValue()));
+        awaiting = 80;
+    }
+
+    private void updateEditor(ScreenBlockEntity anchor) {
+        editable.set(videoControl());
+        if (saveDelay > 1) { --saveDelay; return; }
+        if (saveDelay == 1) saveDraft();
+        if (anchor == null || "invalid".equals(saveState.get())) return;
+        DisplayLayout current = anchor.displayLayout();
+        if (current == null) current = anchor.isMaintainAspectRatio() ? DisplayLayout.DEFAULT : STRETCHED;
+        String key = current.cacheKey();
+        if (awaiting > 0) {
+            if (current.editValue().equals(draft.editValue())) {
+                awaiting = 0;
+                saveState.set("saved");
+            } else if (--awaiting > 0) return;
+            else {
+                saveState.set("failed");
+                received = "";
+            }
+        }
+        if (!key.equals(received)) {
+            received = key;
+            loadDraft(current);
+        }
+    }
+
+    private static final DisplayLayout STRETCHED = new DisplayLayout("stretch 100 100 100 50 50", "");
+
+    private UIComponent slider(String name, Signal<Double> value, int min, int max, int reset) {
+        Component label = setting(name);
+        Component help = "distance".equals(name) ? Component.translatable("gui.simplyscreens.personal.view_distance.help") : label;
+        String key = "distance".equals(name) ? "view_distance" : name;
+        return Ui.row(Ui.text(label).width(65),
+                Ui.slider(value, min, max).flex().tooltip(help).key("settings." + key),
+                Ui.text(() -> Component.literal(Math.round(value.get()) + ("distance".equals(name) ? " blocks" : "%")))
+                        .width("distance".equals(name) ? 61 : 28),
+                ScreenButton.secondaryButton(setting("reset"), () -> value.set((double)reset)).small()
+                        .tooltip(setting("restore", label, reset)).key("settings.reset_" + name)
+        ).gap(5).align(Alignment.CENTER);
+    }
+
+    private UIComponent buildPersonalSettings() {
+        return Ui.column(Ui.heading(setting("device")), Ui.text(setting("local")).wrap(),
+                slider("distance", personalViewDistance, 8, 512, 64), Ui.divider(),
+                Ui.heading(setting("audio")),
+                Ui.switcher(audible).when(true, () -> Ui.column(slider("volume", volume, 0, 100, 0),
+                        Ui.text(setting("volume_help")).wrap()).gap(5))
+                        .when(false, () -> Ui.text(() -> setting(videoVisible.get() ? "silent" : "no_video")).wrap())
+        ).gap(5).key("settings.personal");
+    }
+
+    // A native edit box scrolls to the end before it knows its laid-out width.
+    private com.nstut.openui.controls.TextField editorField(Signal<String> value) {
+        var field = Ui.textField(value);
+        if (!value.get().isEmpty()) {
+            field.getEditBox().setCursorPosition(0);
+            field.getEditBox().setHighlightPos(0);
+        }
+        return field;
+    }
+
+    private UIComponent buildLinking() {
+        return Ui.column(Ui.text(() -> linked.get().isEmpty() ? setting("independent") : setting("linked", linked.get())).wrap(),
+                Ui.text(setting("link_help")).wrap(),
+                Ui.switcher(accessManager).when(true, () -> Ui.column(
+                        Ui.row(editorField(screenId).placeholder(setting("id").getString())
+                                        .maxLength(ScreenRegistryHelper.MAX_SCREEN_ID_LENGTH).flex().key("settings.id"),
+                                ScreenButton.confirmButton(Component.translatable("gui.simplyscreens.screen.link"), this::onLinkScreenId)
+                                        .small().key("settings.link"),
+                                Ui.switcher(connected).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(setting("unlink"), () -> linkScreenId("")).small()
+                                        .key("settings.unlink"))).gap(5).align(Alignment.CENTER),
+                        Ui.text(setting("id_help")).wrap(),
+                        Ui.switcher(connected).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(() -> accessText("override",
+                                Component.translatable(localOverride.get() ? "options.on" : "options.off")),
+                                () -> accessAction("OVERRIDE", Boolean.toString(!localOverride.get()))).small()
+                                .tooltip(accessText("override.help")))).gap(7))
+                        .when(false, () -> Ui.text(setting("manager")).wrap())
+        ).gap(7);
+    }
+
+    public void smokeSettingsSection(int index) { section.set(index); }
+
     private UIComponent buildSettings() {
-        UIComponent idField = Ui.textField(screenId)
-                .placeholder(Component.translatable("gui.simplyscreens.screen.id.placeholder").getString())
-                .maxLength(ScreenRegistryHelper.MAX_SCREEN_ID_LENGTH)
-                .tooltip(Component.translatable("gui.simplyscreens.screen.id.tooltip")).flex();
-        UIComponent link = ScreenButton.confirmButton(
-                Component.translatable("gui.simplyscreens.screen.link"), this::onLinkScreenId)
-                .tooltip(Component.translatable("gui.simplyscreens.screen.link.tooltip"));
-        Card card = Ui.card().outlined(true).padding(12);
-        card.addChild(Ui.column(
-                Ui.text(Component.translatable("gui.simplyscreens.screen.id.label")),
-                Ui.row(idField, link).gap(6).align(Alignment.CENTER),
-                Ui.divider(),
-                Ui.row(
-                        Ui.toggle(maintainAspectRatio).tooltip(Component.translatable("gui.simplyscreens.screen.maintain_aspect.tooltip")),
-                        Ui.text(Component.translatable("gui.simplyscreens.screen.maintain_aspect"))
-                                .tooltip(Component.translatable("gui.simplyscreens.screen.maintain_aspect.tooltip"))
-                ).gap(7).align(Alignment.CENTER),
-                Ui.text(Component.translatable("gui.simplyscreens.screen.maintain_aspect.help"))
-                        .wrap()
-                        .maxLines(3)
-        ).gap(8).child(Ui.divider()).child(buildFormat()).child(buildAccess()));
-        UIComponent diagnostics = Ui.text(() -> Minecraft.getInstance() == null ? Component.empty() : Component.literal(ClientImageManager.diagnostics(displayedImageId.get()))).wrap();
-        return Ui.scroll(Ui.column(buildPersonalSettings(), card, diagnostics).gap(10)).key("settings.content");
+        return Ui.column(Ui.tabs(section).tab(0, setting("display")).tab(1, setting("linking"))
+                        .tab(2, accessText("title")).tab(3, setting("personal")).key("settings.sections"),
+                Ui.switcher(section)
+                        .when(0, this::buildDisplay)
+                        .when(1, () -> settingsScroll(buildLinking()))
+                        .when(2, () -> settingsScroll(buildAccess()))
+                        .when(3, () -> settingsScroll(buildPersonalSettings())).flex()
+        ).gap(6);
+    }
+
+    private UIComponent settingsScroll(UIComponent body) {
+        return Ui.scroll(Ui.column(body)).key("settings.content");
+    }
+
+    private com.nstut.openui.controls.ScrollView displayScroll;
+
+    private void expand(Signal<Boolean> target) {
+        boolean open = !target.get();
+        position.set(open && target == position);
+        advanced.set(open && target == advanced);
+        if (!advanced.get()) format.set(draft.spec);
+        // The scroll view clamps to the new content height during its next layout.
+        if (displayScroll != null) displayScroll.scrollTo(open ? Integer.MAX_VALUE : 0);
+    }
+
+    private UIComponent buildDisplay() {
+        int size = width >= 560 ? 96 : width < 380 ? 54 : 68;
+        UIComponent preview = Ui.column(Ui.text(() -> setting(displayedImageId.get() == null ? "empty" : "preview")),
+                IconWidget.custom(size, graphics -> {
+                    var client = Minecraft.getInstance();
+                    graphics.fill(0, 0, size, size, 0xff111114);
+                    if (client == null || client.level == null || displayedImageId.get() == null) return;
+                    if (!(client.level.getBlockEntity(blockEntityPos) instanceof ScreenBlockEntity screen)) return;
+                    var anchor = screen.getAnchorEntity();
+                    if (anchor == null) return;
+                    UUID id = ClientImageManager.display(displayedImageId.get(), draft, anchor.getScreenWidth(),
+                            anchor.getScreenHeight(), client.level.getGameTime(), 0, anchor.playback(), anchor.getBlockPos().asLong());
+                    if (id != null) ClientImageManager.renderThumbnail(graphics, id, size);
+                }), Ui.text(() -> setting(saveState.get())).wrap()
+        ).gap(5).align(Alignment.CENTER).width(size);
+        UIComponent controls = Ui.switcher(editable).when(true, this::buildFormat)
+                .when(false, () -> Ui.text(setting("readonly")).wrap());
+        displayScroll = Ui.scroll(Ui.column(controls));
+        return Ui.row(preview, displayScroll.key("settings.content").flex()).gap(10);
     }
 
     private UIComponent buildFormat() {
-        Component help = Component.translatable("gui.simplyscreens.format.help");
         return Ui.column(
-                Ui.text(help).wrap(),
-                Ui.row(Ui.textField(format).placeholder("contain 100 100 100 50 50").maxLength(64).flex().tooltip(help),
-                    ScreenButton.confirmButton(Component.translatable("gui.simplyscreens.format"), () -> {
-                        String spec = format.get().trim();
-                        if (spec.isEmpty()) spec = com.nstut.simplyscreens.helpers.DisplayLayout.DEFAULT.spec;
-                        if (com.nstut.simplyscreens.helpers.DisplayLayout.restore(spec, "") == null) {
-                            showError(help);
-                            return;
-                        }
-                        PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "format", spec));
-                    }).small()).gap(4),
-                Ui.row(Ui.textField(caption).maxLength(96).flex(),
-                    ScreenButton.confirmButton(Component.translatable("gui.simplyscreens.caption"), () ->
-                        PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "caption", caption.get()))).small(),
-                    ScreenButton.secondaryButton(Component.translatable("gui.simplyscreens.format.reset"), () -> {
-                        format.set("contain 100 100 100 50 50");
-                        caption.set("");
-                        PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "reset", ""));
-                    }).small()).gap(4)
-        ).gap(5);
+                Ui.tabs(fit).tab("contain", setting("fit")).tab("cover", setting("fill"))
+                        .tab("stretch", setting("stretch")).key("settings.fit"),
+                Ui.text(() -> setting(fit.get() + "_help")).wrap(),
+                slider("brightness", brightness, 0, 100, 100),
+                slider("opacity", opacity, 0, 100, 100),
+                slider("zoom", zoom, 100, 400, 100),
+                Ui.row(Ui.text(setting("freeze")).flex(), Ui.toggle(freeze).key("settings.freeze")).align(Alignment.CENTER),
+                Ui.row(Ui.text(setting("caption")).width(65),
+                        editorField(caption).placeholder(setting("placeholder").getString()).maxLength(96).flex()
+                                .key("settings.caption")).gap(5).align(Alignment.CENTER),
+                Ui.row(Ui.switcher(movable).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(
+                                () -> setting(position.get() ? "center_hide" : "position"), () -> expand(position))
+                                .small().key("settings.position")),
+                        ScreenButton.secondaryButton(() -> setting(advanced.get() ? "hide" : "advanced"),
+                                () -> expand(advanced)).small().key("settings.advanced"),
+                        ScreenButton.secondaryButton(setting("defaults"), () -> {
+                            loadDraft(draft.format(DisplayLayout.DEFAULT.spec).field("caption", ""));
+                            changed();
+                        }).small().key("settings.defaults")).gap(6),
+                Ui.switcher(movable).when(false, Ui::column).when(true, () -> Ui.switcher(position).when(false, Ui::column).when(true, () -> Ui.column(
+                        slider("horizontal", horizontal, 0, 100, 50),
+                        slider("vertical", vertical, 0, 100, 50)).gap(4))),
+                Ui.switcher(advanced).when(false, Ui::column).when(true, () -> Ui.column(
+                        Ui.text(Component.translatable("gui.simplyscreens.format.help")).wrap(),
+                        Ui.row(editorField(format).maxLength(64).flex(),
+                                ScreenButton.confirmButton(Component.translatable("gui.simplyscreens.format"), () -> {
+                                    try {
+                                        loadDraft(draft.format(format.get().trim()));
+                                        changed();
+                                    } catch (IllegalArgumentException invalid) {
+                                        showError(Component.translatable("gui.simplyscreens.format.help"));
+                                    }
+                                }).small()).gap(4),
+                        Ui.text(() -> Minecraft.getInstance() == null ? Component.empty()
+                                : Component.literal(ClientImageManager.diagnostics(displayedImageId.get()))).wrap()).gap(5))
+        ).gap(3);
     }
 
     private UIComponent buildImport() {
@@ -887,6 +1071,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             showError(Component.translatable("gui.simplyscreens.screen.id.error.invalid"));
             return;
         }
+        if (normalized.isEmpty()) { showError(setting("need_id")); return; }
         linkScreenId(normalized);
     }
 
@@ -1114,25 +1299,17 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private void fetchDataFromBlockEntity() {
-        applyingRemoteState = true;
-        try {
-            if (Minecraft.getInstance().level == null) return;
-            BlockEntity blockEntity = Minecraft.getInstance().level.getBlockEntity(blockEntityPos);
-            if (blockEntity instanceof ScreenBlockEntity screen) {
-                ScreenBlockEntity anchor = screen.getAnchorEntity();
-                if (anchor != null) {
-                    displayedImageId.set(anchor.getImageId());
-                    selectedImageId.set(anchor.getImageId());
-                    screenId.set(anchor.getScreenId() != null ? anchor.getScreenId() : "");
-                    maintainAspectRatio.set(anchor.isMaintainAspectRatio());
-                    if (anchor.displayLayout() != null) {
-                        format.set(anchor.displayLayout().spec);
-                        caption.set(anchor.displayLayout().caption);
-                    }
-                }
+        if (Minecraft.getInstance().level == null) return;
+        BlockEntity blockEntity = Minecraft.getInstance().level.getBlockEntity(blockEntityPos);
+        if (blockEntity instanceof ScreenBlockEntity screen) {
+            ScreenBlockEntity anchor = screen.getAnchorEntity();
+            if (anchor != null) {
+                displayedImageId.set(anchor.getImageId());
+                selectedImageId.set(anchor.getImageId());
+                screenId.set(anchor.getScreenId() != null ? anchor.getScreenId() : "");
+                linked.set(screenId.get());
+                updateEditor(anchor);
             }
-        } finally {
-            applyingRemoteState = false;
         }
     }
 
@@ -1178,20 +1355,19 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     public void updateScreenState(UUID imageId, boolean maintainAspectRatio, String screenId) {
         if (!java.util.Objects.equals(displayedImageId.get(), imageId) || !java.util.Objects.equals(this.screenId.get(), screenId))
             playlistDirty = true;
-        applyingRemoteState = true;
-        try {
-            displayedImageId.set(imageId);
-            selectedImageId.set(imageId);
-            this.maintainAspectRatio.set(maintainAspectRatio);
-            this.screenId.set(screenId != null ? screenId : "");
-        } finally {
-            applyingRemoteState = false;
-        }
+        displayedImageId.set(imageId);
+        selectedImageId.set(imageId);
+        String id = screenId != null ? screenId : "";
+        if (!id.equals(linked.get())) this.screenId.set(id);
+        linked.set(id);
     }
 
     @Override
     public void removed() {
-        aspectSubscription.close();
+        saveDraft();
+        settingsOpen.close();
+        movable.close();
+        connected.close();
         displaySubscription.close();
         settingsSubscription.close();
         statusVisible.close();

@@ -19,7 +19,7 @@ Sable integration is optional on supported Fabric and NeoForge builds. Check the
 - **Screen Blocks:** Display customizable images in-game on wall, floor, or ceiling mounts.
 - **Dynamic Multi-Block Scaling:** Combine multiple screen blocks in any rectangle (up to 64x64) — the display automatically adapts and spans across all blocks.
 - **Synchronized Screen Networks:** Group screens using a **Screen ID** to display identical media in real-time across your server.
-- **Aspect Ratio Control:** Choose between full stretching or aspect-ratio preservation.
+- **Display controls** — Preview Fit, Fill or Stretch, adjust brightness, opacity, zoom and position, freeze motion or add a caption in Settings > Display.
 - **Ownership and Access:** Own standalone displays and networks, trust players, transfer ownership, and configure separate viewing/content-control policies in Settings. Management and relinking stay with owners and operators.
 - **Server-Side Screen API:** Actor-aware Java API for network discovery, image selection and slideshow transport, plus logical image/playback events. See [integration documentation](docs/screen-api.md).
 - **Operator Commands:** Use `/screens` or `/simplyscreens` for networks, images, playback controls, multi-dimension loaded-display inspection, and troubleshooting.
@@ -157,7 +157,7 @@ Forge and NeoForge declare the dependency with `side="CLIENT"`.
 
 ### Personal display settings
 
-Open a screen and choose **Settings > Your display settings** to change screen render distance
+Open a screen and choose **Settings > Personal** to change screen render distance
 (8-512 blocks). It applies immediately to all screens for you, saves on this device, and works
 without screen-management permissions. Existing mod-config values are imported once. Server
 visibility policies still apply. See [the settings audit](docs/settings.md) for all configuration options.
