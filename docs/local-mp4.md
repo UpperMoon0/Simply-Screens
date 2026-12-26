@@ -15,7 +15,15 @@
 | Speed | Cycle through 1×, 1.5×, 2× and 0.5×. Audio pitch changes with speed. |
 | Muted | Click to cycle personal sound through 25%, 50%, 75%, 100% and muted. Silent means there is no decoded audio. |
 
-Playback changes require control permission and apply to other viewers. One local soundtrack can be active at a time. It uses the default Java Sound output, independently of the Minecraft mixer, and stops when the screen is no longer rendered. Volume is session-only. Use clips you have permission to share.
+Playback changes require control permission and apply to other viewers. Your volume is personal and starts muted. Use the player button or Settings > Personal for finer control. One physical screen can play sound for you at a time. Selecting another screen switches the sound to that screen, even when both use the same file.
+
+### Positional audio
+
+Sound comes from the center of the screen. You can turn away or close the gallery and keep listening. Like Simply Speakers, the default range is 16 blocks with a curved falloff and a short fade at the boundary. Check both Master and Jukebox/Note Blocks in Minecraft's sound settings. Pause, freeze, stop and mute silence the source. Unloading the screen or leaving the world clears the selection. If the audio device changes, playback resynchronizes with the video clock.
+
+On Minecraft 1.21.1 with Sable, sound follows the moving screen. Unresolved plots stay silent. Compatible Sound Physics installations can process the mono world source on modern clients. Classic Forge 1.12.2 uses positional sound without this optional integration. Simply Speakers is not required.
+
+Use clips you have permission to share.
 
 ## Setup options
 

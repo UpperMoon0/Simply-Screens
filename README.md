@@ -8,7 +8,7 @@ The client interface requires **OpenUI MC** on clients, with a compatible build 
 
 ## Local MP4 clips
 
-Choose **Gallery → + → From computer** and select an MP4. If needed, choose **Install FFmpeg** when prompted. The game verifies the download and continues with your clip. You can also use the optional offline companion. Viewers and dedicated servers only need compatible mod builds. Clips play on the screen and loop muted by default. The gallery footer has a timeline, playback controls and personal volume. Use [the video guide](docs/local-mp4.md) for limits and troubleshooting.
+Choose **Gallery → + → From computer** and select an MP4. If needed, choose **Install FFmpeg** when prompted. The game verifies the download and continues with your clip. You can also use the optional offline companion. Viewers and dedicated servers only need compatible mod builds. Clips play on the screen and loop muted by default. The gallery footer has a timeline, playback controls and personal volume. Audio follows the screen in 3D and respects Minecraft’s Master and Jukebox/Note Blocks sliders. Use [the video guide](docs/local-mp4.md) for limits and troubleshooting.
 
 ## Sable compatibility
 

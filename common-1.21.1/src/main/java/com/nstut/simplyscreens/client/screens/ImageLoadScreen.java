@@ -662,7 +662,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (tab.get() == Tab.SETTINGS || saveDelay > 0 || awaiting > 0) {
             updateEditor(anchor);
             audible.set(clip != null && clip.sound());
-            if (clip != null && Math.round(volume.get()) != VideoAudio.level(clip)) volume.set((double)VideoAudio.level(clip));
+            if (clip != null && Math.round(volume.get()) != VideoAudio.level(clip, blockEntityPos)) volume.set((double)VideoAudio.level(clip, blockEntityPos));
         }
         if (clip == null) return;
         VideoClock clock = anchor.playback();
@@ -680,8 +680,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             followingClock = false;
         }
         time.set(minutes(at) + " / " + minutes(duration));
-        sound.set(!clip.sound() ? "Silent" : VideoAudio.unavailable ? "No device" :
-                VideoAudio.level(clip) == 0 ? "Muted" : VideoAudio.level(clip) + "%");
+        sound.set(!clip.sound() ? "Silent" : VideoAudio.unavailable && VideoAudio.level(clip, blockEntityPos) > 0 ? "Retrying" :
+                VideoAudio.level(clip, blockEntityPos) == 0 ? "Muted" : VideoAudio.level(clip, blockEntityPos) + "%");
     }
 
     private UIComponent videoControls() {
@@ -702,7 +702,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                                 .texture(() -> repeating.get() ? "loop_current" : "loop_off").enabledWhen(this::videoControl),
                         ScreenButton.secondaryButton(() -> Component.literal(rate.get() / 100.0 + "x"), () -> videoAction("speed")).small().key("video.speed"),
                         ScreenButton.secondaryButton(() -> Component.literal(sound.get()), () -> {
-                            if (watching != null && watching.sound()) VideoAudio.set(watching, (VideoAudio.level(watching) + 25) % 125);
+                            if (watching != null && watching.sound()) VideoAudio.set(watching, blockEntityPos, (VideoAudio.level(watching, blockEntityPos) + 25) % 125);
                         }).small().key("video.volume").tooltip(Component.literal("Your volume only · Click to cycle 0–100%"))
                 ).gap(4).justify(Justification.CENTER).align(Alignment.CENTER)
         ).gap(4).key("video.controls");
@@ -815,8 +815,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         for (Signal<Double> slider : List.of(brightness, opacity, zoom, horizontal, vertical))
             slider.subscribe(v -> changed());
         volume.subscribe(v -> {
-            if (watching != null && watching.sound() && VideoAudio.level(watching) != Math.round(v))
-                VideoAudio.set(watching, (int)Math.round(v));
+            if (watching != null && watching.sound() && VideoAudio.level(watching, blockEntityPos) != Math.round(v))
+                VideoAudio.set(watching, blockEntityPos, (int)Math.round(v));
         });
     }
 

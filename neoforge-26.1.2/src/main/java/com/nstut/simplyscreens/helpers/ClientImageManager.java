@@ -198,6 +198,7 @@ public class ClientImageManager {
 
     public static void initialize() {
         dev.architectury.event.events.client.ClientTickEvent.CLIENT_POST.register(client -> {
+            VideoAudio.tick(client);
             Object currentPeer = Minecraft.getInstance().getConnection();
             if (currentPeer != transferPeer) {
                 if (transferPeer != null) com.nstut.packetweave.api.OutboundTransfers.shared().cancelPeer(transferPeer);
@@ -384,7 +385,7 @@ public class ClientImageManager {
         if (buffer != null) buffer.close();
         VideoClip clip = videos.remove(key);
         if (clip != null) {
-            if (VideoAudio.level(clip) > 0) VideoAudio.set(null, 0);
+            VideoAudio.forget(clip);
             for (UUID child : new java.util.ArrayList<>(buffers.keySet()))
                 if (key.equals(variants.get(child))) evictTexture(child);
         }
@@ -438,7 +439,6 @@ public class ClientImageManager {
         }
         boolean frozen = layout != null && layout.paused;
         int ms = frozen ? 0 : clock.position(tick + (double)partial, clip.duration());
-        VideoAudio.follow(clip, ms, frozen || clock.paused || ms >= clip.duration() ? 0 : clock.speed);
         NativeImage pixels = buffer.take(Math.min(clip.frames - 1, ms * VideoClip.FPS / 1000));
         DynamicTexture current = IN_MEMORY_CACHE.get(key);
         if (pixels != null) {
@@ -570,7 +570,7 @@ public class ClientImageManager {
         buffers.clear();
         videos.clear();
         videoDownloads.clear();
-        VideoAudio.set(null, 0);
+        VideoAudio.clear();
         TEXTURE_BUDGET.clear(); CACHED_EXTENSIONS.clear(); prefetchWindow = 0; prefetchRequests = 0;
         DOWNLOADS.clear();
         PENDING_DOWNLOADS.clear();

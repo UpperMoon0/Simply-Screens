@@ -33,3 +33,11 @@ Fabric 1.21.1 with Iris 1.8.8, Sodium 0.6.13 and Complementary Reimagined r5.9.3
 | Fabric and NeoForge 26.2 | Dedicated join and native UI smoke passed. |
 
 The 1.16.5 clients used the local test service for development profiles. These checks do not establish real-account multiplayer eligibility. Geometry submission alone does not measure framebuffer pixels.
+
+## MP4 sound
+
+The audio path uses Simply Speakers' gain and fade code and the mono distance curve from revision 5f5621a. Run `python tools/check_speaker_audio.py ../Speakers` against a sibling checkout to check those functions and their shared tests. The two mods remain installable separately. Screens uses one bounded PCM buffer per active soundtrack because imported clips are at most one minute long.
+
+Fabric 1.21.1 localhost checks used a synthetic MP4 and sampled OpenAL source state, pitch, gain and playback offset on the client. Selecting 25% volume started a source. Closing the screen and facing away kept it playing. Reloading the sound manager recreated the source and resumed at the video position. Server pause, play, 1.5× speed and restart followed the shared clock. Muting the Records category paused the source. Moving 22 blocks away paused it after the fade and returning resumed it. Selecting 0% released the source.
+
+A second run assembled the display with Sable 2.0.7 before enabling sound. Its storage coordinates were outside hearing range. The selected display still had positive gain at the original world location. The server accepted transport controls from there, and sound recovered from a device reload. The unit tests cover moving and scaled poses and reject unresolved plots. This run did not test a moving vehicle or an installed Sound Physics mod. Source telemetry does not establish subjective audio quality.

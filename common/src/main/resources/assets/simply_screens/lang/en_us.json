@@ -11,7 +11,7 @@
   "gui.simplyscreens.settings.distance": "Distance",
   "gui.simplyscreens.settings.volume": "Volume",
   "gui.simplyscreens.settings.audio": "Video sound",
-  "gui.simplyscreens.settings.volume_help": "Only affects you. Set to 0% to mute.",
+  "gui.simplyscreens.settings.volume_help": "Personal sound within 16 blocks. Set 0% to mute.",
   "gui.simplyscreens.settings.no_video": "Play a video to adjust its volume here.",
   "gui.simplyscreens.settings.silent": "This video has no sound.",
   "gui.simplyscreens.settings.independent": "Unlinked screen",

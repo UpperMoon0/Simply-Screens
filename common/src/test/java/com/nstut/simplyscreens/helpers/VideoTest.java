@@ -12,6 +12,23 @@ import java.util.Arrays;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VideoTest {
+    @Test void speakerVolumeRangeFadeAndHardMute() {
+        var gain = new com.nstut.simplyscreens.audio.ScreenGain();
+        assertEquals(0f, gain.update(8, 100, 1, 1, 0));
+        assertEquals(.125f, gain.update(8, 100, 1, 1, 125000000));
+        assertEquals(.25f, gain.update(8, 100, 1, 1, 250000000));
+        assertEquals(.03125f, gain.update(8, 50, .5f, .5f, 300000000));
+        assertEquals(0f, gain.update(1, 100, 0, 1, 320000000));
+        assertEquals(0f, gain.update(1, 100, 1, 0, 350000000));
+        assertEquals(0f, gain.update(1, 0, 1, 1, 400000000));
+        assertEquals(0f, gain.update(Double.NaN, 100, 1, 1, 450000000));
+        assertEquals(0f, gain.update(0, 100, 1, 1, 500000000));
+        assertEquals(1f, gain.update(0, 100, 1, 1, 750000000));
+        assertEquals(1f, gain.update(16, 100, 1, 1, 800000000));
+        assertEquals(.5f, gain.update(17, 100, 1, 1, 925000000));
+        assertEquals(0f, gain.update(18, 100, 1, 1, 1050000000));
+    }
+
     @Test void localPickerOnlyAcceptsMp4ForMovies(@TempDir Path dir) throws Exception {
         assertTrue(ImageImportSupport.isSupportedFile("My clip.MP4"));
         assertFalse(ImageImportSupport.isSupportedFile("clip.webm"));
@@ -30,6 +47,12 @@ class VideoTest {
         assertEquals(12, clip.image(1).getWidth());
         assertTrue(clip.sound());
         assertEquals(-256, clip.sample(0));
+        ByteBuffer pcm = clip.audioBuffer().order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        assertTrue(pcm.isDirect());
+        assertEquals(84 * VideoClip.RATE / 1000 * 2, pcm.remaining());
+        assertEquals(-256, pcm.getShort());
+        assertEquals(0, pcm.getShort());
+        assertEquals(0, pcm.getShort(pcm.limit()-2));
         assertEquals(84, clip.duration());
         for (int size = 0; size < bytes.length - 2; ++size)
             assertFalse(VideoClip.valid(Arrays.copyOf(bytes, size)));

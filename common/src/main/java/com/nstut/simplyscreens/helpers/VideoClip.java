@@ -45,6 +45,15 @@ public final class VideoClip {
     public int size() { return bytes.length; }
     public int duration() { return (frames * 1000 + FPS - 1) / FPS; }
     public boolean sound() { return offsets[frames] < bytes.length; }
+    /** One mono buffer, padded or trimmed to the video duration so loops stay aligned. */
+    public ByteBuffer audioBuffer() {
+        int size = (int)((long) duration() * RATE / 1000) * 2;
+        ByteBuffer pcm = ByteBuffer.allocateDirect(size);
+        pcm.put(bytes, offsets[frames], Math.min(size, bytes.length - offsets[frames]));
+        pcm.rewind();
+        return pcm;
+    }
+
     int sample(int index) {
         int p = offsets[frames] + index * 2;
         return p + 1 < bytes.length ? (bytes[p] & 255) | (bytes[p + 1] << 8) : 0;

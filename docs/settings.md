@@ -8,7 +8,7 @@ Audited Config, both Fabric config handlers, the renderer and block-entity ticki
 | Theme | Personal; existing header theme toggle. |
 | Fit, brightness, opacity, zoom, position, freeze and caption | Settings > Display. Changes preview locally and save together on this screen for everyone with viewing access. |
 | Screen ID and local image override | Settings > Linking. Managers can link by ID, detach or temporarily show a different image. |
-| Video volume | Settings > Personal or the video player. Volume is local to the active clip and starts muted. |
+| Video volume | Settings > Personal or the video player. Volume is local to the selected screen and clip and starts muted. |
 | View/control policies, ownership and trusted players | Settings > Access. The server enforces these permissions. |
 | screenTickRate | Server structure-reconciliation interval; administrator configuration. |
 | disableUpload, disableUrlDownload | Server upload/download policy; administrator configuration. |

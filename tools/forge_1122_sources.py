@@ -47,8 +47,14 @@ TYPES={
  'net.minecraft.world.item.Item':'net.minecraft.item.Item',
  'net.minecraft.client.gui.screens.Screen':'net.minecraft.client.gui.GuiScreen',
 }
-SKIP={'ScreenBlock.java','ClientScreenBlock.java','ScreenControllerBlock.java','ClientScreenControllerBlock.java','BlockRegistries.java','BlockEntityRegistries.java','CreativeTabRegistries.java','ItemRegistries.java','ScreenBlockEntityRenderer.java','ScreenColorRenderTypes.java','ScreenColorRestore.java','GameRendererMixin.java','ScreenCommands.java','ScreenLoadReconciler.java'}
+SKIP={'SoundPhysics.java','ScreenBlock.java','ClientScreenBlock.java','ScreenControllerBlock.java','ClientScreenControllerBlock.java','BlockRegistries.java','BlockEntityRegistries.java','CreativeTabRegistries.java','ItemRegistries.java','ScreenBlockEntityRenderer.java','ScreenColorRenderTypes.java','ScreenColorRestore.java','GameRendererMixin.java','ScreenCommands.java','ScreenLoadReconciler.java'}
 def convert(text,name):
+ if name=='VideoAudio.java':
+  text=text.replace('net.minecraft.sounds.SoundSource','net.minecraft.util.SoundCategory').replace('SoundSource.', 'SoundCategory.')
+  text=text.replace('client.options.getSoundSourceVolume(', 'client.gameSettings.getSoundLevel(').replace('client.isPaused()', 'client.isGamePaused()')
+  text=text.replace('AL10.alGetListenerfv(', 'AL10.alGetListener(')
+  text=text.replace('if (org.lwjgl.openal.ALC10.alcGetCurrentContext() == 0) return null;', '').replace('org.lwjgl.openal.AL.getCapabilities()', 'org.lwjgl.openal.ALC10.alcGetCurrentContext()')
+  text=text.replace('SoundPhysics.reset();','').replace('SoundPhysics.update(source, center.x, center.y, center.z);','')
  text=legacy.legacy_media_hooks(text,name)
  if name=='ClientImageManager.java':text=legacy.image_texture_lifecycle(text)
  text=legacy.java8(text)
