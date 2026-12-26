@@ -88,11 +88,9 @@ Patchouli is optional. Install the matching loader/version on the server and cli
 
 ## Development & Building
 
-CI and release orchestration are maintained centrally in [NsTut-CICD](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/migration/simply-screens). GitHub Actions is retired; this repository contains only the build and verification harnesses, not the publishing pipeline.
-
 The requested legacy and newer-generation ports are standalone native projects. Build them with the **matching Maven PacketWeave and OpenUI artifacts** defined by [the dependency lockfile](tools/requested-dependencies.lock.json) and their native target instructions. See [native port builds and verification levels](docs/requested-generations.md). Dependency minimums for existing and requested release targets must also follow their loader metadata; do not assume an earlier Screens release has identical requirements.
 
-Simply Screens uses Architectury Loom for the maintained Fabric/Forge/NeoForge targets and standalone Gradle projects for requested native ports. Use the JDK and toolchains specified by the selected target's build files and central Jenkins pipeline, then [stage the verified Maven binaries](docs/requested-generations.md#verified-maven-dependencies) before running these commands.
+Simply Screens uses Architectury Loom for the maintained Fabric/Forge/NeoForge targets and standalone Gradle projects for requested native ports. Use the JDK and toolchains specified by the selected target's build files, then [stage the verified Maven binaries](docs/requested-generations.md#verified-maven-dependencies) before running these commands.
 
 ```bash
 python3 tools/build_openui.py --verify-only
@@ -175,7 +173,6 @@ A removed image is removed from saved and running references. An image that cann
 Linked screens use one authoritative content timeline, even with all their chunks unloaded. A local override has its own timeline. World saves preserve slide timers, temporary slides, loop settings and slide order; server downtime does not advance them. Normal autosave checkpoints are every five seconds, with immediate persistence on commands and clean shutdown. Selecting a static gallery image discards that display/network's previous slideshow. Ownership transfer discards resumable timelines belonging to that access group. Other access changes preserve playback but immediately govern future control and image downloads.
 
 Playlists are private to their creator (64 lists, 256 slides each). Starting a slideshow or showing temporary images requires current screen control permission and image-library access; sharing a visible display never grants ownership of its media. Upcoming-image prefetch uses the same current tracking/view checks as display downloads and does not expose library names. Prefetch is capped at two images per viewer per two-second batch, each at most 8 MiB encoded. Client GPU cache is capped at 32 textures/128 MiB and a single decoded image at 16 megapixels.
-
 
 ### Sable compatibility policy
 

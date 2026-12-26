@@ -155,10 +155,7 @@ releases rejected, and Sable loading kept optional. Fabric's `suggests`
 declaration is advisory; NeoForge checks the optional dependency if installed.
 
 Consult the selected release's loader metadata and release notes for currently
-supported integrations. Past source comparisons, exact Sable/Companion versions,
-release tags and qualification limits are archived in the
-[compatibility history](docs/native-acceptance-history.md#sable-compatibility-checkpoint),
-not pinned in this evergreen testing guide.
+supported integrations.
 
 ## Network access regressions
 

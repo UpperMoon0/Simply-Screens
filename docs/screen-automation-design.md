@@ -1,30 +1,5 @@
 # Screen automation implementation (issues #14 and #18)
 
-This is a stacked development change on PR #42, not a released feature. The
-parent includes the Sable dependency fix and migration to central Jenkins.
-
-## Inspected references
-
-* [Simply Speakers](https://github.com/UpperMoon0/Simply-Speakers) at
-  `a8c9b85aaa7d89db242dbc73c284f1ccaaa62adf`:
-  [controller block](https://github.com/UpperMoon0/Simply-Speakers/blob/a8c9b85aaa7d89db242dbc73c284f1ccaaa62adf/common-1.21.1/src/main/java/com/nstut/simplyspeakers/blocks/RedstoneControllerBlock.java),
-  [block entity](https://github.com/UpperMoon0/Simply-Speakers/blob/a8c9b85aaa7d89db242dbc73c284f1ccaaa62adf/common-1.21.1/src/main/java/com/nstut/simplyspeakers/blocks/entities/RedstoneControllerBlockEntity.java),
-  [coordinator](https://github.com/UpperMoon0/Simply-Speakers/blob/a8c9b85aaa7d89db242dbc73c284f1ccaaa62adf/common-1.21.1/src/main/java/com/nstut/simplyspeakers/blocks/entities/ControllerCoordinator.java),
-  [Lua API](https://github.com/UpperMoon0/Simply-Speakers/blob/a8c9b85aaa7d89db242dbc73c284f1ccaaa62adf/docs/cc_api.md).
-* [MC-Modding-Src](https://github.com/UpperMoon0/MC-Modding-Src) (private reference,
-  no vanilla source copied). Reviewed BaseEntityBlock for 1.20.1, 1.21.1 and
-  26.1.2; 1.20.1 retains partially obfuscated member names, 1.21.1 introduces
-  the codec hook, 26.1.2 uses newer signatures. Use matching native APIs rather
-  than copying one adapter across all versions.
-* [CC:Tweaked](https://github.com/cc-tweaked/CC-Tweaked): inspected IPeripheral,
-  LuaFunction, ForgeComputerCraftAPI and Fabric PeripheralLookup; source branches
-  mc-1.20.x and mc-1.21.x. Speakers uses Fabric lookup, Forge provider and
-  NeoForge capability registration. Its pinned runtime matrix is Fabric
-  1.20.1/1.21.1 1.120.2, Forge 1.20.1 1.109.2, NeoForge 1.21.1 1.120.2.
-* [OpenUI-MC](https://github.com/UpperMoon0/OpenUI-MC) is the existing GUI dependency.
-* [NsTut-CICD](https://github.com/UpperMoon0/NsTut-CICD), central Jenkins migration
-  PR #1104; no repository-local GitHub Actions.
-
 ## Invariants
 
 The existing ScreenControlService, ScreenApi and ScreenEvents are authoritative.
@@ -56,7 +31,5 @@ transient (not destructive changes to persisted manual presentation).
   no mandatory CC linkage or bundled CC jars; no claims of support on versions
   without verified compatible APIs. Actual Lua runtime exercises attach/detach,
   public vs protected targets, event redaction, transport and server restart.
-* Preserve old save formats and native ten-target build/smoke coverage. New
-  capability-dependent tests must run via central Jenkins.
 * Brightness and other per-display formatting are tracked by #19; do not
   advertise a setter before the underlying supported formatting API exists.

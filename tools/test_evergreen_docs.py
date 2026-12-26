@@ -9,7 +9,6 @@ EVERGREEN_DOCS = (
     "README.md",
     "TESTING.md",
     "CURSEFORGE.md",
-    "docs/ci-optimization.md",
     "docs/network-access.md",
     "docs/patchouli.md",
     "docs/playlist-design.md",
@@ -72,7 +71,7 @@ class EvergreenDocsTest(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         changelog = (ROOT / "changelog/0.10.2.md").read_text(encoding="utf-8")
         native = (ROOT / "docs/requested-generations.md").read_text(encoding="utf-8")
-        history = (ROOT / "docs/native-acceptance-history.md").read_text(encoding="utf-8")
+        self.assertFalse((ROOT / "docs/native-acceptance-history.md").exists())
         self.assertIn("receiver receipts", readme)
         self.assertNotIn("Packets remain wire-compatible", readme)
         self.assertIn("loader metadata", readme)
@@ -80,8 +79,6 @@ class EvergreenDocsTest(unittest.TestCase):
         self.assertIn("PacketWeave 0.1.5", changelog)
         self.assertIn("two-second retry cooldown", changelog)
         self.assertIn("invalidation and disconnect", changelog)
-        self.assertIn("## Sable compatibility checkpoint", history)
-        self.assertIn("227077f7f528c9beab1336a9fad2e27b754e4e70", history)
 
 
 if __name__ == "__main__":

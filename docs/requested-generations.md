@@ -29,9 +29,6 @@ Each target uses its own wrapper and the matching native OpenUI JAR.
 
 Exact PacketWeave and OpenUI source commits are maintained in the machine-readable
 [`tools/requested-dependencies.lock.json`](../tools/requested-dependencies.lock.json).
-The verification suite checks that the lockfile and reviewed central Jenkins dependency pins agree; the
-evergreen documentation deliberately avoids duplicating release-specific pins.
-Jenkins verifies both Maven distributions before running the native builds.
 For each target, run its wrapper with -p <target> build --no-daemon --max-workers=2.
 Select
 JDKs using the per-target build files and CI toolchain matrix. Legacy runtimes
@@ -109,41 +106,12 @@ CI test fixtures must identify simulated authentication explicitly. Preserve sou
 identity, logs, dependency manifests and exact-head receipts for every claimed
 acceptance result.
 
-The central Jenkins release campaign builds the native target matrix using pinned dependency
-artifacts, validates required production JARs and dependency relations, and blocks
-release when a prerequisite is unavailable. Update the selected release's
-changelog with wire-format changes and installation requirements; never treat a
-configured pipeline as a passing acceptance result.
-
-For dated build evidence, native renderer investigations, past test outcomes, and
-account/CI fixture history, consult [native acceptance history](native-acceptance-history.md).
-These historical results are not statements about the current PR head.
-
 ## Verified Maven dependencies
 
-Jenkins stages the published PacketWeave and OpenUI binaries. For a local
-build, use the protected scripts from a reviewed NsTut-CICD checkout.
-From the mod repository root, set CI_ROOT to the checkout path and run
-
-```bash
-python3 "$CI_ROOT/jenkins/migration/packetweave/public_packetweave_maven.py" fetch \
-  --lock tools/requested-dependencies.lock.json --receipt build/packetweave-maven.json
-```
-
-This validates the release manifest and the POM and JAR checksums before
-writing ~/.packetweave-maven. Gradle uses the core API only for compilation
-and tests. Launch with the matching native mod installed on both sides.
-Use a clean Maven group directory for OpenUI. Read its version and source
-commit from the lock and verify the same native files Jenkins uses.
-
-```bash
-read -r version pin < <(python3 -c 'import json; data=json.load(open("tools/requested-dependencies.lock.json")); ui=data.get("dependencies", data)["openui"]; print(ui["version"], ui["commit"])')
-python3 "$CI_ROOT/jenkins/library/resources/openui/public_openui_maven.py" fetch \
-  --group "$HOME/.m2/repository/com/nstut" --receipt build/openui-maven.json \
-  --version "$version" --pin "$pin" --require-public \
-  --targets fabric-1.20.1 forge-1.20.1 fabric-1.21.1 neoforge-1.21.1 neoforge-26.1.2 \
-  forge-1.12.2 fabric-1.16.5 forge-1.16.5 fabric-26.2 neoforge-26.2
-```
-
+Use the release versions and source revisions in `tools/requested-dependencies.lock.json`.
+Verify the POM and JAR checksums before staging PacketWeave under
+`~/.packetweave-maven` and OpenUI in the local Maven repository.
+The core API is for compilation and tests. Install the matching native
+mods on both sides when launching.
 For standalone builds pass the verified OpenUI JAR using
 -PopenuiJar=/absolute/path/to/openui.jar.
