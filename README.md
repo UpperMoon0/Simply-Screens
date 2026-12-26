@@ -4,7 +4,7 @@ A Minecraft mod that adds configurable screen blocks capable of displaying image
 
 The client interface requires **OpenUI MC** on clients, with a compatible build for the selected Minecraft version and loader. Dedicated servers do not require OpenUI; Fabric checks the dependency during client startup. Use the selected release's dependency metadata for the required minimum version.
 
-[![CurseForge](https://cf.way2muchnoise.eu/simply-screens.svg)](https://www.curseforge.com/minecraft/mc-mods/simply-screens)
+[![CurseForge downloads](https://cf.way2muchnoise.eu/1188741.svg)](https://www.curseforge.com/minecraft/mc-mods/simply-screens)
 
 ## Local MP4 clips
 
