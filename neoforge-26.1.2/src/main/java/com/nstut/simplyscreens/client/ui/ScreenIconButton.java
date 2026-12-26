@@ -6,7 +6,7 @@ import net.minecraft.network.chat.Component;
 import java.util.function.Supplier;
 
 /** Consistent 64x64 texture icons fitted inside compact, accessible buttons. */
-public final class ScreenIconButton extends ButtonWidget {
+public final class ScreenIconButton extends ScreenButton {
     public enum Icon { PLUS, PLAY, PAUSE, STOP, PREVIOUS, NEXT, BACK, FORWARD, RESTART, REPEAT, SHUFFLE, MORE, JUMP, VOLUME, SUN, MOON, TRASH }
     private Supplier<String> textureName;
     private final java.util.Map<String, com.nstut.openui.controls.IconWidget> textures = new java.util.HashMap<>();
@@ -31,25 +31,6 @@ public final class ScreenIconButton extends ButtonWidget {
     @Override public void render(GuiGraphicsExtractor g, Font font, int mx, int my, float pt) {
         if(enabledCondition!=null)enabled(enabledCondition.get());
         tooltip(hint.get()); super.render(g,font,mx,my,pt);
-        // OpenUI draws an outline for ghost buttons too. Preserve its keyboard focus ring.
-        if (!isFocused()) {
-            int base = theme().colors().surfaceRaised();
-            boolean dark = ((base >> 8) & 255) < 128;
-            int edge = pointerPress ? theme().colors().primary()
-                    : getHoverProgress() > 0.1 ? (dark ? 0xffabbccc : 0xff435569)
-                    : (dark ? 0xff8898a8 : 0xff667688);
-            // Rounded OpenUI strokes turn inward two pixels at the corners.
-            if (width >= 8 && height >= 8) {
-                for (int left = x + 1; left <= x + width - 3; left += width - 4) {
-                    g.fill(left, y + 1, left + 2, y + 3, edge);
-                    g.fill(left, y + height - 3, left + 2, y + height - 1, edge);
-                }
-            }
-            g.fill(x,y,x+width,y+1,edge);
-            g.fill(x,y+height-1,x+width,y+height,edge);
-            g.fill(x,y+1,x+1,y+height-1,edge);
-            g.fill(x+width-1,y+1,x+width,y+height-1,edge);
-        }
         String name = textureName != null ? textureName.get() : switch (icon.get()) {
             case REPEAT -> "loop_all";
             case SHUFFLE -> "order_random";

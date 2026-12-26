@@ -1,13 +1,12 @@
 package com.nstut.simplyscreens.client.ui;
 
-import com.nstut.openui.api.ButtonWidget;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import java.util.function.Supplier;
 
 /** Playlist names are user supplied and must never paint over neighboring controls. */
-public final class ClippedTextButton extends ButtonWidget {
+public final class ClippedTextButton extends ScreenButton {
     private final Supplier<Component> label;
     private Component displayedLabel;
     private Supplier<Boolean> enabledCondition;
