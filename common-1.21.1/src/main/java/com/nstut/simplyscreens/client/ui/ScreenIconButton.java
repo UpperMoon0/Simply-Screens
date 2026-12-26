@@ -12,13 +12,23 @@ public final class ScreenIconButton extends ScreenButton {
     private final java.util.Map<String, com.nstut.openui.controls.IconWidget> textures = new java.util.HashMap<>();
     /** Dynamic mode textures retain their 64x64 source while fitting this 24-unit button. */
     public ScreenIconButton texture(Supplier<String> value) { textureName=value;return this; }
-    private boolean primaryIcon;
-    private boolean pointerPress;
     private Supplier<Boolean> enabledCondition;
-    public ScreenIconButton enabledWhen(Supplier<Boolean> value) {enabledCondition=value;return this;}
-    @Override public boolean mouseClicked(double mx,double my,int button) { boolean handled=super.mouseClicked(mx,my,button);pointerPress=handled;if(handled)clearFocus();return handled; }
-    @Override public boolean mouseReleased(double mx,double my,int button) { boolean handled=super.mouseReleased(mx,my,button);if(pointerPress && button==0){clearFocus();pointerPress=false;}return handled; }
-    @Override public ButtonWidget primary() { primaryIcon = true; return action(Action.CONFIRM); }
+    private int iconBackground;
+
+    public ScreenIconButton enabledWhen(Supplier<Boolean> value) {
+        enabledCondition = value;
+        enabled(value.get());
+        return this;
+    }
+
+    @Override public ButtonWidget primary() { return action(Action.CONFIRM); }
+
+    @Override public com.nstut.openui.theme.ButtonAppearance.Paint appearance(float hover, boolean enabled, boolean focused) {
+        var paint = super.appearance(hover, enabled, focused);
+        iconBackground = paint.fill();
+        return paint;
+    }
+
     private final Supplier<Icon> icon;
     private final Supplier<Component> hint;
     public ScreenIconButton(Icon icon, Component hint, Runnable action) { this(() -> icon, () -> hint, action); }
@@ -29,16 +39,17 @@ public final class ScreenIconButton extends ScreenButton {
     @Override public int preferredWidth(Font font) { return 24; }
     @Override public int preferredHeight(Font font) { return 24; }
     @Override public void render(GuiGraphics g, Font font, int mx, int my, float pt) {
-        if(enabledCondition!=null)enabled(enabledCondition.get());
-        tooltip(hint.get()); super.render(g,font,mx,my,pt);
+        if (enabledCondition != null) enabled(enabledCondition.get());
+        tooltip(hint.get());
+        super.render(g,font,mx,my,pt);
         String name = textureName != null ? textureName.get() : switch (icon.get()) {
             case REPEAT -> "loop_all";
             case SHUFFLE -> "order_random";
             default -> icon.get().name().toLowerCase(java.util.Locale.ROOT);
         };
-        int surface = primaryIcon ? theme().colors().primaryDim() : theme().colors().surfaceRaised();
-        int brightness = 3 * ((surface >> 16) & 255) + 6 * ((surface >> 8) & 255) + (surface & 255);
-        var texture = textures.computeIfAbsent(brightness > 1400 ? "dark_" + name : name, value ->
+        boolean dark = com.nstut.openui.theme.ButtonAppearance.contrast(iconBackground, 0xff000000)
+                > com.nstut.openui.theme.ButtonAppearance.contrast(iconBackground, 0xffffffff);
+        var texture = textures.computeIfAbsent(dark ? "dark_" + name : name, value ->
                 com.nstut.openui.controls.IconWidget.texture("simply_screens", "textures/gui/playlist/"+value+".png",64,64).size(16));
         texture.layoutTree(font,x,y,width,height);
         texture.render(g,font,mx,my,pt);

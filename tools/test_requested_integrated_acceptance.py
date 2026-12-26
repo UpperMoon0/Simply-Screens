@@ -33,7 +33,7 @@ class IntegratedAcceptanceTest(unittest.TestCase):
     def test_command_isolated_native_run_has_no_dedicated_arguments(self):
         root=Path('/project');directory=root/'fabric-1.16.5/run/integrated-acceptance/run-1'
         cmd=integrated.command(root,'fabric-1.16.5',directory)
-        self.assertIn('runIntegratedAcceptance',cmd);self.assertIn('-PintegratedRunDir='+str(directory),cmd)
+        self.assertIn('runIntegratedAcceptance',cmd);self.assertIn('-PintegratedRunDir='+str(directory.resolve()),cmd)
         for forbidden in ('--server','--port','--accessToken','--disableMultiplayer'):self.assertNotIn(forbidden,cmd)
         with self.assertRaises(ValueError):integrated.command(root,'fabric-1.16.5',root/'elsewhere')
         with self.assertRaises(ValueError):integrated.command(root,'forge-1.12.2',directory)

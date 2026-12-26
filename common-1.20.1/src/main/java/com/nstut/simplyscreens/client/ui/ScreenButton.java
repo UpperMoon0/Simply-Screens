@@ -12,6 +12,13 @@ import java.util.function.Supplier;
 public class ScreenButton extends ButtonWidget {
     private boolean painting;
 
+    // A pointer click already has hover feedback. Leave keyboard activation focused.
+    @Override public boolean mouseClicked(double mx, double my, int button) {
+        boolean handled = super.mouseClicked(mx, my, button);
+        if (handled && isFocused()) clearFocus();
+        return handled;
+    }
+
     protected ScreenButton(Component label) { super(label); }
     protected ScreenButton(Supplier<Component> label) { super(label); }
 

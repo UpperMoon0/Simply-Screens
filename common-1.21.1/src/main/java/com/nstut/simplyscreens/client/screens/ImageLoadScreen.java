@@ -635,6 +635,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     private boolean videoControl() { return playlistView.get() != null && playlistView.get().control(); }
     private void videoAction(String action) {
+        // A queued slider update must never undo a later transport command.
+        if ("stop".equals(action) || "restart".equals(action) || action.startsWith("seek=")) seekDelay = 0;
         if (videoControl() && watching != null && watching == ClientImageManager.video(displayedImageId.get()))
             PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "video", displayedImageId.get() + ":" + action));
     }
@@ -657,11 +659,11 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (watching != clip) {
             watching = clip;
             seekDelay = 0;
+            audible.set(clip != null && clip.sound());
             videoVisible.set(clip != null);
         }
         if (tab.get() == Tab.SETTINGS || saveDelay > 0 || awaiting > 0) {
             updateEditor(anchor);
-            audible.set(clip != null && clip.sound());
             if (clip != null && Math.round(volume.get()) != VideoAudio.level(clip, blockEntityPos)) volume.set((double)VideoAudio.level(clip, blockEntityPos));
         }
         if (clip == null) return;
@@ -671,6 +673,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         playingVideo.set(!clock.paused && at < duration);
         repeating.set(clock.loop);
         rate.set(clock.speed);
+        if (!videoControl()) seekDelay = 0;
         if (seekDelay > 0) {
             at = (int)(progress.get() * duration / 100);
             if (--seekDelay == 0) seekVideo(0);
@@ -684,7 +687,24 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 VideoAudio.level(clip, blockEntityPos) == 0 ? "Muted" : VideoAudio.level(clip, blockEntityPos) + "%");
     }
 
+    private UIComponent volumeControl() {
+        return Ui.switcher(audible)
+                .when(false, () -> Ui.text(() -> setting("silent")))
+                .when(true, () -> ScreenButton.secondaryButton(() -> Component.literal(sound.get()), () -> {
+                    if (watching != null && watching.sound()) {
+                        int percent = VideoAudio.level(watching, blockEntityPos);
+                        VideoAudio.set(watching, blockEntityPos, (percent / 25 + 1) % 5 * 25);
+                    }
+                }).small().key("video.volume").tooltip(Component.literal("Your volume only · Click to cycle 0–100%")));
+    }
+
     private UIComponent videoControls() {
+        return Ui.switcher(editable).when(true, this::interactiveVideoControls)
+                .when(false, () -> Ui.row(Ui.text(() -> Component.literal(time.get() + "  " + rate.get() / 100.0 + "x")),
+                        volumeControl()).gap(6).justify(Justification.CENTER).align(Alignment.CENTER));
+    }
+
+    private UIComponent interactiveVideoControls() {
         return Ui.column(
                 Ui.row(Ui.text(() -> Component.literal(time.get())),
                         Ui.slider(progress, 0, 100).flex().key("video.seek"))
@@ -701,9 +721,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                                 () -> Component.literal(repeating.get() ? "Loop on" : "Play once"), () -> videoAction("loop"))
                                 .texture(() -> repeating.get() ? "loop_current" : "loop_off").enabledWhen(this::videoControl),
                         ScreenButton.secondaryButton(() -> Component.literal(rate.get() / 100.0 + "x"), () -> videoAction("speed")).small().key("video.speed"),
-                        ScreenButton.secondaryButton(() -> Component.literal(sound.get()), () -> {
-                            if (watching != null && watching.sound()) VideoAudio.set(watching, blockEntityPos, (VideoAudio.level(watching, blockEntityPos) + 25) % 125);
-                        }).small().key("video.volume").tooltip(Component.literal("Your volume only · Click to cycle 0–100%"))
+                        volumeControl()
                 ).gap(4).justify(Justification.CENTER).align(Alignment.CENTER)
         ).gap(4).key("video.controls");
     }
