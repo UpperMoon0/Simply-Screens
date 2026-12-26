@@ -80,7 +80,6 @@ Server limits are authoritative. `disableDownload` and `maxDownloadSize` are not
 
 - [User guide and target matrix](https://github.com/UpperMoon0/Simply-Screens#readme)
 - [Release changelogs](https://github.com/UpperMoon0/Simply-Screens/tree/main/changelog)
-
 - [Join the Discord community](https://discord.gg/4vD9WuT2As)
 - [Report bugs on GitHub](https://github.com/UpperMoon0/Simply-Screens/issues)
 
