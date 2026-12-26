@@ -35,6 +35,7 @@ import com.nstut.simplyscreens.client.ui.ScreenIconButton;
 import com.nstut.simplyscreens.helpers.VideoAudio;
 import com.nstut.simplyscreens.helpers.VideoClock;
 import com.nstut.simplyscreens.helpers.VideoClip;
+import com.nstut.simplyscreens.helpers.VideoTools;
 import com.nstut.simplyscreens.network.UpdateScreenSelectedImageC2SPacket;
 import com.nstut.simplyscreens.network.UploadImageChunkC2SPacket;
 import net.minecraft.client.Minecraft;
@@ -944,25 +945,85 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             sendFile(path, name, false);
             return;
         }
+        prepareVideo(path, false);
+    }
+
+    private boolean videoBusy;
+    private void prepareVideo(Path path, boolean install) {
         Object peer = Minecraft.getInstance().getConnection();
+        if (peer == null || videoBusy) return;
+        videoBusy = true;
+        String name = path.getFileName().toString();
+        Path game = Minecraft.getInstance().gameDirectory.toPath();
         int budget = ClientServerConfig.maxUploadSize();
-        if (peer == null) return;
         tab.set(Tab.GALLERY);
-        status.set(Component.translatable("gui.simplyscreens.video.preparing"));
+        status.set(Component.translatable(install ? "gui.simplyscreens.video.install" : "gui.simplyscreens.video.preparing"));
         java.util.concurrent.CompletableFuture.runAsync(() -> {
             try {
-                Path prepared = com.nstut.simplyscreens.helpers.Mp4Import.prepare(path, budget);
+                Path executable;
+                try {
+                    executable = install ? VideoTools.install(game, percent -> Minecraft.getInstance().execute(() -> {
+                        if (currentImport(peer)) status.set(Component.translatable("gui.simplyscreens.video.progress", percent));
+                    })) : VideoTools.find(game);
+                } catch (java.io.IOException | RuntimeException failure) {
+                    SimplyScreens.LOGGER.warn("MP4 setup failed", failure);
+                    Minecraft.getInstance().execute(() -> {
+                        videoBusy = false;
+                        if (currentImport(peer)) offerVideoSetup(path, true);
+                    });
+                    return;
+                }
+                if (executable == null) {
+                    Minecraft.getInstance().execute(() -> {
+                        videoBusy = false;
+                        if (currentImport(peer)) offerVideoSetup(path, false);
+                    });
+                    return;
+                }
+                if (install) Minecraft.getInstance().execute(() -> {
+                    if (currentImport(peer)) status.set(Component.translatable("gui.simplyscreens.video.preparing"));
+                });
+                Path prepared = com.nstut.simplyscreens.helpers.Mp4Import.prepare(path, budget, executable);
                 Minecraft.getInstance().execute(() -> {
-                    if (Minecraft.getInstance().getConnection() == peer) sendFile(prepared, name.length() > 128 ? name.substring(0, 124) + ".mp4" : name, true);
+                    videoBusy = false;
+                    if (currentImport(peer)) sendFile(prepared, name.length() > 128 ? name.substring(0, 124) + ".mp4" : name, true);
                     else discardClip(prepared);
                 });
             } catch (java.io.IOException | RuntimeException error) {
                 Minecraft.getInstance().execute(() -> {
-                    if (Minecraft.getInstance().getConnection() == peer)
-                        showError(Component.literal("MP4: " + error.getMessage()));
+                    videoBusy = false;
+                    if (!currentImport(peer)) return;
+                    showError(Component.literal("MP4: " + error.getMessage()));
                 });
             }
         });
+    }
+
+    private boolean currentImport(Object peer) {
+        return Minecraft.getInstance().getConnection() == peer && Minecraft.getInstance().screen == this;
+    }
+
+    private void offerVideoSetup(Path path, boolean retry) {
+        status.set(Component.empty());
+        int size = VideoTools.downloadMiB();
+        if (size == 0) {
+            showError(Component.translatable("gui.simplyscreens.video.unsupported"));
+            return;
+        }
+        Card dialog = Ui.card().elevated(true).outlined(true).padding(12);
+        OverlayHandle[] handle = { null };
+        dialog.addChild(Ui.column(
+                Ui.heading(Component.translatable(retry ? "gui.simplyscreens.video.failed" : "gui.simplyscreens.video.enable")),
+                Ui.text(Component.translatable(retry ? "gui.simplyscreens.video.retry_help" : "gui.simplyscreens.video.help", size)).wrap(),
+                Ui.row(Ui.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> handle[0].close()),
+                        Ui.confirmButton(Component.translatable(retry ? "gui.simplyscreens.video.retry" : "gui.simplyscreens.video.install"),
+                                () -> {
+                                    handle[0].close();
+                                    prepareVideo(path, true);
+                                }).key("video.install")).gap(6).justify(Justification.CENTER)
+        ).gap(8));
+        dialog.width(Math.min(300, Math.max(180, width - 40)));
+        handle[0] = Dialog.show(uiRuntime().overlays(), dialog);
     }
 
     private static void discardClip(Path path) {

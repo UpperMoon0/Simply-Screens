@@ -8,7 +8,7 @@ The client interface requires **OpenUI MC** on clients, with a compatible build 
 
 ## Local MP4 clips
 
-Choose **Gallery → + → From computer** and select an MP4. The uploader needs [FFmpeg](https://ffmpeg.org/download.html) on PATH. Viewers and dedicated servers only need compatible mod builds. Clips play on the screen and loop muted by default. The gallery footer has a timeline, playback controls and personal volume. Use [the video guide](docs/local-mp4.md) for limits and troubleshooting.
+Choose **Gallery → + → From computer** and select an MP4. If needed, choose **Install FFmpeg** when prompted. The game verifies the download and continues with your clip. You can also use the optional offline companion. Viewers and dedicated servers only need compatible mod builds. Clips play on the screen and loop muted by default. The gallery footer has a timeline, playback controls and personal volume. Use [the video guide](docs/local-mp4.md) for limits and troubleshooting.
 
 ## Sable compatibility
 
@@ -177,10 +177,6 @@ Linked screens use one authoritative content timeline, even with all their chunk
 Playlists are private to their creator (64 lists, 256 slides each). Starting a slideshow or showing temporary images requires current screen control permission and image-library access; sharing a visible display never grants ownership of its media. Upcoming-image prefetch uses the same current tracking/view checks as display downloads and does not expose library names. Prefetch is capped at two images per viewer per two-second batch, each at most 8 MiB encoded. Client GPU cache is capped at 32 textures/128 MiB and a single decoded image at 16 megapixels.
 
 
-### Local MP4 clips
-
-Choose **Gallery → + → From computer** and select an MP4. The uploader needs [FFmpeg](https://ffmpeg.org/download.html) on PATH. Viewers and dedicated servers only need compatible mod builds. Clips play on the screen and loop muted by default. The gallery footer has a timeline, playback controls and personal volume. Use [the video guide](docs/local-mp4.md) for limits and troubleshooting.
-
-## Sable compatibility policy
+### Sable compatibility policy
 
 Sable is an **optional** integration. Loader metadata declares a minimum required Sable version, not a major-version ceiling. The adapter uses the pinned Sable Companion API; loader acceptance alone does not certify future Sable API or gameplay behavior. Test plot/sublevel transforms against newer Sable releases before claiming runtime support.

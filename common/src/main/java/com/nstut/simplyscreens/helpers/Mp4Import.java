@@ -13,6 +13,10 @@ public final class Mp4Import {
     private static final AtomicBoolean BUSY = new AtomicBoolean();
 
     public static Path prepare(Path source, int budget) throws IOException {
+        return prepare(source, budget, null);
+    }
+
+    public static Path prepare(Path source, int budget, Path executable) throws IOException {
         if (!BUSY.compareAndSet(false, true)) throw new IOException("Another MP4 is being prepared.");
         try {
             if (!source.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".mp4")
@@ -22,9 +26,11 @@ public final class Mp4Import {
                 if (input.readInt() < 12 || input.readInt() != 0x66747970 || input.readInt() == 0x71742020)
                     throw new IOException("Choose a valid MP4 video.");
             }
+            if (executable == null) executable = VideoTools.find(Paths.get("."));
+            if (executable == null) throw new IOException("Enable MP4 support and try again.");
             int limit = Math.min(budget, VideoClip.LIMIT);
-            byte[] encoded = encode(source, limit, false);
-            if (encoded == null) encoded = encode(source, limit, true);
+            byte[] encoded = encode(executable, source, limit, false);
+            if (encoded == null) encoded = encode(executable, source, limit, true);
             if (encoded == null) {
                 String size = limit < 1048576 ? (limit / 1024) + " KiB" : String.format(Locale.ROOT, "%.1f MiB", limit / 1048576.0);
                 throw new IOException("Video exceeds " + size + " after compression. Trim the clip.");
@@ -35,11 +41,11 @@ public final class Mp4Import {
         } finally { BUSY.set(false); }
     }
 
-    private static byte[] encode(Path source, int limit, boolean small) throws IOException {
+    private static byte[] encode(Path executable, Path source, int limit, boolean small) throws IOException {
         Path temp = Files.createTempDirectory("screens-video-");
         Path video = temp.resolve("frames.mjpg"), audio = temp.resolve("sound.raw");
         try {
-            List<String> args = new ArrayList<>(Arrays.asList("ffmpeg", "-nostdin", "-loglevel", "error",
+            List<String> args = new ArrayList<>(Arrays.asList(executable.toString(), "-nostdin", "-loglevel", "error",
                     "-protocol_whitelist", "file", "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0",
                     "-threads", "2", "-i", source.toAbsolutePath().toString(), "-map", "0:V:0", "-an",
                     "-vf", "fps=24,scale=" + (small ? "320:180" : "480:270")
@@ -94,7 +100,7 @@ public final class Mp4Import {
             process = new ProcessBuilder(args).redirectErrorStream(true)
                     .redirectOutput(new File(File.separatorChar == '\\' ? "NUL" : "/dev/null")).start();
         } catch (IOException missing) {
-            throw new IOException("Install FFmpeg on your PATH and restart Minecraft to import MP4.", missing);
+            throw new IOException("Cannot start FFmpeg. Check folder permissions and try again.", missing);
         }
         try {
             if (!process.waitFor(90, TimeUnit.SECONDS)) throw new IOException("MP4 preparation timed out. Try a shorter clip.");
