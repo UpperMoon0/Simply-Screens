@@ -17,7 +17,7 @@ PUBLIC, and select legacy ownerless media only. No URL imports are exposed.
 | getImage() | Visible current image UUID or empty string. |
 | getLibrary() | Legacy public assets as id/name entries, only with public view and control. |
 | getPlaylist() | Authorized legacy public slots (1-based) with id and durationMillis; private unused entries omitted. |
-| setField(name, text) | Set a title (64 characters) or caption (96) over an image. Requires public view and control. Returns false for invalid input or more than one update per five ticks. |
+| setField(name, text) | Set title (64 characters), caption (96), panel style or panel status (48) over an image. See [station layout](advanced-displays.md#station-layout). Requires public view and control. Returns false for invalid input or more than one update per five ticks. |
 | setImage(id) | Select public legacy image; empty string blanks/cancels playback. Returns boolean. |
 | play(), pause(), stop(), next(), previous(), restart() | Transport on an existing playback session, returns boolean. |
 

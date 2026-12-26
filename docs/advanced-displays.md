@@ -20,6 +20,19 @@ Use the title operation with /screenstyle for a top banner. Use Caption for a li
 
 GIF and 8-bit RGB/RGBA APNG loop on game time at most 10 fps, with a 1024 by 1024 canvas limit, 120 frames and 4,194,304 total canvas pixels. Pause shows frame zero. Server `animations=false` applies to new imports. The client retains at most 32 MiB of decoded sequences alongside the texture cache. Over-budget sequences fall back to a still. Formatted variants use the original renderer and geometry. Shader packs and moving Sable bodies still need visual verification.
 
+## Station layout
+
+Use an existing authorized image as the background. A side panel covers half of it, so pan the subject toward the other half. These commands set the side, background RGB, text RGB, typeface and three independent lines. Wait at least five game ticks between changes.
+
+```
+/screenstyle 10 64 8 panel right 102030 FFFFFF mono
+/screenstyle 10 64 8 title Northbound
+/screenstyle 10 64 8 status 12:40
+/screenstyle 10 64 8 caption Platform 3
+```
+
+The side accepts left or right and the typeface accepts mono or sans. Status appears only on a panel. Use `panel -` to return to the banner layout. Operators can copy the complete layout with the bulk copy command below. The target keeps its own media. The panel uses local logical fonts and accepts no file paths or remote resources.
+
 ## Gallery commands
 
 Use the three-dot menu on an owned image to rename, move, tag or share it. Use a player UUID, public or private to choose access. On Brigadier targets use `/screenlibrary find date` to see up to 20 accessible UUIDs. Sort by name, date, owner or category. An optional trailing query searches names, tags, categories, owner, source and ID. Substitute actual UUIDs below.
@@ -65,6 +78,8 @@ Use `/screens list 1` and `/screens info Station` to inspect owner, policies, re
 ```
 
 Use `/screens anchors 1` to list registered coordinates and display UUIDs. Append a filter such as `active`, `offline`, a dimension, an owner UUID or an image UUID. A record describes the last registered anchor. Check stale coordinates with the display command.
+
+If the display command reports STALE_ANCHOR and empty=true, verify the dimension and position before appending `confirm-forget UUID` to that same command. The server rechecks the UUID, loaded chunk, air block and absence of a block entity. Only the coordinate is removed. The display, access rules, network and media remain intact.
 
 Use physical UUIDs for these operations. Copy takes formatting and text from a loaded anchor. Format requires loaded targets. Confirm-relink moves registered displays to an existing network, clears local override and reconciles offline displays when loaded.
 

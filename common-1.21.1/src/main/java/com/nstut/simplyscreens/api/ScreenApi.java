@@ -78,9 +78,9 @@ public final class ScreenApi {
         if (old == null) old = com.nstut.simplyscreens.helpers.DisplayLayout.DEFAULT;
         try {
             if ("reset".equals(operation)) return screen.configureLayout(null);
-            if ("caption".equals(operation) || "title".equals(operation))
+            if ("caption".equals(operation) || "title".equals(operation) || "panel".equals(operation) || "status".equals(operation))
                 return screen.configureLayout(old.field(operation, "-".equals(value) ? "" : value));
-            if ("format".equals(operation)) return screen.configureLayout(new com.nstut.simplyscreens.helpers.DisplayLayout(value, old.caption, old.title));
+            if ("format".equals(operation)) return screen.configureLayout(old.format(value));
         } catch (IllegalArgumentException invalid) { return false; }
         return false;
     }

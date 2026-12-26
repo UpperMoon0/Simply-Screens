@@ -92,7 +92,9 @@ public final class ScreenCommands {
                     .then(Commands.argument("x", IntegerArgumentType.integer(-30000000, 30000000))
                         .then(Commands.argument("y", IntegerArgumentType.integer(-2048, 2048))
                             .then(Commands.argument("z", IntegerArgumentType.integer(-30000000, 30000000))
-                                .executes(ScreenCommands::display)))))));
+                                .executes(ctx -> display(ctx, false))
+                                .then(Commands.literal("confirm-forget").then(Commands.argument("expected", StringArgumentType.word())
+                                    .executes(ctx -> display(ctx, true))))))))));
         dispatcher.register(Commands.literal("screens").requires(ScreenCommands::admin)
                 .redirect(dispatcher.getRoot().getChild("simplyscreens")));
     }
@@ -355,7 +357,7 @@ public final class ScreenCommands {
         return all.size();
     }
 
-    private static int display(CommandContext<CommandSourceStack> ctx) {
+    private static int display(CommandContext<CommandSourceStack> ctx, boolean forget) {
         String dimension = net.minecraft.commands.arguments.IdentifierArgument.getId(ctx, "dimension").toString();
         BlockPos pos = new BlockPos(IntegerArgumentType.getInteger(ctx, "x"),
                 IntegerArgumentType.getInteger(ctx, "y"), IntegerArgumentType.getInteger(ctx, "z"));
@@ -363,6 +365,18 @@ public final class ScreenCommands {
             if (!level.dimension().identifier().toString().equals(dimension)) continue;
             var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
             if (chunk == null) break;
+            String anchor = ScreenRegistry.getDimensionId(level) + "/" +
+                    com.nstut.simplyscreens.ScreenRegistryHelper.formatPos(pos.getX(), pos.getY(), pos.getZ());
+            UUID registered = ScreenRegistry.networks().displayAt(anchor);
+            if (forget) {
+                if (registered == null || !registered.toString().equals(StringArgumentType.getString(ctx, "expected"))
+                        || chunk.getBlockEntity(pos) != null || !chunk.getBlockState(pos).isAir()
+                        || !ScreenRegistry.networks().forgetAnchor(anchor, registered)) {
+                    ctx.getSource().sendFailure(Component.literal("Recovery refused. Check the display UUID and verify the location is empty."));
+                    return 0;
+                }
+                return success(ctx, "Removed stale location for " + registered + ". Display data and media retained.");
+            }
             if (chunk.getBlockEntity(pos) instanceof ScreenBlockEntity screen) {
                 String key = screen.contentKey();
                 var state = ScreenRegistry.networks().snapshot(key);
@@ -372,6 +386,7 @@ public final class ScreenCommands {
                     + "\n  size=" + screen.getScreenWidth() + "x" + screen.getScreenHeight()
                     + ", owner=" + (state == null ? null : state.owner()));
             }
+            if (registered != null) return success(ctx, "STALE_ANCHOR " + registered + " empty=" + chunk.getBlockState(pos).isAir());
             break;
         }
         ctx.getSource().sendFailure(Component.literal("Display absent or chunk unloaded; chunks were not force-loaded."));

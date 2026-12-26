@@ -5,7 +5,7 @@ import java.awt.image.BufferedImage;
 
 /** An immutable, bounded display template. Values are literal text, never markup. */
 public final class DisplayLayout {
-    public final String spec, caption, title;
+    public final String spec, caption, title, panel, status;
     public final int light, alpha, zoom, horizontal, vertical;
     public final boolean paused;
     private final String fit;
@@ -16,6 +16,16 @@ public final class DisplayLayout {
     }
 
     public DisplayLayout(String spec, String caption, String title) {
+        this(spec, caption, title, "", "");
+    }
+
+    private DisplayLayout(String spec, String caption, String title, String panel, String status) {
+        if (panel == null || status == null || title == null || caption == null || spec == null
+                || panel.length() > 32 || (!panel.isEmpty() && !panel.matches("(left|right) [0-9a-fA-F]{6} [0-9a-fA-F]{6} (mono|sans)"))
+                || status.length() > 48 || status.codePoints().anyMatch(Character::isISOControl) || status.indexOf('§') >= 0)
+            throw new IllegalArgumentException();
+        this.panel = panel;
+        this.status = status;
         if (title.length() > 64 || title.codePoints().anyMatch(Character::isISOControl) || title.indexOf('§') >= 0)
             throw new IllegalArgumentException();
         this.title = title;
@@ -43,8 +53,10 @@ public final class DisplayLayout {
     }
 
     public DisplayLayout field(String name, String text) {
-        if ("title".equals(name)) return new DisplayLayout(spec, caption, text);
-        if ("caption".equals(name)) return new DisplayLayout(spec, text, title);
+        if ("title".equals(name)) return new DisplayLayout(spec, caption, text, panel, status);
+        if ("caption".equals(name)) return new DisplayLayout(spec, text, title, panel, status);
+        if ("status".equals(name)) return new DisplayLayout(spec, caption, title, panel, text);
+        if ("panel".equals(name)) return new DisplayLayout(spec, caption, title, text, status);
         throw new IllegalArgumentException();
     }
 
@@ -53,7 +65,19 @@ public final class DisplayLayout {
     }
 
     public static DisplayLayout restore(String spec, String caption, String title) {
-        try { return spec.isEmpty() ? null : new DisplayLayout(spec, caption, title); }
+        return restore(spec, caption, title, "", "");
+    }
+
+    public DisplayLayout format(String value) {
+        return new DisplayLayout(value, caption, title, panel, status);
+    }
+
+    public String cacheKey() {
+        return String.join("\n", spec, title, caption, panel, status);
+    }
+
+    public static DisplayLayout restore(String spec, String caption, String title, String panel, String status) {
+        try { return spec == null || spec.isEmpty() ? null : new DisplayLayout(spec, caption, title, panel, status); }
         catch (IllegalArgumentException badData) { return null; }
     }
 
@@ -70,26 +94,51 @@ public final class DisplayLayout {
             int dh = Math.max(1, (int)Math.round(source.getHeight() * sy * zoom / 100));
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             g.drawImage(source, (int)((long)(w - dw) * horizontal / 100), (int)((long)(h - dh) * vertical / 100), dw, dh, null);
-            if (!title.isEmpty()) {
-                int size = Math.max(1, Math.min(h / 5, 84));
-                Font font = new Font(Font.SANS_SERIF, Font.BOLD, size);
-                size = Math.max(1, Math.min(size, size * w / (g.getFontMetrics(font).stringWidth(title) + 16)));
-                g.setFont(font.deriveFont((float)size));
-                g.setColor(new Color(12, 24, 45, 224));
-                g.fillRect(0, 0, w, size * 2);
-                g.setColor(Color.WHITE);
-                g.drawString(title, (w - g.getFontMetrics().stringWidth(title)) / 2, size * 4 / 3);
-            }
-            if (!caption.isEmpty()) {
-                int size = Math.max(1, Math.min(h / 5, 96));
-                Font font = new Font(Font.SANS_SERIF, Font.BOLD, size);
-                size = Math.max(1, Math.min(size, size * w / (g.getFontMetrics(font).stringWidth(caption) + 16)));
-                g.setFont(font.deriveFont((float)size));
-                g.setColor(new Color(0, 0, 0, 190));
-                g.fillRect(0, h - 2 * size, w, 2 * size);
-                g.setColor(Color.WHITE);
+            if (!panel.isEmpty()) {
+                // A side panel uses only the existing authorized image. Never fetch a second asset.
+                String[] parts = panel.split(" ");
+                int width = Math.max(1, w / 2), left = "left".equals(parts[0]) ? 0 : w - width;
+                g.setColor(new Color(Integer.parseInt(parts[1], 16)));
+                g.fillRect(left, 0, width, h);
+                g.setColor(new Color(Integer.parseInt(parts[2], 16)));
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                g.drawString(caption, (w - g.getFontMetrics().stringWidth(caption)) / 2, h - size * 2 / 3);
+                String face = "mono".equals(parts[3]) ? Font.MONOSPACED : Font.SANS_SERIF;
+                int margin = width / 16;
+                String[] lines = {title, status, caption};
+                for (int i = 0; i < lines.length; i++) {
+                    String line = lines[i];
+                    if (line.isEmpty()) continue;
+                    Font font = new Font(face, i == 1 ? Font.BOLD : Font.PLAIN, 100);
+                    int size = Math.min(h / (i == 1 ? 5 : 7),
+                            (width - 2 * margin) * 100 / Math.max(1, g.getFontMetrics(font).stringWidth(line)));
+                    g.setFont(font.deriveFont((float)Math.max(1, size)));
+                    var metrics = g.getFontMetrics();
+                    int x = left == 0 ? margin : w - margin - metrics.stringWidth(line);
+                    g.drawString(line, x, h * (i + 1) / 4 + (metrics.getAscent() - metrics.getDescent()) / 2);
+                }
+                g.fillRect(left + margin, h / 3, width - margin * 2, Math.max(1, h / 200));
+            } else {
+                if (!title.isEmpty()) {
+                    int size = Math.max(1, Math.min(h / 5, 84));
+                    Font font = new Font(Font.SANS_SERIF, Font.BOLD, size);
+                    size = Math.max(1, Math.min(size, size * w / (g.getFontMetrics(font).stringWidth(title) + 16)));
+                    g.setFont(font.deriveFont((float)size));
+                    g.setColor(new Color(12, 24, 45, 224));
+                    g.fillRect(0, 0, w, size * 2);
+                    g.setColor(Color.WHITE);
+                    g.drawString(title, (w - g.getFontMetrics().stringWidth(title)) / 2, size * 4 / 3);
+                }
+                if (!caption.isEmpty()) {
+                    int size = Math.max(1, Math.min(h / 5, 96));
+                    Font font = new Font(Font.SANS_SERIF, Font.BOLD, size);
+                    size = Math.max(1, Math.min(size, size * w / (g.getFontMetrics(font).stringWidth(caption) + 16)));
+                    g.setFont(font.deriveFont((float)size));
+                    g.setColor(new Color(0, 0, 0, 190));
+                    g.fillRect(0, h - 2 * size, w, 2 * size);
+                    g.setColor(Color.WHITE);
+                    g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    g.drawString(caption, (w - g.getFontMetrics().stringWidth(caption)) / 2, h - size * 2 / 3);
+                }
             }
         } finally { g.dispose(); }
         if (alpha != 100 || light != 100) {

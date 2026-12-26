@@ -11,6 +11,20 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DisplayFeaturesTest {
+    @Test void panelUsesOnlyAuthorizedPixelsAndBoundedFields() {
+        var layout = DisplayLayout.DEFAULT.field("panel", "right 102030 ffffff mono")
+                .field("title", "Station").field("status", "12:40").field("caption", "North");
+        BufferedImage source = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        source.setRGB(0, 0, 0xffabcdef);
+        var result = layout.format("stretch 100 100 100 50 50").compose(source, 2, 1);
+        assertEquals(0xff102030, result.getRGB(1010, 0));
+        assertEquals(0xffabcdef, result.getRGB(0, 0));
+        assertNotEquals(layout.cacheKey(), layout.field("status", "12:41").cacheKey());
+        assertEquals(layout.cacheKey(), DisplayLayout.restore(layout.spec, "North", "Station", layout.panel, "12:40").cacheKey());
+        assertNull(DisplayLayout.restore(layout.spec, "", "", "url file:/test", ""));
+        assertThrows(IllegalArgumentException.class, () -> layout.field("status", "a".repeat(49)));
+    }
+
     @Test void migrationAndOperatorMatrix() {
         Properties properties = new Properties();
         assertEquals(ImportPolicy.EVERYONE, ImportPolicy.read(properties,"uploadPolicy","disableUpload"));

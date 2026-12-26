@@ -70,6 +70,17 @@ public final class ScreenNetworkService {
     }
 
     public synchronized UUID displayAt(String anchor) { return healthy ? anchors.get(anchor) : null; }
+    /** Drop only a stale location. Preserve display state, ACLs, media and other locations. */
+    public synchronized boolean forgetAnchor(String anchor, UUID expected) {
+        requireHealthy();
+        if (expected == null || !anchors.remove(anchor, expected)) return false;
+        try { save(); } catch (RuntimeException failure) {
+            anchors.put(anchor, expected);
+            throw failure;
+        }
+        return true;
+    }
+
     synchronized void registerAnchor(String anchor, UUID id) {
         requireHealthy();
         UUID old = anchors.put(anchor, id);

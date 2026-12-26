@@ -110,7 +110,7 @@ public final class ScreenAccessService {
         if ("format".equals(action)) {
             DisplayLayout old = anchor.displayLayout();
             if (old == null) old = DisplayLayout.DEFAULT;
-            return anchor.configureLayout(new DisplayLayout(value, old.caption, old.title));
+            return anchor.configureLayout(old.format(value));
         }
         return false;
     }

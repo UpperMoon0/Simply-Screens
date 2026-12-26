@@ -376,7 +376,7 @@ public class ClientImageManager {
         Frames frames = animations.get(id);
         if (original == null || FAILED_IMAGES.contains(id) || (frames == null && layout == null)) return id;
         int index = frames == null || layout != null && layout.paused ? 0 : frames.index(tick * 50L);
-        String spec = layout == null ? "" : layout.spec + ":" + layout.title.length() + ":" + layout.title + layout.caption;
+        String spec = layout == null ? "" : layout.cacheKey();
         UUID key = UUID.nameUUIDFromBytes((id + ":" + width + ":" + height + ":" + index + ":" + spec)
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         if (IN_MEMORY_CACHE.containsKey(key)) return key;

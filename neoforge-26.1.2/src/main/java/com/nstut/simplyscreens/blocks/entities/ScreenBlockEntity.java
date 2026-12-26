@@ -333,6 +333,8 @@ public class ScreenBlockEntity extends BlockEntity {
             tag.putString("layout", layout.spec);
             tag.putString("caption", layout.caption);
             tag.putString("layoutTitle", layout.title);
+            tag.putString("layoutPanel", layout.panel);
+            tag.putString("layoutStatus", layout.status);
         }
         tag.putBoolean("maintainAspectRatio", maintainAspectRatio);
         tag.putInt("screenWidth", screenWidth);
@@ -355,7 +357,7 @@ public class ScreenBlockEntity extends BlockEntity {
             try { return UUID.fromString(value); } catch (IllegalArgumentException ignored) { return null; }
         }).orElse(null);
         screenId = com.nstut.simplyscreens.ScreenRegistryHelper.normalizeScreenId(tag.getStringOr("screenId", ""));
-        layout = com.nstut.simplyscreens.helpers.DisplayLayout.restore(tag.getStringOr("layout", ""), tag.getStringOr("caption", ""), tag.getStringOr("layoutTitle", ""));
+        layout = com.nstut.simplyscreens.helpers.DisplayLayout.restore(tag.getStringOr("layout", ""), tag.getStringOr("caption", ""), tag.getStringOr("layoutTitle", ""), tag.getStringOr("layoutPanel", ""), tag.getStringOr("layoutStatus", ""));
         maintainAspectRatio = tag.getBooleanOr("maintainAspectRatio", true);
         screenWidth = Math.max(1, Math.min(64, tag.getIntOr("screenWidth", 1)));
         screenHeight = Math.max(1, Math.min(64, tag.getIntOr("screenHeight", 1)));

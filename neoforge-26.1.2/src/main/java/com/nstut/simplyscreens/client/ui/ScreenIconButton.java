@@ -38,6 +38,13 @@ public final class ScreenIconButton extends ButtonWidget {
             int edge = pointerPress ? theme().colors().primary()
                     : getHoverProgress() > 0.1 ? (dark ? 0xffabbccc : 0xff435569)
                     : (dark ? 0xff8898a8 : 0xff667688);
+            // Rounded OpenUI strokes turn inward two pixels at the corners.
+            if (width >= 8 && height >= 8) {
+                for (int left = x + 1; left <= x + width - 3; left += width - 4) {
+                    g.fill(left, y + 1, left + 2, y + 3, edge);
+                    g.fill(left, y + height - 3, left + 2, y + height - 1, edge);
+                }
+            }
             g.fill(x,y,x+width,y+1,edge);
             g.fill(x,y+height-1,x+width,y+height,edge);
             g.fill(x,y+1,x+1,y+height-1,edge);
