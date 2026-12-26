@@ -11,6 +11,7 @@ public final class LegacyImage implements AutoCloseable {
  public static LegacyImage read(InputStream stream)throws IOException { BufferedImage decoded=ImageIO.read(stream);if(decoded==null)throw new IOException("Invalid image data");return new LegacyImage(decoded); }
  public int getWidth() { return image.getWidth(); }public int getHeight() { return image.getHeight(); }
  public void setPixelRGBA(int x,int y,int abgr) { image.setRGB(x,y,(abgr&0xff00ff00)|((abgr&0xff)<<16)|((abgr>>>16)&0xff)); }
+ public void copyFrom(LegacyImage source) { image.getRaster().setRect(source.image.getRaster()); }
  public BufferedImage buffered() { return image; }
  public void close() { if(image!=null)image.flush();image=null; }
 }

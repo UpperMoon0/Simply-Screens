@@ -67,8 +67,9 @@ public final class ScreenBlockEntityRenderer implements BlockEntityRenderer<Scre
         ScreenBlockEntity renderData = anchor != null ? anchor : entity;
         BlockEntityRenderer.super.extractRenderState(entity, state, partialTicks, cameraPosition, breakProgress);
         UUID imageId = renderData.getResolvedImageId();
-        imageId = ClientImageManager.variant(imageId, renderData.displayLayout(), renderData.getScreenWidth(),
-                renderData.getScreenHeight(), renderData.getLevel() == null ? 0 : renderData.getLevel().getGameTime());
+        imageId = ClientImageManager.display(imageId, renderData.displayLayout(), renderData.getScreenWidth(),
+                renderData.getScreenHeight(), renderData.getLevel() == null ? 0 : renderData.getLevel().getGameTime(),
+                partialTicks, renderData.playback(), renderData.getBlockPos().asLong());
         state.visible = imageId != null;
         state.facing = entity.getBlockState().hasProperty(ScreenBlock.FACING)
                 ? entity.getBlockState().getValue(ScreenBlock.FACING) : Direction.NORTH;

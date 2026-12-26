@@ -1,4 +1,6 @@
-# Video feasibility decision
+# Earlier video feasibility experiment
+
+See [local MP4 playback](local-mp4.md) for the current draft. This page records the earlier HUD prototype and its proposed performance targets.
 
 Keep live video disabled. Evaluate server-cached, silent MJPEG clips first. The Java ImageIO JPEG reader avoids additional native libraries across operating systems. Store a bounded frame index alongside a validated asset. Transfer once through PacketWeave, with receiver receipts, then deliver revision, server start tick, offset and playback state. A late viewer computes the current frame after buffering. Discard older revisions. A pause freezes the offset. Seek replaces it and clears the queued work. Loop modulo clip duration.
 

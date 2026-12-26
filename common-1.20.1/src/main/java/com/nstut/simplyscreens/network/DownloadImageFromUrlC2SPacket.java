@@ -53,6 +53,7 @@ public class DownloadImageFromUrlC2SPacket {
     public void handle(Supplier<NetworkManager.PacketContext> context) {
         context.get().queue(() -> {
             ServerPlayer player = (ServerPlayer) context.get().getPlayer();
+            if (com.nstut.simplyscreens.ImageImportSupport.fileNameFromUrl(url).toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) return;
             if (player == null || !com.nstut.simplyscreens.helpers.ScreenAccessService.canImport(player, true) || !ScreenPacketSecurity.canModify(player, blockPos)) return;
 
             // Validate URL

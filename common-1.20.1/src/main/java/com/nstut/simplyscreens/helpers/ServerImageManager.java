@@ -247,7 +247,9 @@ public class ServerImageManager {
     public static void saveAuthorized(MinecraftServer server, ServerPlayer player, ServerLevel level,
             BlockPos pos, boolean url, String name, byte[] data, java.util.function.BooleanSupplier current,
             java.util.function.Consumer<UUID> done) {
-        byte[] ready = normalize(name, data, null);
+        boolean video = !url && name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4");
+        byte[] ready = video ? (data != null && data.length <= Config.MAX_UPLOAD_SIZE && VideoClip.valid(data) ? data : null)
+                : normalize(name, data, null);
         if (!current.getAsBoolean() || ready == null && !url) return;
         Path staged;
         try {
@@ -327,7 +329,8 @@ public class ServerImageManager {
     private static synchronized UUID publish(MinecraftServer server, String originalName, byte[] data, String ownerUUID, String source, Path staged) {
         try {
             originalName = com.nstut.simplyscreens.ImageNameSanitizer.sanitize(originalName);
-            String extension = "gif".equals(getImageExtension(data)) ? "gif" : "png";
+            boolean video = "upload".equals(source) && originalName.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4");
+            String extension = video ? "ssv" : "gif".equals(getImageExtension(data)) ? "gif" : "png";
             long finalLimit = Math.max(Config.MAX_UPLOAD_SIZE, Config.MAX_URL_DOWNLOAD_SIZE);
             if (data.length > finalLimit || !hasStorageCapacity(server, ownerUUID, data.length)) {
                 SimplyScreens.LOGGER.warn("Rejecting normalized image because it exceeds a transfer or storage quota");
@@ -349,6 +352,7 @@ public class ServerImageManager {
             String safeOriginalName = originalName;
             String nameWithoutExtension = safeOriginalName.contains(".") ? safeOriginalName.substring(0, safeOriginalName.lastIndexOf('.')) : safeOriginalName;
             ImageMetadata metadata = new ImageMetadata(nameWithoutExtension, imageId.toString(), extension, ownerUUID);
+            if (video) metadata.videoMillis = (java.nio.ByteBuffer.wrap(data).getInt(4) * 1000 + VideoClip.FPS - 1) / VideoClip.FPS;
             metadata.imported(source);
             try {
                 MediaFiles.writeAtomically(metadataFile.toPath(), GSON.toJson(metadata).getBytes(java.nio.charset.Charset.defaultCharset()));

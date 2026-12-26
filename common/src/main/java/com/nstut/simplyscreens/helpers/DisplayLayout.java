@@ -115,9 +115,13 @@ public final class DisplayLayout {
     }
 
     public BufferedImage compose(BufferedImage source, int columns, int rows, BufferedImage layer) {
+        return compose(source, columns, rows, layer, 1024);
+    }
+
+    public BufferedImage compose(BufferedImage source, int columns, int rows, BufferedImage layer, int resolution) {
         int longest = Math.max(1, Math.max(columns, rows));
-        int w = Math.max(1, (int)(1024L * columns / longest));
-        int h = Math.max(1, (int)(1024L * rows / longest));
+        int w = Math.max(1, (int)((long)resolution * columns / longest));
+        int h = Math.max(1, (int)((long)resolution * rows / longest));
         BufferedImage canvas = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = canvas.createGraphics();
         try {

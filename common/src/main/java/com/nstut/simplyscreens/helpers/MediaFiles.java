@@ -10,7 +10,7 @@ import java.nio.file.StandardCopyOption;
 public final class MediaFiles {
     private MediaFiles() { }
     public static boolean isImageExtension(String extension) {
-        return "gif".equals(extension) || "png".equals(extension) || "jpg".equals(extension) || "jpeg".equals(extension);
+        return "ssv".equals(extension) || "gif".equals(extension) || "png".equals(extension) || "jpg".equals(extension) || "jpeg".equals(extension);
     }
     public static byte[] readBounded(java.io.InputStream input, int limit) throws IOException {
         java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();

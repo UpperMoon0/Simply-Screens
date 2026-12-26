@@ -12,6 +12,8 @@ public class ImageMetadata {
     private final String name;
     private final String id;
     private final String extension;
+    int videoMillis;
+    public int videoMillis() { return videoMillis; }
     private final String ownerUUID;
     private String category = "", tags = "", share = "", source = "legacy";
     private long created;
@@ -50,6 +52,7 @@ public class ImageMetadata {
                 break;
             default: throw new IllegalArgumentException();
         }
+        next.videoMillis = videoMillis;
         return next;
     }
 
@@ -58,7 +61,7 @@ public class ImageMetadata {
         source = origin;
     }
 
-    private static final Set<String> VALID_EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif", "webp", "bmp");
+    private static final Set<String> VALID_EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif", "webp", "bmp", "ssv");
 
     public ImageMetadata(String name, String id, String extension) {
         this(name, id, extension, null);
@@ -106,6 +109,7 @@ public class ImageMetadata {
         item.share = "public".equals(raw.share) || isValidUuid(raw.share) ? raw.share : "";
         item.source = clean(raw.source);
         item.created = Math.max(0, raw.created);
+        item.videoMillis = raw.videoMillis;
         return item;
     }
 

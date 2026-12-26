@@ -30,7 +30,7 @@ public final class ScreenBlockEntityRenderer extends TileEntitySpecialRenderer<S
   BlockPos far=origin.offset(across,data.getScreenWidth()-1).offset(up,data.getScreenHeight()-1);
   net.minecraft.entity.Entity camera=Minecraft.getMinecraft().getRenderViewEntity();
   if(camera==null||!ScreenVisibility.isWithinDistance(camera.posX,camera.posY,camera.posZ,origin.getX(),origin.getY(),origin.getZ(),far.getX(),far.getY(),far.getZ(),com.nstut.simplyscreens.client.ui.SimplyScreensUiPreferences.getViewDistance()))return;
-  id=ClientImageManager.variant(id,data.displayLayout(),data.getScreenWidth(),data.getScreenHeight(),tile.getWorld().getTotalWorldTime());
+  id=ClientImageManager.display(id,data.displayLayout(),data.getScreenWidth(),data.getScreenHeight(),tile.getWorld().getTotalWorldTime(),partial,data.playback(),data.getPos().toLong());
   if(id==null)return;
   ResourceLocation location=ClientImageManager.getTextureLocation(id);LegacyDynamicTexture texture=ClientImageManager.getImageTexture(id);if(location==null||texture==null||texture.getPixels()==null)return;
   float width=data.getScreenWidth(),height=data.getScreenHeight();

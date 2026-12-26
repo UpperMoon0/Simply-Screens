@@ -77,6 +77,12 @@ public final class ScreenApi {
         com.nstut.simplyscreens.helpers.DisplayLayout old = screen.displayLayout();
         if (old == null) old = com.nstut.simplyscreens.helpers.DisplayLayout.DEFAULT;
         try {
+            if ("video".equals(operation)) {
+                java.util.UUID media = screen.getResolvedImageId();
+                if (media == null || value == null || !value.startsWith(media.toString() + ":")) return false;
+                var info = com.nstut.simplyscreens.helpers.ServerImageManager.getImageMetadata(player.level().getServer(), media);
+                return info != null && "ssv".equals(info.getExtension()) && screen.controlVideo(value.substring(37), info.videoMillis());
+            }
             if ("reset".equals(operation)) return screen.configureLayout(null);
             if ("overlay".equals(operation) && value != null) {
                 return screen.configureLayout(old.withOverlay("-".equals(value) ? "" : value));

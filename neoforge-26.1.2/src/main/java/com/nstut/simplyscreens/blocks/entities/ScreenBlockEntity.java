@@ -151,6 +151,7 @@ public class ScreenBlockEntity extends BlockEntity {
         // Self-synchronization during load must retain a deferred split.
         if (source == this) return;
         layout = source.layout;
+        playback = source.playback;
         displayId = source.displayId;
         unresolvedDisplayIdentity = false;
         needsIdentityFork = false;
@@ -166,6 +167,20 @@ public class ScreenBlockEntity extends BlockEntity {
     private int screenHeight = 1;
     private boolean maintainAspectRatio = true;
     private com.nstut.simplyscreens.helpers.DisplayLayout layout;
+    private com.nstut.simplyscreens.helpers.VideoClock playback = new com.nstut.simplyscreens.helpers.VideoClock(0);
+    private long lastVideoTick = Long.MIN_VALUE;
+    public com.nstut.simplyscreens.helpers.VideoClock playback() { return playback; }
+
+    public boolean controlVideo(String action, int duration) {
+        if (level == null || !isAnchor() || duration <= 0 || duration > 60000 || level.getGameTime() < lastVideoTick + 2) return false;
+        playback = playback.change(action, level.getGameTime(), duration);
+        lastVideoTick = level.getGameTime();
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        if (!localImageOverride) broadcastImageIdToLinkedScreens(imageId);
+        return true;
+    }
+
     private long lastLayoutTick = Long.MIN_VALUE;
     public com.nstut.simplyscreens.helpers.DisplayLayout displayLayout() { return layout; }
 
@@ -358,6 +373,7 @@ public class ScreenBlockEntity extends BlockEntity {
         if (screenId != null && !screenId.isEmpty()) {
             tag.putString("screenId", screenId);
         }
+        tag.putString("videoClock", playback.save());
         if (layout != null) {
             tag.putString("layout", layout.spec);
             tag.putString("caption", layout.caption);
@@ -391,6 +407,7 @@ public class ScreenBlockEntity extends BlockEntity {
             try { return UUID.fromString(value); } catch (IllegalArgumentException ignored) { return null; }
         }).orElse(null);
         screenId = com.nstut.simplyscreens.ScreenRegistryHelper.normalizeScreenId(tag.getStringOr("screenId", ""));
+        playback = com.nstut.simplyscreens.helpers.VideoClock.restore(tag.getStringOr("videoClock", ""));
         layout = com.nstut.simplyscreens.helpers.DisplayLayout.restore(tag.getStringOr("layout", ""), tag.getStringOr("caption", ""), tag.getStringOr("layoutTitle", ""), tag.getStringOr("layoutPanel", ""), tag.getStringOr("layoutStatus", ""), tag.getStringOr("layoutOverlay", ""));
         maintainAspectRatio = tag.getBooleanOr("maintainAspectRatio", true);
         screenWidth = Math.max(1, Math.min(64, tag.getIntOr("screenWidth", 1)));
@@ -565,6 +582,7 @@ public class ScreenBlockEntity extends BlockEntity {
         }
 
         ScreenRegistry.reconcileContent(localImageOverride ? com.nstut.simplyscreens.ScreenNetworkService.display(displayId) : accessKey(), imageId);
+        playback = new com.nstut.simplyscreens.helpers.VideoClock(level.getGameTime());
         this.imageId = imageId;
         var networkState = ScreenRegistry.networks().snapshot(accessKey());
         if (networkState != null) networkRevision = networkState.revision();
@@ -606,6 +624,7 @@ public class ScreenBlockEntity extends BlockEntity {
                     if (chunk == null) continue;
                     BlockEntity be = chunk.getBlockEntity(pos);
                     if (be instanceof ScreenBlockEntity linkedScreen && linkedScreen.isAnchor() && screenId.equals(linkedScreen.getScreenId())) {
+                        if (!linkedScreen.localImageOverride) linkedScreen.playback = playback;
                         linkedScreen.applyLinkedImageId(linkedImageId);
                     }
                 }
@@ -615,6 +634,7 @@ public class ScreenBlockEntity extends BlockEntity {
                 if (pos.equals(worldPosition)) continue;
                 BlockEntity be = getLoadedBlockEntity(pos);
                 if (be instanceof ScreenBlockEntity linkedScreen && linkedScreen.isAnchor() && screenId.equals(linkedScreen.getScreenId())) {
+                    if (!linkedScreen.localImageOverride) linkedScreen.playback = playback;
                     linkedScreen.applyLinkedImageId(linkedImageId);
                 }
             }

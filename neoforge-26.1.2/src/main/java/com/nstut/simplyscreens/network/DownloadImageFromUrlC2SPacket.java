@@ -84,6 +84,7 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
 
             // Validate URL
             String url = packet.getUrl();
+            if (com.nstut.simplyscreens.ImageImportSupport.fileNameFromUrl(url).toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) return;
             if (url == null || url.isEmpty()) {
                 SimplyScreens.LOGGER.warn("Received empty URL from player {}", player.getName().getString());
                 return;

@@ -42,8 +42,9 @@ public class ScreenBlockEntityRenderer implements BlockEntityRenderer<ScreenBloc
         if (renderData.getResolvedImageId() == null || blockEntity.getAnchorPos() == null) return;
 
         UUID imageId = renderData.getResolvedImageId();
-        imageId = ClientImageManager.variant(imageId, renderData.displayLayout(), renderData.getScreenWidth(),
-                renderData.getScreenHeight(), renderData.getLevel() == null ? 0 : renderData.getLevel().getGameTime());
+        imageId = ClientImageManager.display(imageId, renderData.displayLayout(), renderData.getScreenWidth(),
+                renderData.getScreenHeight(), renderData.getLevel() == null ? 0 : renderData.getLevel().getGameTime(),
+                partialTicks, renderData.playback(), renderData.getBlockPos().asLong());
         if (imageId == null) return;
         ResourceLocation texture = ClientImageManager.getTextureLocation(imageId);
         if (texture == null) return;

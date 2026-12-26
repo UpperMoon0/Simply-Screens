@@ -31,6 +31,10 @@ import com.nstut.simplyscreens.network.PacketRegistries;
 import com.nstut.simplyscreens.network.RemoveImageC2SPacket;
 import com.nstut.simplyscreens.network.RequestImageListC2SPacket;
 import com.nstut.simplyscreens.network.UpdateScreenAspectRatioC2SPacket;
+import com.nstut.simplyscreens.client.ui.ScreenIconButton;
+import com.nstut.simplyscreens.helpers.VideoAudio;
+import com.nstut.simplyscreens.helpers.VideoClock;
+import com.nstut.simplyscreens.helpers.VideoClip;
 import com.nstut.simplyscreens.network.UpdateScreenSelectedImageC2SPacket;
 import com.nstut.simplyscreens.network.UploadImageChunkC2SPacket;
 import net.minecraft.client.Minecraft;
@@ -105,6 +109,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void playlistAction(String action) { playlistAction(action, null, -1, -1, 10000, ""); }
     @Override public void tick() {
         super.tick();
+        updateVideo();
         ++playlistRefreshTicks;
         // A lost/rejected packet cannot leave mutations disabled forever; ordinary refresh never cancels a pending write.
         if (playlistRefreshTicks >= 80 && pendingPlaylistRequest != 0) {
@@ -542,6 +547,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     public ImageLoadScreen(BlockPos blockEntityPos) {
         super(Component.translatable("gui.simplyscreens.screen.title"));
         this.blockEntityPos = blockEntityPos;
+        progress.subscribe(value -> {
+            if (!followingClock && videoVisible.get() && videoControl()) seekDelay = 4;
+        });
     }
 
     @Override
@@ -590,7 +598,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                     .tab(Tab.PLAYLIST, pt("tab")).tab(Tab.QUEUE, pt("queue"))
                     .tab(Tab.SETTINGS, Component.translatable("gui.simplyscreens.tab.settings")), views).gap(6).flex();
         }
-        VStack content = Ui.column(buildHeader(), Ui.divider(), navigation, Ui.divider(), buildPlaylistTransport(),
+        VStack content = Ui.column(buildHeader(), Ui.divider(), navigation, Ui.divider(),
+                Ui.switcher(videoFooter).when(true, this::videoControls).when(false, this::buildPlaylistTransport),
                 Ui.switcher(statusVisible).when(true, () -> Ui.text(() -> status.get()).wrap().maxLines(2))
                         .when(false, Ui::column)).gap(height < 300 ? 4 : 6);
         content.height(Math.max(180, Math.min(440, height - (height < 300 ? 32 : 48))));
@@ -616,6 +625,88 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                         .when(false, Ui::column)
         ).gap(4).align(Alignment.CENTER).flex();
         return Ui.row(imageStatus,buildThemeToggle()).gap(8).align(Alignment.CENTER).key("screen.header");
+    }
+
+    private final Signal<Boolean> videoVisible = Signals.of(false);
+    private final Computed<Boolean> videoFooter = Signals.computed(() -> videoVisible.get() && tab.get() == Tab.GALLERY);
+    private final Signal<Double> progress = Signals.of(0.0);
+    private final Signal<String> time = Signals.of("");
+    private final Signal<Boolean> playingVideo = Signals.of(false);
+    private final Signal<Boolean> repeating = Signals.of(true);
+    private final Signal<Integer> rate = Signals.of(100);
+    private final Signal<String> sound = Signals.of("");
+    private VideoClip watching;
+    private int seekDelay;
+    private boolean followingClock;
+
+    private boolean videoControl() { return playlistView.get() != null && playlistView.get().control(); }
+    private void videoAction(String action) {
+        if (videoControl() && watching != null && watching == ClientImageManager.video(displayedImageId.get()))
+            PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "video", displayedImageId.get() + ":" + action));
+    }
+    private void seekVideo(int delta) {
+        if (watching == null) return;
+        int pos = (int)Math.round(progress.get() * watching.duration() / 100);
+        videoAction("seek=" + Math.max(0, Math.min(watching.duration() - 1, pos + delta)));
+    }
+    private static String minutes(int ms) {
+        int seconds = ms / 1000;
+        return seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
+    }
+    private void updateVideo() {
+        if (Minecraft.getInstance() == null) return;
+        var level = Minecraft.getInstance().level;
+        if (level == null) return;
+        ScreenBlockEntity anchor = level.getBlockEntity(blockEntityPos) instanceof ScreenBlockEntity screen ? screen.getAnchorEntity() : null;
+        UUID id = displayedImageId.get();
+        VideoClip clip = anchor == null || id == null || !id.equals(anchor.getImageId()) ? null : ClientImageManager.video(id);
+        if (watching != clip) {
+            watching = clip;
+            seekDelay = 0;
+            videoVisible.set(clip != null);
+        }
+        if (clip == null) return;
+        VideoClock clock = anchor.playback();
+        int duration = clip.duration();
+        int at = clock.position(level.getGameTime(), duration);
+        playingVideo.set(!clock.paused && at < duration);
+        repeating.set(clock.loop);
+        rate.set(clock.speed);
+        if (seekDelay > 0) {
+            at = (int)(progress.get() * duration / 100);
+            if (--seekDelay == 0) seekVideo(0);
+        } else {
+            followingClock = true;
+            progress.set(at * 100.0 / duration);
+            followingClock = false;
+        }
+        time.set(minutes(at) + " / " + minutes(duration));
+        sound.set(!clip.sound() ? "Silent" : VideoAudio.unavailable ? "No device" :
+                VideoAudio.level(clip) == 0 ? "Muted" : VideoAudio.level(clip) + "%");
+    }
+
+    private UIComponent videoControls() {
+        return Ui.column(
+                Ui.row(Ui.text(() -> Component.literal(time.get())),
+                        Ui.slider(progress, 0, 100).flex().key("video.seek"))
+                        .gap(6).align(Alignment.CENTER),
+                Ui.row(
+                        new ScreenIconButton(ScreenIconButton.Icon.BACK, Component.literal("Back 5 seconds"), () -> seekVideo(-5000)).enabledWhen(this::videoControl),
+                        new ScreenIconButton(() -> playingVideo.get() ? ScreenIconButton.Icon.PAUSE : ScreenIconButton.Icon.PLAY,
+                                () -> pt(playingVideo.get() ? "pause" : "play"),
+                                () -> videoAction(playingVideo.get() ? "pause" : "play")).enabledWhen(this::videoControl),
+                        new ScreenIconButton(ScreenIconButton.Icon.FORWARD, Component.literal("Forward 5 seconds"), () -> seekVideo(5000)).enabledWhen(this::videoControl),
+                        new ScreenIconButton(ScreenIconButton.Icon.STOP, pt("stop"), () -> videoAction("stop")).enabledWhen(this::videoControl),
+                        new ScreenIconButton(ScreenIconButton.Icon.RESTART, pt("restart"), () -> videoAction("restart")).enabledWhen(this::videoControl),
+                        new ScreenIconButton(() -> ScreenIconButton.Icon.REPEAT,
+                                () -> Component.literal(repeating.get() ? "Loop on" : "Play once"), () -> videoAction("loop"))
+                                .texture(() -> repeating.get() ? "loop_current" : "loop_off").enabledWhen(this::videoControl),
+                        Ui.secondaryButton(() -> Component.literal(rate.get() / 100.0 + "x"), () -> videoAction("speed")).small(),
+                        Ui.secondaryButton(() -> Component.literal(sound.get()), () -> {
+                            if (watching != null && watching.sound()) VideoAudio.set(watching, (VideoAudio.level(watching) + 25) % 125);
+                        }).small().tooltip(Component.literal("Your volume only · Click to cycle 0–100%"))
+                ).gap(4).justify(Justification.CENTER).align(Alignment.CENTER)
+        ).gap(4).key("video.controls");
     }
 
     private UIComponent buildGallery() {
@@ -826,7 +917,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     private void onUploadFromComputer() {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            PointerBuffer filters = stack.mallocPointer(5);
+            PointerBuffer filters = stack.mallocPointer(6);
+            filters.put(stack.UTF8("*.mp4"));
             filters.put(stack.UTF8("*.gif"));
             filters.put(stack.UTF8("*.apng"));
             filters.put(stack.UTF8("*.png"));
@@ -847,6 +939,39 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private void uploadFile(Path path) {
+        String name = path.getFileName().toString();
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".mp4")) {
+            sendFile(path, name, false);
+            return;
+        }
+        Object peer = Minecraft.getInstance().getConnection();
+        int budget = ClientServerConfig.maxUploadSize();
+        if (peer == null) return;
+        tab.set(Tab.GALLERY);
+        status.set(Component.translatable("gui.simplyscreens.video.preparing"));
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                Path prepared = com.nstut.simplyscreens.helpers.Mp4Import.prepare(path, budget);
+                Minecraft.getInstance().execute(() -> {
+                    if (Minecraft.getInstance().getConnection() == peer) sendFile(prepared, name.length() > 128 ? name.substring(0, 124) + ".mp4" : name, true);
+                    else discardClip(prepared);
+                });
+            } catch (java.io.IOException | RuntimeException error) {
+                Minecraft.getInstance().execute(() -> {
+                    if (Minecraft.getInstance().getConnection() == peer)
+                        showError(Component.literal("MP4: " + error.getMessage()));
+                });
+            }
+        });
+    }
+
+    private static void discardClip(Path path) {
+        try { Files.deleteIfExists(path); }
+        catch (java.io.IOException failed) { SimplyScreens.LOGGER.warn("Could not remove temporary clip", failed); }
+    }
+
+    private void sendFile(Path path, String name, boolean temporary) {
+        boolean started = false;
         try {
             long fileSize = Files.size(path);
             if (fileSize <= 0 || fileSize > ClientServerConfig.maxUploadSize()) {
@@ -860,25 +985,35 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             boolean admitted = com.nstut.packetweave.api.OutboundTransfers.shared().start(peer, transactionId, path,
                     ClientServerConfig.maxUploadSize(), Minecraft.getInstance()::execute, (index, total, chunk) -> {
                         if (Minecraft.getInstance().getConnection() != peer) throw new java.io.IOException("Connection changed");
+                        if (temporary) status.set(Component.literal(index + 1 == total ? "Finishing MP4 upload…"
+                                : "Uploading MP4 · " + ((index + 1) * 100 / total) + "%"));
                         PacketRegistries.sendToServer(new UploadImageChunkC2SPacket(blockEntityPos, transactionId, index, total,
-                                chunk, index == 0 ? path.getFileName().toString() : null));
+                                chunk, index == 0 ? name : null));
                     }, failure -> {
+                        if (temporary) discardClip(path);
                         if (failure != null) Minecraft.getInstance().execute(() -> {
                             if (Minecraft.getInstance().getConnection() == peer)
                                 showError(Component.literal("Image upload failed or timed out. Please retry."));
                         });
                     });
+            started = admitted;
             if (!admitted) { showError(Component.literal("Other media transfers are busy. Please retry.")); return; }
             tab.set(Tab.GALLERY);
             status.set(Component.translatable("gui.simplyscreens.status.uploading"));
         } catch (java.io.IOException | SecurityException exception) {
             SimplyScreens.LOGGER.error("Failed to read image file", exception);
             showError(Component.translatable("gui.simplyscreens.screen.upload.error.read"));
+        } finally {
+            if (temporary && !started) discardClip(path);
         }
     }
 
     private void onDownloadFromUrl() {
         String url = imageUrl.get().trim();
+        if (ImageImportSupport.fileNameFromUrl(url).toLowerCase(Locale.ROOT).endsWith(".mp4")) {
+            showError(Component.literal("For MP4, choose From computer. URLs support images only."));
+            return;
+        }
         if (!ImageImportSupport.isHttpUrl(url)) {
             showError(Component.translatable("gui.simplyscreens.screen.url.error.invalid"));
             return;
@@ -902,6 +1037,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (displayed == null) return Component.translatable("gui.simplyscreens.gallery.none_displayed");
         for (ImageEntry image : images.get()) {
             if (image.imageId().equals(displayed)) {
+                if (image.displayName().startsWith("MP4  ·  ") && ClientImageManager.video(displayed) == null)
+                    return Component.literal("Buffering " + image.displayName().substring(8) + " · " + ClientImageManager.videoProgress(displayed) + "%");
                 return Component.translatable("gui.simplyscreens.gallery.now_displaying", image.displayName());
             }
         }
@@ -947,7 +1084,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                     UUID id = UUID.fromString(image.getId());
                     if (image.getOwnerUUID() != null && Minecraft.getInstance() != null && Minecraft.getInstance().player != null
                             && image.getOwnerUUID().equals(Minecraft.getInstance().player.getUUID().toString())) owned.add(id);
-                    next.add(new ImageEntry(image.description(), id));
+                    next.add(new ImageEntry(("ssv".equals(image.getExtension()) ? "MP4  ·  " : "") + image.description(), id));
                 } catch (IllegalArgumentException ignored) {
                 }
             }
