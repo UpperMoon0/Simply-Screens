@@ -1,0 +1,78 @@
+package com.nstut.simplyscreens;
+
+import com.nstut.simplyscreens.api.PresentationClock;
+import com.nstut.simplyscreens.helpers.*;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class DisplayFeaturesTest {
+    @Test void migrationAndOperatorMatrix() {
+        Properties properties = new Properties();
+        assertEquals(ImportPolicy.EVERYONE, ImportPolicy.read(properties,"uploadPolicy","disableUpload"));
+        properties.setProperty("disableUpload","true");
+        assertEquals(ImportPolicy.DISABLED, ImportPolicy.read(properties,"uploadPolicy","disableUpload"));
+        properties.setProperty("uploadPolicy","operators");
+        assertEquals(ImportPolicy.OPERATORS, ImportPolicy.read(properties,"uploadPolicy","disableUpload"));
+        assertEquals(ImportPolicy.EVERYONE, ImportPolicy.read(properties,"urlImportPolicy","disableUrlDownload"));
+        properties.setProperty("urlImportPolicy","unknown");
+        assertEquals(ImportPolicy.DISABLED, ImportPolicy.read(properties,"urlImportPolicy","disableUrlDownload"));
+        for (ImportPolicy policy : ImportPolicy.values()) {
+            assertEquals(policy != ImportPolicy.DISABLED, policy.allows(true));
+            assertEquals(policy == ImportPolicy.EVERYONE, policy.allows(false));
+        }
+    }
+
+    @Test void scheduleRestartAndTemporaryOverride(@TempDir Path root) throws Exception {
+        PresentationClock clock = new PresentationClock(root);
+        UUID owner = UUID.randomUUID(), day = UUID.randomUUID(), night = UUID.randomUUID();
+        List<String> selected = new ArrayList<>();
+        PresentationClock.Apply apply = (key, id, target) -> owner.equals(id) && selected.add(target);
+        clock.configure("network/station", owner, "sign 12000 " + day + " " + night, 0);
+        clock.tick(10, 0, apply);
+        clock.tick(11, 1, apply);
+        clock.configure("network/station", owner, "announce 30 blank", 20);
+        clock.tick(500, 20, apply);
+        clock = new PresentationClock(root);
+        clock.tick(14000, 51, apply);
+        clock.tick(24001, 52, apply);
+        assertEquals(List.of(day.toString(), "blank", night.toString(), day.toString()), selected);
+    }
+
+    @Test void layoutsAreBoundedAndIndependent() {
+        BufferedImage source = new BufferedImage(4, 2, BufferedImage.TYPE_INT_ARGB);
+        source.setRGB(0, 0, 0xffffffff);
+        BufferedImage result = new DisplayLayout("cover 50 50 100 0 0", "").compose(source, 1, 1);
+        assertEquals(0x7f7f7f7f, result.getRGB(0, 0));
+        assertEquals(0xffffffff, source.getRGB(0, 0));
+        assertNull(DisplayLayout.restore("cover 101 0 100 50 50", ""));
+        assertNull(DisplayLayout.restore("cover 10 10 500 50 50", ""));
+        assertNull(DisplayLayout.restore(DisplayLayout.DEFAULT.spec, "x".repeat(100)));
+    }
+
+    @Test void animatedSeekAndRejoin() throws Exception {
+        for (String extension : List.of("png", "gif")) {
+            byte[] data;
+            try (var in = getClass().getResourceAsStream("/screens/clock." + extension)) { data = in.readAllBytes(); }
+            Frames frames = Frames.decode(data);
+            assertEquals(2, frames.count());
+            assertEquals(0, frames.index(99));
+            assertEquals(1, frames.index(100));
+            assertEquals(1, frames.index(40399));
+            assertEquals(0, frames.index(40400));
+            assertEquals(0xff0000ff, frames.image(1).getRGB(0,0));
+            data[extension.equals("png") ? 18 : 7] = 127;
+            assertThrows(IOException.class, () -> Frames.decode(data));
+        }
+    }
+
+    @Test void refreshRejectsUnsafeSources() {
+        for (String value : List.of("http://host.test/img", "https://a:b@host.test/i", "https://host.test/i?token=secret"))
+            assertThrows(IllegalArgumentException.class, () -> PublicRefresh.validate(value));
+        assertThrows(IllegalArgumentException.class, () -> PublicRefresh.get("https://127.0.0.1/i", "", 1024));
+    }
+}

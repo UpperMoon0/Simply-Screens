@@ -14,6 +14,13 @@ import java.util.function.Supplier;
 public class UpdateScreenAspectRatioC2SPacket {
     private final BlockPos pos;
     private final boolean maintainAspectRatio;
+    private String operation = "", value = "";
+
+    public UpdateScreenAspectRatioC2SPacket(BlockPos pos, String operation, String value) {
+        this(pos, true);
+        this.operation = operation;
+        this.value = value;
+    }
 
     public UpdateScreenAspectRatioC2SPacket(BlockPos pos, boolean maintainAspectRatio) {
         this.pos = pos;
@@ -23,17 +30,25 @@ public class UpdateScreenAspectRatioC2SPacket {
     public UpdateScreenAspectRatioC2SPacket(FriendlyByteBuf buf) {
         pos = buf.readBlockPos();
         maintainAspectRatio = buf.readBoolean();
+        operation = buf.readUtf(12);
+        value = buf.readUtf(96);
     }
 
     public void write(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
         buf.writeBoolean(maintainAspectRatio);
+        buf.writeUtf(operation, 12);
+        buf.writeUtf(value, 96);
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> context) {
         context.get().queue(() -> {
             ServerPlayer player = (ServerPlayer) context.get().getPlayer();
             if (player == null) {
+                return;
+            }
+            if (!operation.isEmpty()) {
+                com.nstut.simplyscreens.api.ScreenApi.configureDisplay(player, pos, operation, value);
                 return;
             }
             if (!ScreenPacketSecurity.canModify(player, pos)) return;

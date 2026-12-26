@@ -23,6 +23,16 @@
       "type": "patchouli:text",
       "title": "Remove an Image",
       "text": "Being allowed to control a screen does not let you delete or browse another player's private images."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Finding Images",
+      "text": "On Brigadier servers, /screenlibrary find date lists accessible images. Use /screenlibrary tags UUID train to tag your image. Search Gallery for train after reopening."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Sharing",
+      "text": "Use /screenlibrary share UUID PLAYER to share one image. Replace PLAYER with a player UUID, public or private. The new choice replaces the old one."
     }
   ]
 }

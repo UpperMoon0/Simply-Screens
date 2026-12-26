@@ -65,6 +65,7 @@ public final class ServerTickScheduler {
 
     private static void process(MinecraftServer server) {
         activeServer = server;
+        com.nstut.simplyscreens.helpers.ScreenAccessService.syncImports(server);
         com.nstut.simplyscreens.helpers.ScreenPlaylistRuntime.tick(server);
 
         if (!TASKS.isEmpty()) {

@@ -21,7 +21,7 @@ Sable integration is optional on supported Fabric and NeoForge builds. Check the
 - **Operator Commands:** Use `/screens` or `/simplyscreens` for networks, images, playback controls, multi-dimension loaded-display inspection, and troubleshooting.
 - **Local Image Overrides:** Let an individual linked display show different content while keeping its aspect ratio and the rest of the network independent.
 - **In-Game Media Management:**
-  - Upload PNG, JPG, and JPEG images directly from your computer via an in-game file dialog.
+  - Upload PNG, JPEG, GIF and RGB/RGBA APNG images directly from your computer via an in-game file dialog.
   - Download images from web URLs with built-in SSRF and security filtering.
   - Browse, select, and manage server-stored images in the screen GUI.
 - **Optional In-Game Guide:** Install Patchouli to get a Simply Screens guide in the creative tab, or craft it with a book and an amethyst shard. Covers images, links, display settings, and access. Screens also works without Patchouli.
@@ -126,6 +126,9 @@ Edit `config/simply_screens.properties`; server limits remain authoritative. Nam
 |---|---:|---|
 | `viewDistance` | `64` | View distance; clamped to 8–512 |
 | `screenTickRate` | `100` | Structure check interval in ticks; clamped to 1–72,000 |
+| `uploadPolicy` | legacy or EVERYONE | Local files. EVERYONE, OPERATORS or DISABLED |
+| `urlImportPolicy` | legacy or EVERYONE | Remote imports and refreshes. Independent of files |
+| `animations` | true | Set false to flatten new animations at import |
 | `disableUpload` | `false` | Disable uploads from client files |
 | `disableUrlDownload` | `false` | Disable server image imports from URLs |
 | `debugRendering` | `false` | Enable rendering diagnostics |
@@ -134,6 +137,10 @@ Edit `config/simply_screens.properties`; server limits remain authoritative. Nam
 | `maxImagesPerPlayer` | `256` | Stored images per player; clamped to 1–1,024 |
 | `maxStoragePerPlayer` | `536870912` | Stored bytes per player; 512 MiB |
 | `maxStorageTotal` | `2147483648` | Total stored bytes; 2 GiB |
+
+Each explicit policy overrides its legacy boolean. Invalid values deny that operation. For a public server, set both policies to `OPERATORS`, or set both to `DISABLED` to allow only provisioned media. Existing images retain their access rules.
+
+See [advanced displays](docs/advanced-displays.md) for formatting, captions, gallery sharing, refresh, scheduled playback, troubleshooting and examples.
 
 Both transfer-size limits are clamped to 1 KiB–100 MiB. The properties are `disableUrlDownload` and `maxUrlDownloadSize`; `disableDownload` and `maxDownloadSize` are not recognized configuration keys.
 

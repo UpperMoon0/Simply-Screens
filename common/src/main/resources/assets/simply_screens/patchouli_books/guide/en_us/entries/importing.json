@@ -7,7 +7,7 @@
     {
       "type": "patchouli:text",
       "title": "From Your Computer",
-      "text": "Open Gallery, select +, then choose From computer.$(br2)Select a PNG, JPG, or JPEG file. The image is stored on the server."
+      "text": "Open Gallery, select +, then choose From computer.$(br2)Select a PNG, JPEG, GIF or APNG file. The image is stored on the server."
     },
     {
       "type": "patchouli:text",
@@ -33,6 +33,16 @@
       "type": "patchouli:text",
       "title": "Import Permissions",
       "text": "A public display can still let permitted viewers see its selected image."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Import Policies",
+      "text": "File uploads and URL imports can each be open, operator-only or disabled. Ask an operator if a button is unavailable. You can still choose media you may access."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Animation",
+      "text": "GIF and RGB/RGBA APNG loop on game time. Add pause after the display format to show frame one. Servers can flatten new animations."
     }
   ]
 }

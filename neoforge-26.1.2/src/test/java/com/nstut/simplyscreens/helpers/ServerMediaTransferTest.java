@@ -38,6 +38,33 @@ class ServerMediaTransferTest {
         permission.close();
         Config.DISABLE_UPLOAD = uploadsDisabled;
     }
+    @Test void revokedPolicyDropsSessionAndRejectsRestart() throws Exception {
+        UUID transaction = UUID.randomUUID();
+        var original = Config.uploadPolicy;
+        try {
+            ServerImageManager.handleImageChunk(player,screen,transaction,0,2,new byte[20],"image.png");
+            assertTrue(transfers().contains(id(transaction)));
+            Config.uploadPolicy = com.nstut.simplyscreens.ImportPolicy.DISABLED;
+            ServerImageManager.handleImageChunk(player,screen,transaction,1,2,new byte[20],null);
+            ServerImageManager.handleImageChunk(player,screen,transaction,0,2,new byte[20],"image.png");
+            assertFalse(transfers().contains(id(transaction)));
+            assertEquals(0, transfers().bufferedBytes());
+        } finally { Config.uploadPolicy = original; }
+    }
+
+    @Test void privateGalleryAndExplicitShareKeepTheSameId() {
+        String viewer = UUID.randomUUID().toString();
+        String id = UUID.randomUUID().toString();
+        ImageMetadata item = new ImageMetadata("Lobby", id, "png", owner.toString());
+        assertFalse(item.readable(viewer));
+        ImageMetadata shared = item.edit("share", viewer).edit("tags", "train").edit("name", "North");
+        assertTrue(shared.readable(viewer));
+        assertTrue(shared.description().contains("train"));
+        assertEquals(id, shared.getId());
+        assertFalse(shared.edit("share", "private").readable(viewer));
+        assertThrows(IllegalArgumentException.class, () -> item.edit("name", "a".repeat(65)));
+    }
+
     @Test void changedScreenAndChunkCountAbortOriginalTransfer() throws Exception {
         UUID transaction = UUID.randomUUID();
         ServerImageManager.handleImageChunk(player,screen,transaction,0,2,new byte[20],"image.png");

@@ -56,6 +56,8 @@ public class ClientImageManager {
         IN_MEMORY_CACHE.put(id,texture); TEXTURE_BUDGET.put(id,bytes);
     }
     private static void evictTexture(UUID id) {
+        variants.remove(id);
+        animations.remove(id);
         TEXTURE_BUDGET.remove(id);
         var location = TEXTURE_LOCATIONS.remove(id);
         var texture = IN_MEMORY_CACHE.remove(id);
@@ -131,6 +133,9 @@ public class ClientImageManager {
 
     public static void invalidateImage(UUID imageId) {
         if (imageId == null) return;
+        for (UUID key : new java.util.ArrayList<>(variants.keySet()))
+            if (imageId.equals(variants.get(key))) evictTexture(key);
+        animations.remove(imageId);
         TEXTURE_BUDGET.remove(imageId); CACHED_EXTENSIONS.remove(imageId); CACHE_LOADS.remove(imageId);
         DynamicTexture texture = IN_MEMORY_CACHE.remove(imageId);
         ResourceLocation location = TEXTURE_LOCATIONS.remove(imageId);
@@ -143,7 +148,7 @@ public class ClientImageManager {
         synchronized (CACHE_PUBLICATION_LOCK) {
             REQUEST_IDS.remove(imageId);
             try {
-                for (String ext : List.of("png", "jpg", "jpeg")) {
+                for (String ext : List.of("png", "jpg", "jpeg", "gif")) {
                     Files.deleteIfExists(getImagePath(imageId, ext));
                 }
             } catch (IOException error) {
@@ -243,10 +248,14 @@ public class ClientImageManager {
         try {
             CACHE_IO.execute(() -> {
                 try (InputStream input = Files.newInputStream(path)) {
-                    NativeImage image = loadImage(input, extension);
+                    byte[] raw = MediaFiles.readBounded(input, com.nstut.simplyscreens.Config.MAX_UPLOAD_SIZE_LIMIT);
+                    Frames frames = Frames.decode(raw);
+                    NativeImage image = loadImage(new ByteArrayInputStream(raw), extension);
                     Minecraft.getInstance().execute(() -> {
                         if (epoch != cacheEpoch || !CACHE_LOADS.remove(imageId, token)) { image.close(); return; }
                         cacheTexture(imageId, new DynamicTexture(image));
+                        CACHED_EXTENSIONS.putIfAbsent(imageId, extension);
+                        remember(imageId, frames);
                     });
                 } catch (IOException | RuntimeException error) {
                     Minecraft.getInstance().execute(() -> {
@@ -268,6 +277,7 @@ public class ClientImageManager {
                 || !request.equals(REQUEST_IDS.get(imageId)) || peer != Minecraft.getInstance().getConnection()) return false;
         Path imagePath = getImagePath(imageId, extension);
         try {
+            Frames frames = Frames.decode(imageData);
             NativeImage nativeImage = MediaFiles.decodeAndWriteAtomically(imagePath, imageData,
                     bytes -> loadImage(new ByteArrayInputStream(bytes), extension),
                     CACHE_PUBLICATION_LOCK,
@@ -279,6 +289,7 @@ public class ClientImageManager {
                         || peer != Minecraft.getInstance().getConnection()) { nativeImage.close(); return; }
                 CACHED_EXTENSIONS.put(imageId, extension);
                 cacheTexture(imageId, new DynamicTexture(nativeImage));
+                remember(imageId, frames);
             });
             return true;
         } catch (IOException | RuntimeException error) {
@@ -343,6 +354,52 @@ public class ClientImageManager {
         if (bi == null) {
             throw new IOException("Failed to decode image");
         }
+        return toNative(bi);
+    }
+
+    private static final Map<UUID, UUID> variants = new java.util.HashMap<>();
+    private static final Map<UUID, Frames> animations = new java.util.LinkedHashMap<>();
+    private static void remember(UUID id, Frames frames) {
+        if (frames == null || frames.count() < 2) return;
+        while (animations.values().stream().mapToLong(Frames::bytes).sum() + frames.bytes() > 33554432L)
+            animations.remove(animations.keySet().iterator().next());
+        animations.put(id, frames);
+    }
+
+    /** Called only for rendered displays. Never publish a stale variant after base eviction. */
+    public static UUID variant(UUID id, DisplayLayout layout, int width, int height, long tick) {
+        if (id == null) return null;
+        if (layout != null && (layout.light == 0 || layout.alpha == 0)) return null;
+        DynamicTexture original = getImageTexture(id);
+        Frames frames = animations.get(id);
+        if (original == null || FAILED_IMAGES.contains(id) || (frames == null && layout == null)) return id;
+        int index = frames == null || layout != null && layout.paused ? 0 : frames.index(tick * 50L);
+        String spec = layout == null ? "" : layout.spec + ":" + layout.caption;
+        UUID key = UUID.nameUUIDFromBytes((id + ":" + width + ":" + height + ":" + index + ":" + spec)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (IN_MEMORY_CACHE.containsKey(key)) return key;
+        Object token = new Object();
+        if (CACHE_LOADS.putIfAbsent(key, token) != null) return layout == null ? id : null;
+        String extension = CACHED_EXTENSIONS.getOrDefault(id, "png");
+        Path path = getImagePath(id, extension);
+        try {
+            CACHE_IO.execute(() -> {
+                try {
+                    BufferedImage source = frames == null ? ImageIO.read(path.toFile()) : frames.image(index);
+                    if (source == null) throw new IOException("Missing source");
+                    NativeImage pixels = toNative(layout == null ? source : layout.compose(source, width, height));
+                    Minecraft.getInstance().execute(() -> {
+                        if (!CACHE_LOADS.remove(key, token) || IN_MEMORY_CACHE.get(id) != original) { pixels.close(); return; }
+                        cacheTexture(key, new DynamicTexture(pixels));
+                        variants.put(key, id);
+                    });
+                } catch (IOException | RuntimeException invalid) { CACHE_LOADS.remove(key, token); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException busy) { CACHE_LOADS.remove(key, token); }
+        return layout == null ? id : null;
+    }
+
+    private static NativeImage toNative(BufferedImage bi) {
         int width = bi.getWidth();
         int height = bi.getHeight();
         NativeImage ni = new NativeImage(width, height, false);
@@ -400,6 +457,8 @@ public class ClientImageManager {
     public static void clearCache() {
         synchronized (CACHE_PUBLICATION_LOCK) { cacheEpoch++; REQUEST_IDS.clear(); }
         CACHE_LOADS.clear();
+        variants.clear();
+        animations.clear();
         TEXTURE_BUDGET.clear(); CACHED_EXTENSIONS.clear(); prefetchWindow = 0; prefetchRequests = 0;
         DOWNLOADS.clear();
         PENDING_DOWNLOADS.clear();

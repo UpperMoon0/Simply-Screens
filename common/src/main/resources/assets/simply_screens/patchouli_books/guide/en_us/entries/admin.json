@@ -28,6 +28,16 @@
       "type": "patchouli:text",
       "title": "Reconcile",
       "text": "/screens reconcile <screenId> refreshes loaded displays. Commands do not force-load chunks, guess media UUIDs or create missing networks."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Batch Recovery",
+      "text": "On Brigadier servers, check /screens health and /screens info Station. MISSING_ASSET means the file or metadata is missing. Use /screens bulk set Station,Square UUID to replace it."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Timed Billboards",
+      "text": "As owner, use /screenprogram Station day 12000 A B. Replace A and B with image UUIDs for day and night. Use /screenprogram Station off to stop."
     }
   ]
 }

@@ -18,6 +18,6 @@ class ImageImportSupportTest {
         assertTrue(ImageImportSupport.isSupportedFile("image.PNG"));
         assertTrue(ImageImportSupport.isSupportedFile("image.jpg"));
         assertTrue(ImageImportSupport.isSupportedFile("image.jpeg"));
-        assertFalse(ImageImportSupport.isSupportedFile("image.gif"));
+        assertTrue(ImageImportSupport.isSupportedFile("image.gif"));
     }
 }

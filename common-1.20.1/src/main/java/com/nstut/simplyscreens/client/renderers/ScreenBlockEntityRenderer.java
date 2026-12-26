@@ -42,6 +42,9 @@ public class ScreenBlockEntityRenderer implements BlockEntityRenderer<ScreenBloc
         if (renderData.getResolvedImageId() == null || blockEntity.getAnchorPos() == null) return;
 
         UUID imageId = renderData.getResolvedImageId();
+        imageId = ClientImageManager.variant(imageId, renderData.displayLayout(), renderData.getScreenWidth(),
+                renderData.getScreenHeight(), renderData.getLevel() == null ? 0 : renderData.getLevel().getGameTime());
+        if (imageId == null) return;
         ResourceLocation texture = ClientImageManager.getTextureLocation(imageId);
         if (texture == null) return;
 
@@ -63,7 +66,7 @@ public class ScreenBlockEntityRenderer implements BlockEntityRenderer<ScreenBloc
         DynamicTexture imageTexture = ClientImageManager.getImageTexture(imageId);
         if (imageTexture == null) return;
         float[] scales = calculateScalingFactors(imageTexture, renderData.getScreenWidth(), renderData.getScreenHeight(),
-                renderData.isMaintainAspectRatio());
+                renderData.displayLayout() == null && renderData.isMaintainAspectRatio());
         ScreenTileLayout.Tile tile = calculateTile(blockEntity, renderData, facing, scales[0], scales[1]);
         if (tile.isEmpty()) return;
 

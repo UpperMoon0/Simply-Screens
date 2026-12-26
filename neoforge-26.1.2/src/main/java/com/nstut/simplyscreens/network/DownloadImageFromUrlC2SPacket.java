@@ -80,7 +80,7 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
             if (player == null) {
                 return;
             }
-            if (Config.DISABLE_URL_DOWNLOAD || !ScreenPacketSecurity.canModify(player, packet.getBlockPos())) return;
+            if (!com.nstut.simplyscreens.helpers.ScreenAccessService.canImport(player, true) || !ScreenPacketSecurity.canModify(player, packet.getBlockPos())) return;
 
             // Validate URL
             String url = packet.getUrl();
@@ -133,7 +133,8 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
                             }
 
                             String fileName = packet.getFileName() != null ? packet.getFileName() : "url_image";
-                            UUID imageId = ServerImageManager.saveImage(server, fileName, imageData, null, playerUUID.toString());
+                            ServerImageManager.saveAuthorized(server, player, intendedLevel, packet.getBlockPos(), true, fileName, imageData,
+                                    () -> true, imageId -> {
                             if (imageId != null) {
                                 SimplyScreens.LOGGER.info("Successfully downloaded image from URL: {} (ID: {})", sanitizedUrl, imageId);
 
@@ -160,6 +161,7 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
                                     }
                                 });
                             }
+                            });
                         } else if (response.statusCode() == 403) {
                             SimplyScreens.LOGGER.warn("Access forbidden (403) for URL: {} - The server is blocking this request. Try a different image host like Imgur or direct image links.", sanitizedUrl);
                         } else if (response.statusCode() == 404) {
@@ -168,7 +170,7 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
                             SimplyScreens.LOGGER.warn("Failed to download image from URL: {} - HTTP {}", sanitizedUrl, response.statusCode());
                         }
                     } catch (Exception e) {
-                        SimplyScreens.LOGGER.error("Error downloading image from URL: {}", sanitizedUrl, e);
+                        SimplyScreens.LOGGER.error("Error downloading image from URL: {}", sanitizedUrl);
                     } finally {
                         ACTIVE_PLAYERS.remove(playerUUID);
                     }

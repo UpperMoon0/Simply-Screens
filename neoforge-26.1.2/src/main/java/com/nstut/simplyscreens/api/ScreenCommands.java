@@ -30,11 +30,38 @@ public final class ScreenCommands {
     private ScreenCommands() { }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("screenprogram").then(networkArg()
+                .then(Commands.argument("program", StringArgumentType.greedyString()).executes(ctx -> {
+                    CommandSourceStack source = ctx.getSource();
+                    ServerPlayer player = source.getPlayer();
+                    String target = network(ctx);
+                    if (target != null && ScreenApi.program(player, target, StringArgumentType.getString(ctx, "program")))
+                        return success(ctx, "Program updated");
+                    source.sendFailure(Component.literal("Check ownership and program arguments."));
+                    return 0;
+                }))));
+        dispatcher.register(Commands.literal("screenstyle")
+                .then(Commands.argument("settings", StringArgumentType.greedyString()).executes(ctx -> {
+                    CommandSourceStack source = ctx.getSource();
+                    ServerPlayer player = source.getPlayer();
+                    String[] args = StringArgumentType.getString(ctx, "settings").trim().split(" +", 5);
+                    try {
+                        if (args.length >= 4 && ScreenApi.configureDisplay(player, new BlockPos(Integer.parseInt(args[0]),
+                                Integer.parseInt(args[1]), Integer.parseInt(args[2])), args[3], args.length == 5 ? args[4] : ""))
+                            return success(ctx, "Display updated");
+                    } catch (NumberFormatException invalid) { /* show usage */ }
+                    source.sendFailure(Component.literal("Check display access, range and settings. /screenstyle x y z format cover 100 100 100 50 50"));
+                    return 0;
+                })));
+        dispatcher.register(Commands.literal("screenlibrary")
+                .then(Commands.argument("operation", StringArgumentType.greedyString()).executes(ScreenCommands::library)));
         dispatcher.register(Commands.literal("simplyscreens").requires(ScreenCommands::admin)
             .executes(ctx -> success(ctx, "Use /screens list, info, set, clear, play, pause, resume, stop, next, previous, restart, media, display or reconcile."))
             .then(Commands.literal("list").executes(ctx -> list(ctx, 1))
                 .then(Commands.argument("page", IntegerArgumentType.integer(1, 10000))
                     .executes(ctx -> list(ctx, IntegerArgumentType.getInteger(ctx, "page")))))
+            .then(Commands.literal("health").executes(ctx -> success(ctx, ServerImageManager.health())))
+            .then(Commands.literal("bulk").then(Commands.argument("batch", StringArgumentType.greedyString()).executes(ScreenCommands::bulk)))
             .then(Commands.literal("info").then(networkArg().executes(ScreenCommands::info)))
             .then(Commands.literal("status").then(networkArg().executes(ScreenCommands::info)))
             .then(Commands.literal("set").then(networkArg()
@@ -67,6 +94,88 @@ public final class ScreenCommands {
                                 .executes(ScreenCommands::display)))))));
         dispatcher.register(Commands.literal("screens").requires(ScreenCommands::admin)
                 .redirect(dispatcher.getRoot().getChild("simplyscreens")));
+    }
+
+    private static int library(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack source = ctx.getSource();
+        ServerPlayer player = source.getPlayer();
+        if (player == null) return 0;
+        String[] words = StringArgumentType.getString(ctx, "operation").trim().split(" +", 3);
+        if ("find".equals(words[0])) {
+            List<ImageMetadata> items = new ArrayList<>(ServerImageManager.getImageListForPlayer(source.getServer(), player.getUUID().toString()));
+            String sort = words.length > 1 ? words[1] : "name";
+            String query = words.length > 2 ? words[2].toLowerCase(java.util.Locale.ROOT) : "";
+            if ("date".equals(sort)) items.sort(Comparator.comparingLong(ImageMetadata::created).reversed());
+            else if ("category".equals(sort)) items.sort(Comparator.comparing(ImageMetadata::category));
+            else if ("owner".equals(sort)) items.sort(Comparator.comparing(i -> String.valueOf(i.getOwnerUUID())));
+            else items.sort(Comparator.comparing(ImageMetadata::getName));
+            int count = 0;
+            for (ImageMetadata item : items) {
+                String line = item.getId() + " " + item.description() + " " + item.getOwnerUUID() + " " + item.source();
+                if (line.toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                    success(ctx, line);
+                    if (++count == 20) break;
+                }
+            }
+            return count;
+        }
+        if (words.length != 3) return 0;
+        if ("refresh".equals(words[0])) {
+            try {
+                if (com.nstut.simplyscreens.helpers.RefreshRuntime.configure(source.getServer(), player, UUID.fromString(words[1]), words[2]))
+                    return success(ctx, "Refresh settings saved");
+            } catch (IllegalArgumentException invalid) { /* Report without echoing URLs. */ }
+            source.sendFailure(Component.literal("Check ownership, HTTPS source, interval and URL policy."));
+            return 0;
+        }
+        String[] ids = words[1].split(",");
+        if (ids.length > 16 || ids.length > 1 && !words[0].startsWith("confirm-")) return 0;
+        int changed = 0;
+        for (String id : ids) {
+            try {
+                if (ServerImageManager.editMetadata(source.getServer(), player, UUID.fromString(id),
+                        words[0].replaceFirst("^confirm-", ""), words[2])) changed++;
+            } catch (IllegalArgumentException invalid) { /* Report aggregate below. */ }
+        }
+        success(ctx, "Updated " + changed + "/" + ids.length + " owned images. Reopen the gallery to refresh.");
+        return changed;
+    }
+
+    private static int bulk(CommandContext<CommandSourceStack> ctx) {
+        String[] words = StringArgumentType.getString(ctx, "batch").trim().split(" +", 3);
+        if (words.length < 2) return 0;
+        String[] ids = words[1].split(",");
+        if (ids.length > 16) return 0;
+        Actor actor = acting(ctx.getSource());
+        int changed = 0;
+        for (String id : ids) {
+            try {
+                String key = ScreenTarget.parse(id);
+                if (ScreenRegistry.networks().snapshot(key) == null) throw new IllegalArgumentException();
+                boolean ok;
+                if ("pause".equals(words[0]) || "resume".equals(words[0])) {
+                    ok = ScreenApi.control().transport(actor, key, words[0].toUpperCase(java.util.Locale.ROOT));
+                    if (ok) refreshPlayback(key);
+                } else if ("play".equals(words[0]) && words.length == 3) {
+                    String[] pair = words[2].split(",");
+                    if (pair.length != 2) throw new IllegalArgumentException();
+                    ok = ScreenApi.control().play(actor, key, UUID.fromString(pair[0]), UUID.fromString(pair[1]),
+                            image -> ScreenApi.canUseImage(ctx.getSource().getServer(), actor, image));
+                    if (ok) refreshPlayback(key);
+                } else {
+                    UUID image;
+                    if ("confirm-clear".equals(words[0])) image = null;
+                    else if ("set".equals(words[0]) && words.length == 3) image = UUID.fromString(words[2]);
+                    else throw new IllegalArgumentException();
+                    ok = ScreenApi.control().select(actor, key, image,
+                            asset -> ScreenApi.canUseImage(ctx.getSource().getServer(), actor, asset));
+                    if (ok) ScreenAccessService.refreshLoadedContent(key);
+                }
+                changed += mutation(ctx, key, words[0], ok);
+                if (!ok) success(ctx, "Rejected " + id);
+            } catch (IllegalArgumentException invalid) { success(ctx, "Invalid target or arguments for " + id); }
+        }
+        return changed;
     }
 
     private static boolean admin(CommandSourceStack source) {
@@ -135,6 +244,8 @@ public final class ScreenCommands {
             return 0;
         }
         return success(ctx, key + "\n  owner=" + s.owner() + ", image=" + s.image()
+            + "\n  health=" + (s.image() == null ? "BLANK" :
+                    ServerImageManager.getImageMetadata(ctx.getSource().getServer(), s.image()) == null ? "MISSING_ASSET" : "OK")
             + "\n  view=" + s.viewPolicy() + ", control=" + s.controlPolicy()
             + "\n  network revision=" + s.networkRevision() + ", playback=" + s.playbackStatus()
             + "\n  slide=" + s.slideIndex() + ", elapsed=" + s.offsetMillis()

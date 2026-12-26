@@ -34,7 +34,7 @@ public class FabricConfig {
                 SimplyScreens.LOGGER.error("Failed to parse screen tick rate from config", e);
             }
 
-            Config.DISABLE_UPLOAD = Boolean.parseBoolean(props.getProperty("disableUpload", String.valueOf(Config.DISABLE_UPLOAD)));
+            // Config.load() resolves both import policies, including legacy switches.
 
             try {
                 int size = Integer.parseInt(props.getProperty("maxUploadSize", String.valueOf(Config.MAX_UPLOAD_SIZE)));

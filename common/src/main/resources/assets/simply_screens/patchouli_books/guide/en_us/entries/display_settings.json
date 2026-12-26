@@ -38,6 +38,16 @@
       "type": "patchouli:text",
       "title": "Your display",
       "text": "Server viewing permissions still apply."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Crop and Dim",
+      "text": "In Settings, apply cover 80 100 120 50 0. This crops to fill at 80% brightness, full opacity and 120% zoom, aligned top center. Reset restores the aspect toggle."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Station Boards",
+      "text": "Use Caption to add a line over an image. Each linked display can use its own caption. Try Northbound 12:40."
     }
   ]
 }

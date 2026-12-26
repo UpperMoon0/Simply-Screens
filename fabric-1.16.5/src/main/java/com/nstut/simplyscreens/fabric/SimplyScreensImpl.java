@@ -30,8 +30,8 @@ public class SimplyScreensImpl implements ModInitializer {
                 SimplyScreens.initializeScreens(server.getWorldPath(LevelResource.ROOT)));
         PlayerEvent.PLAYER_JOIN.register(player -> {
             PacketRegistries.sendToPlayer(player, new ServerConfigSyncS2CPacket(
-                com.nstut.simplyscreens.Config.DISABLE_UPLOAD,
-                com.nstut.simplyscreens.Config.DISABLE_URL_DOWNLOAD,
+                !com.nstut.simplyscreens.helpers.ScreenAccessService.canImport(player, false),
+                !com.nstut.simplyscreens.helpers.ScreenAccessService.canImport(player, true),
                 com.nstut.simplyscreens.Config.MAX_UPLOAD_SIZE));
         });
     }

@@ -334,6 +334,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private final BlockPos blockEntityPos;
     private final Signal<Tab> tab = Signals.of(Tab.GALLERY);
     private final Signal<String> search = Signals.of("");
+    private final Signal<String> format = Signals.of("");
+    private final Signal<String> caption = Signals.of("");
     private final Signal<List<ImageEntry>> images = Signals.of(List.of());
     private final Signal<UUID> selectedImageId = Signals.of(null);
     private final Signal<UUID> displayedImageId = Signals.of(null);
@@ -600,11 +602,14 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         UIComponent searchField = Ui.textField(search)
                 .placeholder(Component.translatable("gui.simplyscreens.screen.search.placeholder").getString())
                 .maxLength(128)
+                .tooltip(Component.translatable("gui.simplyscreens.library.help"))
                 .flex();
         ButtonWidget refresh = Ui.secondaryButton(
                 Component.translatable("gui.simplyscreens.screen.refresh"), this::refreshImageList).small();
         return Ui.column(
-                Ui.row(searchField, refresh, new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.PLUS, Component.translatable("gui.simplyscreens.screen.add_image"), () -> tab.set(Tab.IMPORT))).gap(6).align(Alignment.CENTER),
+                Ui.row(searchField, refresh, new com.nstut.simplyscreens.client.ui.ScreenIconButton(() -> com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.PLUS, () -> Component.translatable(ClientServerConfig.disableUpload() && ClientServerConfig.disableUrlDownload()
+                        ? "gui.simplyscreens.import.disabled" : "gui.simplyscreens.screen.add_image"), () -> tab.set(Tab.IMPORT))
+                        .enabledWhen(() -> !ClientServerConfig.disableUpload() || !ClientServerConfig.disableUrlDownload())).gap(6).align(Alignment.CENTER),
                 Ui.switcher(galleryState)
                         .when(GalleryState.EMPTY, this::buildEmptyGallery)
                         .when(GalleryState.NO_MATCHES, this::buildNoMatches)
@@ -698,8 +703,33 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 Ui.text(Component.translatable("gui.simplyscreens.screen.maintain_aspect.help"))
                         .wrap()
                         .maxLines(3)
-        ).gap(8).child(Ui.divider()).child(buildAccess()));
+        ).gap(8).child(Ui.divider()).child(buildFormat()).child(buildAccess()));
         return Ui.scroll(Ui.column(buildPersonalSettings(), card).gap(10)).key("settings.content");
+    }
+
+    private UIComponent buildFormat() {
+        Component help = Component.translatable("gui.simplyscreens.format.help");
+        return Ui.column(
+                Ui.text(help).wrap(),
+                Ui.row(Ui.textField(format).placeholder("contain 100 100 100 50 50").maxLength(64).flex().tooltip(help),
+                    Ui.confirmButton(Component.translatable("gui.simplyscreens.format"), () -> {
+                        String spec = format.get().trim();
+                        if (spec.isEmpty()) spec = com.nstut.simplyscreens.helpers.DisplayLayout.DEFAULT.spec;
+                        if (com.nstut.simplyscreens.helpers.DisplayLayout.restore(spec, "") == null) {
+                            showError(help);
+                            return;
+                        }
+                        PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "format", spec));
+                    }).small()).gap(4),
+                Ui.row(Ui.textField(caption).maxLength(96).flex(),
+                    Ui.confirmButton(Component.translatable("gui.simplyscreens.caption"), () ->
+                        PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "caption", caption.get()))).small(),
+                    Ui.secondaryButton(Component.translatable("gui.simplyscreens.format.reset"), () -> {
+                        format.set("contain 100 100 100 50 50");
+                        caption.set("");
+                        PacketRegistries.sendToServer(new UpdateScreenAspectRatioC2SPacket(blockEntityPos, "reset", ""));
+                    }).small()).gap(4)
+        ).gap(5);
     }
 
     private UIComponent buildImport() {
@@ -775,7 +805,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     private void onUploadFromComputer() {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            PointerBuffer filters = stack.mallocPointer(3);
+            PointerBuffer filters = stack.mallocPointer(5);
+            filters.put(stack.UTF8("*.gif"));
+            filters.put(stack.UTF8("*.apng"));
             filters.put(stack.UTF8("*.png"));
             filters.put(stack.UTF8("*.jpg"));
             filters.put(stack.UTF8("*.jpeg"));
@@ -873,6 +905,10 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                     selectedImageId.set(anchor.getImageId());
                     screenId.set(anchor.getScreenId() != null ? anchor.getScreenId() : "");
                     maintainAspectRatio.set(anchor.isMaintainAspectRatio());
+                    if (anchor.displayLayout() != null) {
+                        format.set(anchor.displayLayout().spec);
+                        caption.set(anchor.displayLayout().caption);
+                    }
                 }
             }
         } finally {
@@ -885,7 +921,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (metadata != null) {
             for (ImageMetadata image : metadata) {
                 try {
-                    next.add(new ImageEntry(image.getName(), UUID.fromString(image.getId())));
+                    next.add(new ImageEntry(image.description(), UUID.fromString(image.getId())));
                 } catch (IllegalArgumentException ignored) {
                 }
             }

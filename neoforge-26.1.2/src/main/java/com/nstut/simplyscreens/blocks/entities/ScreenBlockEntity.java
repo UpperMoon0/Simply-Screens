@@ -149,6 +149,7 @@ public class ScreenBlockEntity extends BlockEntity {
     public void copyDisplayIdentity(ScreenBlockEntity source) {
         // Self-synchronization during load must retain a deferred split.
         if (source == this) return;
+        layout = source.layout;
         displayId = source.displayId;
         unresolvedDisplayIdentity = false;
         needsIdentityFork = false;
@@ -162,6 +163,18 @@ public class ScreenBlockEntity extends BlockEntity {
     private int screenWidth = 1;
     private int screenHeight = 1;
     private boolean maintainAspectRatio = true;
+    private com.nstut.simplyscreens.helpers.DisplayLayout layout;
+    private long lastLayoutTick = Long.MIN_VALUE;
+    public com.nstut.simplyscreens.helpers.DisplayLayout displayLayout() { return layout; }
+
+    public boolean configureLayout(com.nstut.simplyscreens.helpers.DisplayLayout next) {
+        if (level == null || !isAnchor() || level.getGameTime() < lastLayoutTick + 5) return false;
+        lastLayoutTick = level.getGameTime();
+        layout = next;
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        return true;
+    }
     private int tickSinceLastUpdate = 0;
     private boolean screenLinkRegistered;
     private boolean needsStructureRefresh = true;
@@ -305,6 +318,10 @@ public class ScreenBlockEntity extends BlockEntity {
         if (screenId != null && !screenId.isEmpty()) {
             tag.putString("screenId", screenId);
         }
+        if (layout != null) {
+            tag.putString("layout", layout.spec);
+            tag.putString("caption", layout.caption);
+        }
         tag.putBoolean("maintainAspectRatio", maintainAspectRatio);
         tag.putInt("screenWidth", screenWidth);
         tag.putInt("screenHeight", screenHeight);
@@ -326,6 +343,7 @@ public class ScreenBlockEntity extends BlockEntity {
             try { return UUID.fromString(value); } catch (IllegalArgumentException ignored) { return null; }
         }).orElse(null);
         screenId = com.nstut.simplyscreens.ScreenRegistryHelper.normalizeScreenId(tag.getStringOr("screenId", ""));
+        layout = com.nstut.simplyscreens.helpers.DisplayLayout.restore(tag.getStringOr("layout", ""), tag.getStringOr("caption", ""));
         maintainAspectRatio = tag.getBooleanOr("maintainAspectRatio", true);
         screenWidth = Math.max(1, Math.min(64, tag.getIntOr("screenWidth", 1)));
         screenHeight = Math.max(1, Math.min(64, tag.getIntOr("screenHeight", 1)));

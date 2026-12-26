@@ -11,6 +11,26 @@ public final class ScreenAccessService {
     private static final Map<UUID, Set<ScreenBlockEntity>> MEDIA = new HashMap<>();
     private static final Map<ScreenBlockEntity, UUID> INDEXED = new IdentityHashMap<>();
     private ScreenAccessService() { }
+    public static boolean canImport(ServerPlayer player, boolean url) {
+        if (player == null || (url ? Config.DISABLE_URL_DOWNLOAD : Config.DISABLE_UPLOAD)) return false;
+        ImportPolicy policy = url ? Config.urlImportPolicy : Config.uploadPolicy;
+        return policy == ImportPolicy.EVERYONE || policy == ImportPolicy.OPERATORS && actor(player).operator();
+    }
+
+    private static final Map<ServerPlayer, Integer> capabilities = new WeakHashMap<>();
+    public static void syncImports(net.minecraft.server.MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            boolean local = canImport(player, false);
+            boolean remote = canImport(player, true);
+            int flags = (local ? 1 : 0) | (remote ? 2 : 0);
+            Integer old = capabilities.put(player, flags);
+            if (old != null && old == flags) continue;
+            if (!local) ServerImageManager.cancelUploads(player.getUUID());
+            com.nstut.simplyscreens.network.PacketRegistries.sendToPlayer(player,
+                    new com.nstut.simplyscreens.network.ServerConfigSyncS2CPacket(!local, !remote, Config.MAX_UPLOAD_SIZE));
+        }
+    }
+
     public static Actor actor(ServerPlayer player) { return new Actor(player.getUUID(), player.hasPermissions(2)); }
     public static State state(ScreenBlockEntity screen) {
         return ScreenRegistry.networks().ensure(screen.accessKey(), screen.getImageId(), null);
@@ -29,8 +49,7 @@ public final class ScreenAccessService {
     }
     public static boolean library(ServerPlayer player, UUID image) {
         ImageMetadata metadata = ServerImageManager.getImageMetadata(player.level().getServer(), image);
-        return metadata != null && (actor(player).operator() || metadata.getOwnerUUID() == null
-                || metadata.getOwnerUUID().equals(player.getUUID().toString()));
+        return metadata != null && (actor(player).operator() || metadata.readable(player.getUUID().toString()));
     }
     public static boolean relink(ServerPlayer player, ScreenBlockEntity anchor, String id) {
         if (!allowed(player, anchor, Permission.MANAGE)) return false;
@@ -104,8 +123,7 @@ public final class ScreenAccessService {
     /** Recheck live connection/display permissions without reading metadata for every 4 KiB chunk. */
     public static boolean canReadImage(ServerPlayer player, UUID image, ImageMetadata metadata) {
         if (player == null || player.level().getServer().getPlayerList().getPlayer(player.getUUID()) != player) return false;
-        if (metadata != null && (actor(player).operator() || metadata.getOwnerUUID() == null
-                || metadata.getOwnerUUID().equals(player.getUUID().toString()))) return true;
+        if (metadata != null && (actor(player).operator() || metadata.readable(player.getUUID().toString()))) return true;
         Set<ScreenBlockEntity> refs = MEDIA.get(image);
         if (refs == null) refs = Set.of();
         Set<ScreenBlockEntity> candidates = new HashSet<>(refs);

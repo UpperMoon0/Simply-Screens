@@ -67,6 +67,8 @@ public final class ScreenBlockEntityRenderer implements BlockEntityRenderer<Scre
         ScreenBlockEntity renderData = anchor != null ? anchor : entity;
         BlockEntityRenderer.super.extractRenderState(entity, state, partialTicks, cameraPosition, breakProgress);
         UUID imageId = renderData.getResolvedImageId();
+        imageId = ClientImageManager.variant(imageId, renderData.displayLayout(), renderData.getScreenWidth(),
+                renderData.getScreenHeight(), renderData.getLevel() == null ? 0 : renderData.getLevel().getGameTime());
         state.visible = imageId != null;
         state.facing = entity.getBlockState().hasProperty(ScreenBlock.FACING)
                 ? entity.getBlockState().getValue(ScreenBlock.FACING) : Direction.NORTH;
@@ -83,7 +85,7 @@ public final class ScreenBlockEntityRenderer implements BlockEntityRenderer<Scre
         state.visible = state.visible && state.levelIdentity != null;
         state.scaleX = state.width;
         state.scaleY = state.height;
-        if (imageId != null && renderData.isMaintainAspectRatio()) {
+        if (imageId != null && renderData.displayLayout() == null && renderData.isMaintainAspectRatio()) {
             DynamicTexture texture = ClientImageManager.getImageTexture(imageId);
             NativeImage image = texture == null ? null : texture.getPixels();
             if (image != null) {

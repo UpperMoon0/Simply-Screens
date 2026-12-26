@@ -1,0 +1,67 @@
+# Advanced displays
+
+## Administration
+
+Set these values in `config/simply_screens.properties` and restart the server.
+
+```properties
+uploadPolicy=OPERATORS
+urlImportPolicy=DISABLED
+animations=true
+```
+
+Each policy accepts EVERYONE, OPERATORS or DISABLED. Without an explicit setting, the corresponding legacy switch (`disableUpload` or `disableUrlDownload`) maps true to DISABLED and false or missing to EVERYONE. A malformed value denies that path. Operator changes update the existing capability flags. Display access and permission to introduce media are separate. Administrators can still provision files and their metadata in the world image directory. Use matching client and server builds. Gallery entries now include category and tags. The aspect packet carries bounded operation and value strings.
+
+## Two billboards, one source
+
+Place two displays, give them the same Screen ID and select an image through Gallery. Under Settings enter `cover 80 95 120 50 0` and click Apply to crop toward the top with 80% brightness, 95% opacity and 120% zoom. Each physical anchor stores its own settings. Choose contain, cover or stretch. Zoom ranges from 100 through 400. Other values range from 0 through 100. Zero light or opacity blanks the output. Reset clears the caption and restores the original aspect control.
+
+Use Caption for a literal line of up to 96 characters over an existing image. On Brigadier targets a nearby controller can use `/screenstyle 10 64 8 caption Northbound 12:40` or `/screenstyle 10 64 8 format contain 100 100 100 50 50 pause`. Java callers can use ScreenApi.configureDisplay with a live player on the server thread. Each anchor accepts one update per five ticks. The bottom caption uses a contrasting background. No markup is evaluated. Formatted output is composited off-thread at up to 1024 pixels on the longer edge, with no new server asset. Leave formatting unset for full native resolution.
+
+GIF and 8-bit RGB/RGBA APNG loop on game time at most 10 fps, with a 1024 by 1024 canvas limit, 120 frames and 4,194,304 total canvas pixels. Pause shows frame zero. Server `animations=false` applies to new imports. The client retains at most 32 MiB of decoded sequences alongside the texture cache. Over-budget sequences fall back to a still. Formatted variants use the original renderer and geometry. Shader packs and moving Sable bodies still need visual verification.
+
+## Gallery commands
+
+On Brigadier targets use `/screenlibrary find date` to see up to 20 accessible UUIDs. Sort by name, date, owner or category. An optional trailing query searches names, tags, categories, owner, source and ID. Substitute actual UUIDs below.
+
+```
+/screenlibrary name IMAGE Station board
+/screenlibrary tags IMAGE railway departures
+/screenlibrary category IMAGE Transport
+/screenlibrary share IMAGE PLAYER
+/screenlibrary share IMAGE private
+/screenlibrary confirm-category A,B Transport
+/screenlibrary find category railway
+```
+
+Only owners edit records. Sharing accepts one player UUID, public or private. A new choice replaces the old one. Sharing grants library selection, never deletion. Reopen the gallery after editing. Prefix multi-image edits with confirm- and supply up to 16 IDs. Edits preserve UUIDs.
+
+## Periodic refresh
+
+An owner may use `/screenlibrary refresh IMAGE 900 https://example.org/board.png` for an existing PNG-backed entry and `/screenlibrary refresh IMAGE off` to stop. Use public, credential-free paths only. Commands and world properties can be read by server administrators. Query strings, redirects, nonstandard ports, chunked bodies and non-HTTPS sources are refused. Sources must support HTTP/1.0 with Content-Length. Each request checks the resolved address, connects to that IP and verifies the TLS hostname. ETags and byte comparison avoid unnecessary transfers. Failed refreshes retain the last good image and back off with jitter. Four sources per owner, 64 per world and intervals of 300 to 86400 seconds are allowed. Under OPERATORS the owner must be online and still an operator. Deletion cancels the source.
+
+## Schedule a station board
+
+Network owners can program a Screen ID using Minecraft overworld time. Replace DAY and NIGHT with image UUIDs, blank or playlist/UUID for an owned playlist. A named program replaces the previous program for that network.
+
+```
+/screenprogram Station weekday 12000 DAY NIGHT
+/screenprogram Station announce 600 IMAGE
+/screenprogram Station off
+```
+
+Day starts at 0, night at the chosen tick. A temporary announcement expires after the specified number of game ticks, then the current phase starts. Manual and controller changes last until the next transition. Restart reconciles the current phase, skipping missed transitions. Removing a schedule leaves the current content in place. Up to eight of 256 programs are checked every ten ticks. Execution rechecks ownership and library access without loading chunks.
+
+## Operator recovery
+
+Use `/screens list 1` and `/screens info Station` to inspect owner, policies, revision, slide and asset. MISSING_ASSET means the metadata or backing image is absent. Select an accessible replacement. Use `/screens display minecraft:overworld 10 64 8` to check a loaded anchor, then `/screens reconcile Station` to refresh loaded members without deleting media. `/screens health` reports pending uploads, processing bytes, policies and failed refreshes. It omits URLs.
+
+```
+/screens bulk set Station,Square IMAGE
+/screens bulk play Station,Square OWNER,PLAYLIST
+/screens bulk pause Station,Square
+/screens bulk resume Station,Square
+/screens bulk confirm-clear Station,Square
+```
+
+Batches accept up to 16 comma-separated IDs without spaces. Each target commits independently and reports success or rejection. Use the normal commands for IDs containing spaces. Classic Forge 1.12 has a separate command adapter. Use this page as a guide when Patchouli is unavailable.

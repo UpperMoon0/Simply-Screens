@@ -87,6 +87,7 @@ def convert(text,name):
  text=text.replace('Minecraft.getMinecraft().screen', 'Minecraft.getMinecraft().currentScreen')
  text=re.sub(r'\b(mc|client)\.screen\b', r'\1.currentScreen',text)
  # Game member names, kept distinct from our own records and services.
+ text=text.replace("server.overworld()", "server.getWorld(0)").replace(".getDayTime()", ".getWorldTime()").replace(".getGameTime()", ".getTotalWorldTime()")
  methods={'getUUID':'getUniqueID','serverLevel':'getServerWorld','getTickCount':'getTickCounter','getBlockEntity':'getTileEntity','hasChunkAt':'isBlockLoaded','getChunkSource':'getChunkProvider','getChunkNow':'getLoadedChunk','getChunkAt':'getChunk','getBlockPos':'getPos','setChanged':'markDirty','isRemoved':'isInvalid','relative':'offset','immutable':'toImmutable','asLong':'toLong','getCounterClockWise':'rotateYCCW','getClockWise':'rotateY','getStepX':'getXOffset','getStepY':'getYOffset','getStepZ':'getZOffset','sendBlockUpdated':'notifyBlockUpdate','setBlock':'setBlockState','distanceToSqr':'getDistanceSq','isSameThread':'isCallingFromMinecraftThread','getWorldPath':'getWorldPath','getConnection':'getConnection','setScreen':'displayGuiScreen'}
  for a,b in methods.items():text=re.sub(r'\.'+a+r'\(','.'+b+'(',text)
  text=text.replace('.isClientSide()', '.isRemote').replace('.isClientSide', '.isRemote')
