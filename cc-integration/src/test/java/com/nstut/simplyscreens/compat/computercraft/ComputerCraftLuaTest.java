@@ -66,6 +66,7 @@ public class ComputerCraftLuaTest {
         when(screen.getLevel()).thenReturn(level);
         when(screen.getBlockPos()).thenReturn(BlockPos.ZERO);
         when(screen.isAnchor()).thenReturn(true);
+        when(screen.configureLayout(any())).thenReturn(true);
         when(screen.contentKey()).thenReturn(key);
         when(computer.getAttachmentName()).thenReturn("left");
         peripheral = new SimplyScreensPeripheral(screen);
@@ -89,6 +90,7 @@ public class ComputerCraftLuaTest {
                 assert(s.canView and not s.canControl and s.image == "%s")
                 assert(screen.call("getNetwork") == "%s")
                 assert(not screen.call("setImage", ""))
+                assert(not screen.call("setField", "caption", "No access"))
                 """.formatted(first, key));
         var store = ScreenPlaylistRuntime.service();
         var id = store.create(owner, "Lua", store.library(owner).revision());
@@ -100,6 +102,10 @@ public class ComputerCraftLuaTest {
         runLua("assert(not screen.call('pause'))");
         access("CONTROL", "PUBLIC");
         runLua("""
+                assert(screen.call("setField", "title", "Departures"))
+                assert(screen.call("setField", "caption", "Northbound 12:40"))
+                assert(not screen.call("setField", "url", "invalid"))
+                assert(not screen.call("setField", "caption", string.rep("x", 200)))
                 assert(screen.call("pause"))
                 assert(screen.call("getStatus").playback == "paused")
                 assert(screen.call("next"))

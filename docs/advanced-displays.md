@@ -10,19 +10,19 @@ urlImportPolicy=DISABLED
 animations=true
 ```
 
-Each policy accepts EVERYONE, OPERATORS or DISABLED. Without an explicit setting, the corresponding legacy switch (`disableUpload` or `disableUrlDownload`) maps true to DISABLED and false or missing to EVERYONE. A malformed value denies that path. Operator changes update the existing capability flags. Display access and permission to introduce media are separate. Administrators can still provision files and their metadata in the world image directory. Use matching client and server builds. Gallery entries now include category and tags. The aspect packet carries bounded operation and value strings.
+Each policy accepts EVERYONE, OPERATORS or DISABLED. Without an explicit setting, the corresponding legacy switch (`disableUpload` or `disableUrlDownload`) maps true to DISABLED and false or missing to EVERYONE. A malformed value denies that path. Operator changes update the existing capability flags. Display access and permission to introduce media are separate. Administrators can still provision files and their metadata in the world image directory. Use matching client and server builds. Gallery entries now include category and tags. List requests can carry an owner edit. The aspect packet carries bounded operation and value strings.
 
 ## Two billboards, one source
 
 Place two displays, give them the same Screen ID and select an image through Gallery. Under Settings enter `cover 80 95 120 50 0` and click Apply to crop toward the top with 80% brightness, 95% opacity and 120% zoom. Each physical anchor stores its own settings. Choose contain, cover or stretch. Zoom ranges from 100 through 400. Other values range from 0 through 100. Zero light or opacity blanks the output. Reset clears the caption and restores the original aspect control.
 
-Use Caption for a literal line of up to 96 characters over an existing image. On Brigadier targets a nearby controller can use `/screenstyle 10 64 8 caption Northbound 12:40` or `/screenstyle 10 64 8 format contain 100 100 100 50 50 pause`. Java callers can use ScreenApi.configureDisplay with a live player on the server thread. Each anchor accepts one update per five ticks. The bottom caption uses a contrasting background. No markup is evaluated. Formatted output is composited off-thread at up to 1024 pixels on the longer edge, with no new server asset. Leave formatting unset for full native resolution.
+Use the title operation with /screenstyle for a top banner. Use Caption for a literal line of up to 96 characters over an existing image. On Brigadier targets a nearby controller can use `/screenstyle 10 64 8 caption Northbound 12:40` or `/screenstyle 10 64 8 format contain 100 100 100 50 50 pause`. Java callers can use ScreenApi.configureDisplay with a live player on the server thread. Each anchor accepts one update per five ticks. The bottom caption uses a contrasting background. No markup is evaluated. Formatted output is composited off-thread at up to 1024 pixels on the longer edge, with no new server asset. Leave formatting unset for full native resolution.
 
 GIF and 8-bit RGB/RGBA APNG loop on game time at most 10 fps, with a 1024 by 1024 canvas limit, 120 frames and 4,194,304 total canvas pixels. Pause shows frame zero. Server `animations=false` applies to new imports. The client retains at most 32 MiB of decoded sequences alongside the texture cache. Over-budget sequences fall back to a still. Formatted variants use the original renderer and geometry. Shader packs and moving Sable bodies still need visual verification.
 
 ## Gallery commands
 
-On Brigadier targets use `/screenlibrary find date` to see up to 20 accessible UUIDs. Sort by name, date, owner or category. An optional trailing query searches names, tags, categories, owner, source and ID. Substitute actual UUIDs below.
+Use the three-dot menu on an owned image to rename, move, tag or share it. Use a player UUID, public or private to choose access. On Brigadier targets use `/screenlibrary find date` to see up to 20 accessible UUIDs. Sort by name, date, owner or category. An optional trailing query searches names, tags, categories, owner, source and ID. Substitute actual UUIDs below.
 
 ```
 /screenlibrary name IMAGE Station board
@@ -63,5 +63,17 @@ Use `/screens list 1` and `/screens info Station` to inspect owner, policies, re
 /screens bulk resume Station,Square
 /screens bulk confirm-clear Station,Square
 ```
+
+Use `/screens anchors 1` to list registered coordinates and display UUIDs. Append a filter such as `active`, `offline`, a dimension, an owner UUID or an image UUID. A record describes the last registered anchor. Check stale coordinates with the display command.
+
+Use physical UUIDs for these operations. Copy takes formatting and text from a loaded anchor. Format requires loaded targets. Confirm-relink moves registered displays to an existing network, clears local override and reconciles offline displays when loaded.
+
+```
+/screens bulk copy DISPLAY1,DISPLAY2 SOURCE
+/screens bulk format DISPLAY1,DISPLAY2 cover 70 100 125 50 50
+/screens bulk confirm-relink DISPLAY1,DISPLAY2 Station
+```
+
+The Settings footer shows the local image state, texture count, cache size and queued reads. DECODE_FAILED means the client could not decode the cached asset. Check that the original image meets the dimension and format limits before reimporting it.
 
 Batches accept up to 16 comma-separated IDs without spaces. Each target commits independently and reports success or rejection. Use the normal commands for IDs containing spaces. Classic Forge 1.12 has a separate command adapter. Use this page as a guide when Patchouli is unavailable.

@@ -110,21 +110,28 @@ public final class RefreshRuntime {
                     if (response.body != null && (normalized == null || normalized.length > Config.MAX_URL_DOWNLOAD_SIZE
                             || normalized[0] != (byte)137 || javax.imageio.ImageIO.read(new ByteArrayInputStream(normalized)) == null)) throw new IOException();
                     boolean changed = normalized != null && (Files.size(path) != normalized.length || !Arrays.equals(normalized, Files.readAllBytes(path)));
-                    server.execute(() -> {
-                        try {
-                            if (!allowed(server, id, s)) { finish(s, false); return; }
-                            if (changed) {
-                                if (!ServerImageManager.fits(server, s.owner.toString(), normalized.length, id.toString())) throw new IOException();
-                                MediaFiles.writeAtomically(path, normalized);
-                                ImageMetadata item = ServerImageManager.getImageMetadata(server, id);
-                                for (ServerPlayer viewer : server.getPlayerList().getPlayers())
-                                    if (ScreenAccessService.canReadImage(viewer, id, item))
-                                        PacketRegistries.sendToPlayer(viewer, new InvalidateImageS2CPacket(id));
-                            }
-                            s.tag = response.tag;
-                            finish(s, true);
-                        } catch (IOException | RuntimeException failed) { finish(s, false); }
-                    });
+                    Path staged = changed ? MediaFiles.stage(path, normalized) : null;
+                    try {
+                        server.execute(() -> {
+                            try {
+                                if (!allowed(server, id, s)) { finish(s, false); return; }
+                                if (changed) {
+                                    if (!ServerImageManager.fits(server, s.owner.toString(), normalized.length, id.toString())) throw new IOException();
+                                    MediaFiles.publish(staged, path);
+                                    ImageMetadata item = ServerImageManager.getImageMetadata(server, id);
+                                    for (ServerPlayer viewer : server.getPlayerList().getPlayers())
+                                        if (ScreenAccessService.canReadImage(viewer, id, item))
+                                            PacketRegistries.sendToPlayer(viewer, new InvalidateImageS2CPacket(id));
+                                }
+                                s.tag = response.tag;
+                                finish(s, true);
+                            } catch (IOException | RuntimeException failed) { finish(s, false); }
+                            finally { MediaFiles.discard(staged); }
+                        });
+                    } catch (RuntimeException stopped) {
+                        MediaFiles.discard(staged);
+                        throw stopped;
+                    }
                 } catch (IOException | RuntimeException failed) { server.execute(() -> finish(s, false)); }
             });
         } catch (RejectedExecutionException busy) { finish(s, false); }

@@ -17,6 +17,14 @@ public final class ScreenAccessService {
         return policy == ImportPolicy.EVERYONE || policy == ImportPolicy.OPERATORS && actor(player).operator();
     }
 
+    private static final Map<ServerPlayer, java.util.concurrent.atomic.AtomicBoolean> urlGrants = new WeakHashMap<>();
+
+    public static java.util.function.BooleanSupplier urlGrant(ServerPlayer player) {
+        java.util.concurrent.atomic.AtomicBoolean grant = urlGrants.computeIfAbsent(player,
+                ignored -> new java.util.concurrent.atomic.AtomicBoolean(true));
+        return grant::get;
+    }
+
     private static final Map<ServerPlayer, Integer> capabilities = new WeakHashMap<>();
     public static void syncImports(net.minecraft.server.MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -26,6 +34,7 @@ public final class ScreenAccessService {
             Integer old = capabilities.put(player, flags);
             if (old != null && old == flags) continue;
             if (!local) ServerImageManager.cancelUploads(player.getUUID());
+            if (!remote && urlGrants.containsKey(player)) urlGrants.remove(player).set(false);
             com.nstut.simplyscreens.network.PacketRegistries.sendToPlayer(player,
                     new com.nstut.simplyscreens.network.ServerConfigSyncS2CPacket(!local, !remote, Config.MAX_UPLOAD_SIZE));
         }
@@ -72,6 +81,40 @@ public final class ScreenAccessService {
         if (!anchor.isLocalImageOverride()) anchor.setImageId(ScreenRegistry.networks().snapshot(key).image());
         return true;
     }
+    public static ScreenBlockEntity loadedAnchor(UUID display) {
+        for (ScreenBlockEntity tile : INDEXED.keySet())
+            if (!tile.isRemoved() && tile.isAnchor() && display.equals(tile.getDisplayId())) return tile;
+        return null;
+    }
+
+    public static boolean manageDisplay(Actor actor, UUID display, String action, String value) {
+        String key = ScreenNetworkService.display(display);
+        ScreenNetworkService networks = ScreenRegistry.networks();
+        DisplayState saved = networks.displayState(display);
+        if (saved == null || !actor.operator() || !networks.allowed(networks.accessKey(key), actor, Permission.MANAGE)) return false;
+        if ("confirm-relink".equals(action)) {
+            String target = ScreenNetworkService.network(value);
+            if (networks.snapshot(target) == null || !networks.allowed(target, actor, Permission.MANAGE)) return false;
+            ScreenRegistry.updateDisplay(display, target.substring("network/".length()), false, saved.aspect());
+            for (ScreenBlockEntity tile : new ArrayList<>(INDEXED.keySet()))
+                if (!tile.isRemoved() && display.equals(tile.getDisplayId())) tile.reloadDisplayLink();
+            return true;
+        }
+        ScreenBlockEntity anchor = loadedAnchor(display);
+        if (anchor == null) return false;
+        if ("copy".equals(action)) {
+            ScreenBlockEntity source = loadedAnchor(UUID.fromString(value));
+            return source != null && networks.allowed(source.accessKey(), actor, Permission.MANAGE)
+                    && anchor.configureLayout(source.displayLayout());
+        }
+        if ("format".equals(action)) {
+            DisplayLayout old = anchor.displayLayout();
+            if (old == null) old = DisplayLayout.DEFAULT;
+            return anchor.configureLayout(new DisplayLayout(value, old.caption, old.title));
+        }
+        return false;
+    }
+
     public static void refreshMedia(ScreenBlockEntity screen) {
         if (screen.getLevel() == null || screen.getLevel().isClientSide || screen.isRemoved()) return;
         state(screen);

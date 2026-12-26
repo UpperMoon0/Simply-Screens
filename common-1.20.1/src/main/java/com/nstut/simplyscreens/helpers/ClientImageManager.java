@@ -65,7 +65,9 @@ public class ClientImageManager {
         else if (texture != null) texture.close();
     }
 
-    private static final Path CACHE_DIR = Minecraft.getInstance().gameDirectory.toPath().resolve("simply_screens_cache");
+    private static Path cacheDirectory() {
+        return Minecraft.getInstance().gameDirectory.toPath().resolve("simply_screens_cache");
+    }
     private static final Map<UUID, DynamicTexture> IN_MEMORY_CACHE = new ConcurrentHashMap<>();
     private static final Map<UUID, ResourceLocation> TEXTURE_LOCATIONS = new ConcurrentHashMap<>();
     private static final Map<UUID, ImageMetadata> METADATA_CACHE = new ConcurrentHashMap<>();
@@ -202,7 +204,7 @@ public class ClientImageManager {
             }
         });
         try {
-            Files.createDirectories(CACHE_DIR);
+            Files.createDirectories(cacheDirectory());
         } catch (IOException e) {
             SimplyScreens.LOGGER.error("Failed to create cache directory", e);
         }
@@ -374,7 +376,7 @@ public class ClientImageManager {
         Frames frames = animations.get(id);
         if (original == null || FAILED_IMAGES.contains(id) || (frames == null && layout == null)) return id;
         int index = frames == null || layout != null && layout.paused ? 0 : frames.index(tick * 50L);
-        String spec = layout == null ? "" : layout.spec + ":" + layout.caption;
+        String spec = layout == null ? "" : layout.spec + ":" + layout.title.length() + ":" + layout.title + layout.caption;
         UUID key = UUID.nameUUIDFromBytes((id + ":" + width + ":" + height + ":" + index + ":" + spec)
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         if (IN_MEMORY_CACHE.containsKey(key)) return key;
@@ -451,7 +453,16 @@ public class ClientImageManager {
     }
 
     private static Path getImagePath(UUID imageId, String extension) {
-        return CACHE_DIR.resolve(imageId + "." + extension);
+        return cacheDirectory().resolve(imageId + "." + extension);
+    }
+
+    public static String diagnostics(UUID image) {
+        String state = image == null ? "BLANK" : FAILED_IMAGES.contains(image) ? "DECODE_FAILED"
+                : IN_MEMORY_CACHE.containsKey(image) ? "READY" : CACHE_LOADS.containsKey(image) ? "DECODING"
+                : REQUEST_IDS.get(image) != null ? "RECEIVING" : "NOT_CACHED";
+        long bytes = TEXTURE_BUDGET.values().stream().mapToLong(Long::longValue).sum();
+        return state + "  •  " + TEXTURE_BUDGET.size() + "/" + MAX_TEXTURES + " textures  •  "
+                + bytes / 1048576 + "/" + MAX_TEXTURE_BYTES / 1048576 + " MiB  •  queue " + CACHE_LOADS.size();
     }
 
     public static void clearCache() {

@@ -119,6 +119,7 @@ public class ScreenBlockEntity extends BlockEntity {
         screenWidth = 1;
         screenHeight = 1;
         maintainAspectRatio = true;
+        layout = null;
         tickSinceLastUpdate = 0;
         screenLinkRegistered = false;
         needsStructureRefresh = true;
@@ -160,6 +161,16 @@ public class ScreenBlockEntity extends BlockEntity {
     private com.nstut.simplyscreens.helpers.DisplayLayout layout;
     private long lastLayoutTick = Long.MIN_VALUE;
     public com.nstut.simplyscreens.helpers.DisplayLayout displayLayout() { return layout; }
+
+    public void reloadDisplayLink() {
+        String previous = screenId;
+        restoreDisplayState();
+        if (isAnchor() && !java.util.Objects.equals(previous, screenId))
+            ScreenRegistry.updateScreenId(level, worldPosition, previous, screenId);
+        setChanged();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        refreshAuthoritativeContent();
+    }
 
     public boolean configureLayout(com.nstut.simplyscreens.helpers.DisplayLayout next) {
         if (level == null || !isAnchor() || level.getGameTime() < lastLayoutTick + 5) return false;
@@ -210,6 +221,7 @@ public class ScreenBlockEntity extends BlockEntity {
         if (layout != null) {
             tag.putString("layout", layout.spec);
             tag.putString("caption", layout.caption);
+            tag.putString("layoutTitle", layout.title);
         }
         tag.putBoolean("maintainAspectRatio", maintainAspectRatio);
         tag.putInt("screenWidth", screenWidth);
@@ -234,7 +246,7 @@ public class ScreenBlockEntity extends BlockEntity {
             imageId = null;
         }
         screenId = com.nstut.simplyscreens.ScreenRegistryHelper.normalizeScreenId(tag.contains("screenId") ? tag.getString("screenId") : "");
-        layout = com.nstut.simplyscreens.helpers.DisplayLayout.restore(tag.getString("layout"), tag.getString("caption"));
+        layout = com.nstut.simplyscreens.helpers.DisplayLayout.restore(tag.getString("layout"), tag.getString("caption"), tag.getString("layoutTitle"));
         maintainAspectRatio = !tag.contains("maintainAspectRatio") || tag.getBoolean("maintainAspectRatio");
         screenWidth = tag.contains("screenWidth") ? Math.max(1, Math.min(64, tag.getInt("screenWidth"))) : 1;
         screenHeight = tag.contains("screenHeight") ? Math.max(1, Math.min(64, tag.getInt("screenHeight"))) : 1;

@@ -60,6 +60,7 @@ public final class ScreenCommands {
             .then(Commands.literal("list").executes(ctx -> list(ctx, 1))
                 .then(Commands.argument("page", IntegerArgumentType.integer(1, 10000))
                     .executes(ctx -> list(ctx, IntegerArgumentType.getInteger(ctx, "page")))))
+            .then(Commands.literal("anchors").then(Commands.argument("filter", StringArgumentType.greedyString()).executes(ScreenCommands::anchors)))
             .then(Commands.literal("health").executes(ctx -> success(ctx, ServerImageManager.health())))
             .then(Commands.literal("bulk").then(Commands.argument("batch", StringArgumentType.greedyString()).executes(ScreenCommands::bulk)))
             .then(Commands.literal("info").then(networkArg().executes(ScreenCommands::info)))
@@ -141,6 +142,27 @@ public final class ScreenCommands {
         return changed;
     }
 
+    private static int anchors(CommandContext<CommandSourceStack> ctx) {
+        String[] args = StringArgumentType.getString(ctx, "filter").split(" +", 2);
+        int page;
+        try { page = Integer.parseInt(args[0]); } catch (NumberFormatException invalid) { return 0; }
+        if (page < 1 || page > 10000) return 0;
+        int found = 0;
+        for (var entry : ScreenRegistry.networks().registeredAnchors().entrySet()) {
+            UUID id = entry.getValue();
+            String key = ScreenRegistry.networks().accessKey(ScreenNetworkService.display(id));
+            var state = ScreenRegistry.networks().snapshot(key);
+            String line = entry.getKey() + " " + id + " " + key
+                    + (ScreenAccessService.loadedAnchor(id) == null ? " offline" : " active")
+                    + (state == null ? " STALE" : " owner=" + state.owner() + " media=" + state.image());
+            if (args.length > 1 && !line.contains(args[1])) continue;
+            if (++found <= (page - 1) * PAGE_SIZE) continue;
+            success(ctx, line);
+            if (found >= page * PAGE_SIZE) break;
+        }
+        return found;
+    }
+
     private static int bulk(CommandContext<CommandSourceStack> ctx) {
         String[] words = StringArgumentType.getString(ctx, "batch").trim().split(" +", 3);
         if (words.length < 2) return 0;
@@ -150,6 +172,13 @@ public final class ScreenCommands {
         int changed = 0;
         for (String id : ids) {
             try {
+                if (words.length == 3 && ("copy".equals(words[0]) || "format".equals(words[0]) || "confirm-relink".equals(words[0]))) {
+                    UUID display = UUID.fromString(id);
+                    boolean updated = ScreenAccessService.manageDisplay(actor, display, words[0], words[2]);
+                    changed += mutation(ctx, id, words[0], updated);
+                    if (!updated) success(ctx, "Rejected display " + id);
+                    continue;
+                }
                 String key = ScreenTarget.parse(id);
                 if (ScreenRegistry.networks().snapshot(key) == null) throw new IllegalArgumentException();
                 boolean ok;

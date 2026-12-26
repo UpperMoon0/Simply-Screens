@@ -240,7 +240,7 @@ public class ServerImageManager {
 
     public static synchronized UUID saveImage(MinecraftServer server, String originalName, byte[] data, String contentType, String ownerUUID) {
         byte[] ready = normalize(originalName, data, contentType);
-        return ready == null ? null : publish(server, originalName, ready, ownerUUID, "manual");
+        return ready == null ? null : publish(server, originalName, ready, ownerUUID, "manual", null);
     }
 
     // Decode on the bounded worker. Authorization and publication are serialized with server mutations.
@@ -249,12 +249,27 @@ public class ServerImageManager {
             java.util.function.Consumer<UUID> done) {
         byte[] ready = normalize(name, data, null);
         if (!current.getAsBoolean() || ready == null && !url) return;
-        server.execute(() -> {
-            if (!current.getAsBoolean() || server.getPlayerList().getPlayer(player.getUUID()) != player
-                    || player.level() != level || !ScreenAccessService.canImport(player, url)
-                    || !ScreenPacketSecurity.canModify(player, pos)) return;
-            done.accept(ready == null ? null : publish(server, name, ready, player.getUUID().toString(), url ? "url" : "upload"));
-        });
+        Path staged;
+        try {
+            staged = ready == null ? null : MediaFiles.stage(getImagesDir(server).resolve("import"), ready);
+        } catch (IOException failure) {
+            SimplyScreens.LOGGER.warn("Cannot stage imported image");
+            return;
+        }
+        try {
+            server.execute(() -> {
+                try {
+                    if (!current.getAsBoolean() || server.getPlayerList().getPlayer(player.getUUID()) != player
+                            || player.level() != level || !ScreenAccessService.canImport(player, url)
+                            || !ScreenPacketSecurity.canModify(player, pos)) return;
+                    done.accept(ready == null ? null : publish(server, name, ready, player.getUUID().toString(),
+                            url ? "url" : "upload", staged));
+                } finally { MediaFiles.discard(staged); }
+            });
+        } catch (RuntimeException stopped) {
+            MediaFiles.discard(staged);
+            throw stopped;
+        }
     }
 
     static byte[] normalize(String originalName, byte[] data, String contentType) {
@@ -309,7 +324,7 @@ public class ServerImageManager {
         }
     }
 
-    private static synchronized UUID publish(MinecraftServer server, String originalName, byte[] data, String ownerUUID, String source) {
+    private static synchronized UUID publish(MinecraftServer server, String originalName, byte[] data, String ownerUUID, String source, Path staged) {
         try {
             originalName = com.nstut.simplyscreens.ImageNameSanitizer.sanitize(originalName);
             String extension = "gif".equals(getImageExtension(data)) ? "gif" : "png";
@@ -327,7 +342,8 @@ public class ServerImageManager {
             }
 
             File imageFile = imagesDir.resolve(imageId + "." + extension).toFile();
-            MediaFiles.writeAtomically(imageFile.toPath(), data);
+            if (staged == null) MediaFiles.writeAtomically(imageFile.toPath(), data);
+            else MediaFiles.publish(staged, imageFile.toPath());
 
             File metadataFile = imagesDir.resolve(imageId + ".json").toFile();
             String safeOriginalName = originalName;
@@ -438,8 +454,15 @@ public class ServerImageManager {
     }
 
 
+    private static final java.util.Map<ServerPlayer, long[]> editWindows = new java.util.WeakHashMap<>();
+
     public static synchronized boolean editMetadata(MinecraftServer server, ServerPlayer player, UUID id,
             String field, String value) {
+        if (server.getPlayerList().getPlayer(player.getUUID()) != player) return false;
+        long now = System.nanoTime();
+        long[] window = editWindows.computeIfAbsent(player, ignored -> new long[]{now, 0});
+        if (now - window[0] >= 1000000000L) { window[0] = now; window[1] = 0; }
+        if (++window[1] > 16) return false;
         ImageMetadata item = getImageMetadata(server, id);
         if (item == null || !player.getUUID().toString().equals(item.getOwnerUUID())) return false;
         try {

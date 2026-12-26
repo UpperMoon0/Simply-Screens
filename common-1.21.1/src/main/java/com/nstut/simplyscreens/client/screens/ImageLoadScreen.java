@@ -227,8 +227,28 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 ).gap(6)).key("playlist.queue_content");
     }
     private void galleryPlaylistActions(UUID image) {
-        if (!canControlPlaylist()) return;
-        playlistMenu().item(pt("add"), () -> choosePlaylist(image))
+        var menu = playlistMenu();
+        if (owned.contains(image)) {
+            for (String field : java.util.List.of("name", "category", "tags", "share")) {
+                Component title = Component.translatable("gui.simplyscreens.edit." + field);
+                menu.item(title, () -> textPlaylistDialog(title, "",
+                        Component.translatable("gui.simplyscreens.edit." + ("share".equals(field) ? "sharing" : "value")), input -> {
+                    String next = input.trim();
+                    if (next.isEmpty() || !owned.contains(image)) return false;
+                    if ("share".equals(field) && !"public".equals(next) && !"private".equals(next)) {
+                        try { UUID.fromString(next); } catch (IllegalArgumentException invalid) { return false; }
+                    }
+                    PacketRegistries.sendToServer(new RequestImageListC2SPacket(image, field, next));
+                    return true;
+                }));
+            }
+            if (canControlPlaylist()) menu.separator();
+        }
+        if (!canControlPlaylist()) {
+            if (owned.contains(image)) menu.show(uiRuntime().overlays());
+            return;
+        }
+        menu.item(pt("add"), () -> choosePlaylist(image))
                 .item(pt("queue_next"), () -> playlistAction("QUEUE_NEXT",image,-1,-1,10000,""))
                 .item(pt("queue_last"), () -> playlistAction("QUEUE_LAST",image,-1,-1,10000,""))
                 .separator().item(pt("announce"), () -> playlistAction("ANNOUNCE",image,-1,-1,10000,""))
@@ -658,7 +678,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         }
         actions.child(Ui.destructiveButton(Component.translatable("gui.simplyscreens.screen.remove"),
                 () -> confirmRemove(image)).small());
-        actions.child(new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.MORE, pt("slide_actions"), () -> galleryPlaylistActions(image.imageId())).enabledWhen(this::canControlPlaylist));
+        actions.child(new com.nstut.simplyscreens.client.ui.ScreenIconButton(com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.MORE, pt("slide_actions"), () -> galleryPlaylistActions(image.imageId())).enabledWhen(() -> owned.contains(image.imageId()) || canControlPlaylist()));
         IconWidget thumbnail = IconWidget.custom(30,
                 graphics -> ClientImageManager.renderThumbnail(graphics, image.imageId(), 30));
         UIComponent label = Ui.column(
@@ -704,7 +724,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                         .wrap()
                         .maxLines(3)
         ).gap(8).child(Ui.divider()).child(buildFormat()).child(buildAccess()));
-        return Ui.scroll(Ui.column(buildPersonalSettings(), card).gap(10)).key("settings.content");
+        UIComponent diagnostics = Ui.text(() -> Minecraft.getInstance() == null ? Component.empty() : Component.literal(ClientImageManager.diagnostics(displayedImageId.get()))).wrap();
+        return Ui.scroll(Ui.column(buildPersonalSettings(), card, diagnostics).gap(10)).key("settings.content");
     }
 
     private UIComponent buildFormat() {
@@ -916,12 +937,17 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         }
     }
 
+    private final java.util.Set<UUID> owned = new java.util.HashSet<>();
     public void updateImageList(List<ImageMetadata> metadata) {
+        owned.clear();
         List<ImageEntry> next = new ArrayList<>();
         if (metadata != null) {
             for (ImageMetadata image : metadata) {
                 try {
-                    next.add(new ImageEntry(image.description(), UUID.fromString(image.getId())));
+                    UUID id = UUID.fromString(image.getId());
+                    if (image.getOwnerUUID() != null && Minecraft.getInstance() != null && Minecraft.getInstance().player != null
+                            && image.getOwnerUUID().equals(Minecraft.getInstance().player.getUUID().toString())) owned.add(id);
+                    next.add(new ImageEntry(image.description(), id));
                 } catch (IllegalArgumentException ignored) {
                 }
             }

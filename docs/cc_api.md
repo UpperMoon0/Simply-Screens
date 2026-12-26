@@ -17,11 +17,11 @@ PUBLIC, and select legacy ownerless media only. No URL imports are exposed.
 | getImage() | Visible current image UUID or empty string. |
 | getLibrary() | Legacy public assets as id/name entries, only with public view and control. |
 | getPlaylist() | Authorized legacy public slots (1-based) with id and durationMillis; private unused entries omitted. |
+| setField(name, text) | Set a title (64 characters) or caption (96) over an image. Requires public view and control. Returns false for invalid input or more than one update per five ticks. |
 | setImage(id) | Select public legacy image; empty string blanks/cancels playback. Returns boolean. |
 | play(), pause(), stop(), next(), previous(), restart() | Transport on an existing playback session, returns boolean. |
 
-No brightness setter is advertised until #19 implements a supported per-display
-formatting API. Events: screen_image_changed, screen_slide_changed,
+Use display Settings for brightness and framing. The available events are screen_image_changed, screen_slide_changed,
 screen_slideshow_started, screen_slideshow_paused, screen_slideshow_resumed,
 screen_slideshow_stopped, screen_slideshow_completed. Arguments: attachment
 name, content key, image UUID (empty when no longer publicly visible), 1-based
@@ -32,7 +32,9 @@ policy and content key; no events for hidden networks.
 local screen = assert(peripheral.find("simply_screen"), "No screen anchor")
 local status = screen.getStatus()
 assert(status.canControl, "Set Control to Public in the screen GUI")
-assert(screen.next(), "No configured presentation")
+assert(screen.setField("title", "Departures"))
+sleep(0.5)
+assert(screen.setField("caption", "Northbound 12:40"))
 ```
 
 ## Verifying the adapter

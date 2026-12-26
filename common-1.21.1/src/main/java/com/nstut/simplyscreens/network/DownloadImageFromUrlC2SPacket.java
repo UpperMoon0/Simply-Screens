@@ -100,8 +100,10 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
             net.minecraft.server.MinecraftServer server = player.getServer();
             if (server == null) return;
             if (!ACTIVE_PLAYERS.add(playerUUID)) return;
+            java.util.function.BooleanSupplier grant = com.nstut.simplyscreens.helpers.ScreenAccessService.urlGrant(player);
             try {
                 URL_EXECUTOR.execute(() -> {
+                    if (!grant.getAsBoolean()) { ACTIVE_PLAYERS.remove(playerUUID); return; }
                     String sanitizedUrl = UrlSecurity.sanitizeForLogging(url);
                     try {
                         HttpRequest request = HttpRequest.newBuilder()
@@ -132,9 +134,10 @@ public class DownloadImageFromUrlC2SPacket implements CustomPacketPayload {
                                 return;
                             }
 
+                            if (!grant.getAsBoolean()) return;
                             String fileName = packet.getFileName() != null ? packet.getFileName() : "url_image";
                             ServerImageManager.saveAuthorized(server, player, intendedLevel, packet.getBlockPos(), true, fileName, imageData,
-                                    () -> true, imageId -> {
+                                    grant, imageId -> {
                             if (imageId != null) {
                                 SimplyScreens.LOGGER.info("Successfully downloaded image from URL: {} (ID: {})", sanitizedUrl, imageId);
 

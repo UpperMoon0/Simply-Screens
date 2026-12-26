@@ -38,6 +38,43 @@ class ServerMediaTransferTest {
         permission.close();
         Config.DISABLE_UPLOAD = uploadsDisabled;
     }
+    @Test void publicationRechecksAuthorityAndRemovesStaging(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        var server = mock(net.minecraft.server.MinecraftServer.class);
+        var players = mock(net.minecraft.server.players.PlayerList.class);
+        var level = mock(ServerLevel.class);
+        when(player.level()).thenReturn(level);
+        when(server.getPlayerList()).thenReturn(players);
+        when(players.getPlayer(owner)).thenReturn(player);
+        when(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)).thenReturn(dir);
+        var callbacks = new java.util.ArrayDeque<Runnable>();
+        doAnswer(call -> { callbacks.add(call.getArgument(0)); return null; }).when(server).execute(any(Runnable.class));
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", bytes);
+        var published = new java.util.ArrayList<UUID>();
+        var oldFile = Config.uploadPolicy;
+        var oldUrl = Config.urlImportPolicy;
+        try {
+            for (boolean url : new boolean[]{false, true}) {
+                Config.uploadPolicy = Config.urlImportPolicy = com.nstut.simplyscreens.ImportPolicy.EVERYONE;
+                ServerImageManager.saveAuthorized(server, player, level, screen, url, "station.png", bytes.toByteArray(),
+                        () -> true, published::add);
+                if (url) Config.urlImportPolicy = com.nstut.simplyscreens.ImportPolicy.DISABLED;
+                else Config.uploadPolicy = com.nstut.simplyscreens.ImportPolicy.DISABLED;
+                callbacks.remove().run();
+                assertTrue(published.isEmpty());
+                try (var paths = java.nio.file.Files.list(ServerImageManager.getImagesDir(server))) { assertEquals(0L, paths.count()); }
+            }
+            ServerImageManager.saveAuthorized(server, player, level, screen, false, "station.png", bytes.toByteArray(),
+                    () -> true, published::add);
+            callbacks.remove().run();
+            assertEquals(1, published.size());
+            assertNotNull(ServerImageManager.getImageMetadata(server, published.get(0)));
+        } finally {
+            Config.uploadPolicy = oldFile;
+            Config.urlImportPolicy = oldUrl;
+        }
+    }
+
     @Test void revokedPolicyDropsSessionAndRejectsRestart() throws Exception {
         UUID transaction = UUID.randomUUID();
         var original = Config.uploadPolicy;

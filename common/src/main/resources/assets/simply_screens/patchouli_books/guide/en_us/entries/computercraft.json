@@ -48,6 +48,11 @@
       "type": "patchouli:text",
       "title": "Limitations",
       "text": "Computers cannot import URLs, start a player’s private saved playlist, manage owners or edit brightness. A false mutation result means the action was rejected."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Live Departures",
+      "text": "With public view and control, call screen.setField(\"caption\", \"Train 12:40\") over a displayed image. Use title for a top banner. Wait at least five ticks between changes."
     }
   ]
 }

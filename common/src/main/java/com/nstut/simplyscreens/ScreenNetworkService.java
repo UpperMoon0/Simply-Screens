@@ -65,6 +65,10 @@ public final class ScreenNetworkService {
     }
     public synchronized Set<String> keys() { return healthy ? Set.copyOf(states.keySet()) : Set.of(); }
     public synchronized DisplayState displayState(UUID id) { return healthy ? displays.get(id) : null; }
+    public synchronized Map<String, UUID> registeredAnchors() {
+        return healthy ? new java.util.TreeMap<>(anchors) : java.util.Collections.emptyMap();
+    }
+
     public synchronized UUID displayAt(String anchor) { return healthy ? anchors.get(anchor) : null; }
     synchronized void registerAnchor(String anchor, UUID id) {
         requireHealthy();
