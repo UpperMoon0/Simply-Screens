@@ -103,9 +103,9 @@ In **Settings → Access → Groups**, create a group and link it to your FTB pa
 
 ## Reading a display with CC:Tweaked
 
-On supported builds, place a computer next to the screen’s anchor block. This lodge monitor reads the **Summit** network name from `simply_screen` with `getStatus()`. The computer also reads volume and range from a Simply Speakers block beside it.
+On supported builds, place a CC:Tweaked computer next to the display’s anchor block and attach a monitor. The computer calls `getStatus()` on `simply_screen` and shows the network name **Summit** beneath the picture.
 
-![A CC:Tweaked monitor shows Summit below the wall display, alongside speaker volume and range](docs/assets/showcase/cc-monitor.png)
+![A CC:Tweaked monitor reads Network and Summit beneath the mountain scene](docs/assets/showcase/cc-monitor.png)
 
 ## Development & Building
 

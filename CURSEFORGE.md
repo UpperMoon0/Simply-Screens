@@ -2,7 +2,7 @@
 
 Simply Screens adds configurable screen blocks that display local images and MP4 clips or images from the web in Minecraft. Build multi-block displays of any size, create synchronized screen networks across your world, and easily manage your media in game.
 
-![A four-by-four screen displays a mountain lake between lanterns at Summit Lodge](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/59869a523456be70b9585b74842c713b745755d7/docs/assets/showcase/summit-lodge.png)
+![A four-by-four screen displays a mountain lake between lanterns at Summit Lodge](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/4f12ba7fca6d16d6444dbb989e61711a35eb250d/docs/assets/showcase/summit-lodge.png)
 
 *Sixteen screen blocks form one continuous picture at Summit Lodge.*
 
@@ -33,19 +33,19 @@ Simply Screens adds configurable screen blocks that display local images and MP4
 
 Open **Settings → Display** to preview how the picture fits your wall. **Fit** keeps the entire image visible. **Fill** crops the edges to cover the wall. **Stretch** changes the proportions to match the screen.
 
-![Display settings for Summit with a live preview, image fit, rotation, brightness and zoom](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/59869a523456be70b9585b74842c713b745755d7/docs/assets/showcase/display-settings.png)
+![Display settings for Summit with a live preview, image fit, rotation, brightness and zoom](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/4f12ba7fca6d16d6444dbb989e61711a35eb250d/docs/assets/showcase/display-settings.png)
 
 ## Sharing a display with FTB Teams
 
 In **Settings → Access → Groups**, create a group and link it to your FTB party. Here, **Studio** follows the **Aurora** party. Under **Screen**, set control to **Trusted players** and grant **Editor** to **@Studio**. Members can then change the layout and playback. Leaving the party removes that grant.
 
-![Studio follows the Aurora FTB party and lists its two current members](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/59869a523456be70b9585b74842c713b745755d7/docs/assets/showcase/ftb-group.png)
+![Studio follows the Aurora FTB party and lists its two current members](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/4f12ba7fca6d16d6444dbb989e61711a35eb250d/docs/assets/showcase/ftb-group.png)
 
 ## Reading a display with CC:Tweaked
 
-On supported builds, place a computer next to the screen’s anchor block. This lodge monitor reads the **Summit** network name from `simply_screen` with `getStatus()`. The computer also reads volume and range from a Simply Speakers block beside it.
+On supported builds, place a CC:Tweaked computer next to the display’s anchor block and attach a monitor. The computer calls `getStatus()` on `simply_screen` and shows the network name **Summit** beneath the picture.
 
-![A CC:Tweaked monitor shows Summit below the wall display, alongside speaker volume and range](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/59869a523456be70b9585b74842c713b745755d7/docs/assets/showcase/cc-monitor.png)
+![A CC:Tweaked monitor reads Network and Summit beneath the mountain scene](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/4f12ba7fca6d16d6444dbb989e61711a35eb250d/docs/assets/showcase/cc-monitor.png)
 
 ## Supported Platforms
 
@@ -110,4 +110,4 @@ Server limits are authoritative. `disableDownload` and `maxDownloadSize` are not
 Install Patchouli for your Minecraft version and loader on the server and clients for the Simply Screens Guide. Find it in the creative tab or craft a book with an amethyst shard. Patchouli is optional; all screen features work without it.
 
 ## Slide playlists
-Create named image playlists with per-slide duration and ordering. Play, pause, repeat or shuffle on linked screens; queue one-off slides or announce an image temporarily. The server keeps linked displays synchronized and preserves the playback offset across restarts. The new playlist and queue tabs follow Simply Speakers’ browsing and transport flow.
+Create named image playlists with per-slide duration and ordering. Play, pause, repeat or shuffle on linked screens; queue one-off slides or announce an image temporarily. The server keeps linked displays synchronized and preserves the playback offset across restarts.
