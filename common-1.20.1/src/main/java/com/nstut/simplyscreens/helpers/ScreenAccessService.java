@@ -291,7 +291,7 @@ public final class ScreenAccessService {
                 networks.allowed(key, new Actor(caller.id(), false), Permission.SCHEDULE), caller.operator(),
                 caller.operator() || caller.id().equals(next.owner()), groups,
                 player.level().getServer().getPlayerList().getPlayers().stream().filter(p -> p != player)
-                        .map(online -> online.getName().getString()).sorted(String.CASE_INSENSITIVE_ORDER).limit(512).toArray(String[]::new));
+                        .map(online -> online.getName().getString()).sorted(String.CASE_INSENSITIVE_ORDER).limit(512).toArray(count -> new String[count]));
         if ("LINK".equals(action)) {
             // Restore authoritative display state even when the relink was rejected.
             com.nstut.simplyscreens.network.PacketRegistries.sendToPlayer(player,

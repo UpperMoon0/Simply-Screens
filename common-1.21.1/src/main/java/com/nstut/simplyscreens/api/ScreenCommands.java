@@ -33,8 +33,12 @@ public final class ScreenCommands {
     private static int imports(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx,
                                boolean reload, net.minecraft.server.level.ServerPlayer player) {
         if (reload) {
-            Config.reloadImports();
+            boolean valid = Config.reloadImports();
             ScreenAccessService.syncImports(ctx.getSource().getServer());
+            if (!valid) {
+                ctx.getSource().sendFailure(Component.literal("Invalid import settings. " + Config.importSummary()));
+                return 0;
+            }
         }
         String line = Config.importSummary();
         if (player != null) {

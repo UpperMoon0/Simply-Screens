@@ -52,7 +52,7 @@ public final class DisplayLibrary {
     public String[] names(UUID owner, boolean groups) {
         String prefix = owner + (groups ? "/group/" : "/layout/");
         return records.stringPropertyNames().stream().filter(k -> k.startsWith(prefix))
-                .map(k -> k.substring(prefix.length())).sorted().toArray(String[]::new);
+                .map(k -> k.substring(prefix.length())).sorted().toArray(count -> new String[count]);
     }
 
     /** A linked group follows one fixed team identity. Never follow the owner's next team. */

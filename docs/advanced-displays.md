@@ -22,7 +22,7 @@ The **Gallery** search includes names, tags, categories, owner IDs, media IDs an
 
 ## Administration
 
-Set these values in `config/simply_screens.properties` and restart the server.
+Set these values in `config/simply_screens.properties` and run `/screens imports reload`. See [per-player restrictions](../README.md#per-player-import-permissions).
 
 ```properties
 uploadPolicy=OPERATORS
@@ -30,7 +30,7 @@ urlImportPolicy=DISABLED
 animations=true
 ```
 
-Each policy accepts EVERYONE, OPERATORS or DISABLED. Without an explicit setting, the corresponding legacy switch (`disableUpload` or `disableUrlDownload`) maps true to DISABLED and false or missing to EVERYONE. A malformed value denies that path. Operator changes update the existing capability flags. Display access and permission to introduce media are separate. Administrators can still provision files and their metadata in the world image directory. Use matching client and server builds. Gallery entries now include category and tags. List requests can carry an owner edit. The aspect packet carries bounded operation and value strings.
+Each policy accepts EVERYONE, OPERATORS, ALLOWLIST or DISABLED. Without an explicit setting, the corresponding legacy switch (`disableUpload` or `disableUrlDownload`) maps true to DISABLED and false or missing to EVERYONE. A malformed value denies that path. Operator changes update the existing capability flags. Display access and permission to introduce media are separate. Administrators can still provision files and their metadata in the world image directory. Use matching client and server builds. Gallery entries now include category and tags. List requests can carry an owner edit. The aspect packet carries bounded operation and value strings.
 
 ## Rotate or mirror one display
 

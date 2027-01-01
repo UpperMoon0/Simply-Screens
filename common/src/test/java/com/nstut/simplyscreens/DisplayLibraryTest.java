@@ -36,7 +36,11 @@ class DisplayLibraryTest {
         clock.configure("station", owner, "base 12000 blank blank", 0);
         clock.configure("station", owner, "slot lunch 4500 6000 5 blank", 0);
         clock.configure("station", owner, "announce 200 blank", 10);
+        String token = clock.token("station");
+        assertThrows(IllegalArgumentException.class, () -> clock.configure("station", owner, "base  12000 blank blank", 19));
+        assertEquals(token, clock.token("station"));
         clock.configure("station", owner, "base summer 14000 blank blank", 20);
+        assertNotEquals(token, clock.token("station"));
         var saved = new PresentationClock(root);
         assertEquals("", saved.program(UUID.randomUUID(), "station"));
         assertEquals("summer 14000 blank blank 210 blank lunch,4500,6000,5,blank", saved.program(owner, "station"));

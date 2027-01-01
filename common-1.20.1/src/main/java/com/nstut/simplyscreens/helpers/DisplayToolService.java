@@ -63,7 +63,7 @@ final class DisplayToolService {
         if ("desk".equals(action) || "program".equals(action)) {
             var library = ScreenPlaylistRuntime.service();
             if (library != null) view.playlists = library.library(owner).playlists().stream()
-                    .map(p -> p.id() + " " + p.name()).toArray(String[]::new);
+                    .map(p -> p.id() + " " + p.name()).toArray(count -> new String[count]);
         }
         if ("desk".equals(action)) {
             var networks = ScreenRegistry.networks();
@@ -85,7 +85,7 @@ final class DisplayToolService {
             view.targets = networks.keys().stream().filter(k -> target(player, k))
                     .filter(k -> k.startsWith("network/") || locations.containsKey(k))
                     .sorted(Comparator.comparing((String k) -> !k.startsWith("network/")).thenComparing(k -> k))
-                    .map(k -> k + "\n" + locations.getOrDefault(k, "")).toArray(String[]::new);
+                    .map(k -> k + "\n" + locations.getOrDefault(k, "")).toArray(count -> new String[count]);
             if (target(player, key)) {
                 view.target = key;
                 var status = ScreenApi.status(server, player, key);
@@ -120,7 +120,7 @@ final class DisplayToolService {
             view.status = changed + "/" + ids.size();
             view.names = DisplayLibrary.get().names(owner, true);
             view.players = server.getPlayerList().getPlayers().stream().limit(100)
-                    .map(online -> online.getUUID() + " " + online.getName().getString()).toArray(String[]::new);
+                    .map(online -> online.getUUID() + " " + online.getName().getString()).toArray(count -> new String[count]);
             return;
         }
         if ("program".equals(action)) {
@@ -128,10 +128,15 @@ final class DisplayToolService {
                 view.error = "network";
                 return;
             }
-            if (!raw.isEmpty() && !ScreenApi.program(player, key, raw)) {
-                view.error = "badSchedule";
-                return;
+            if (!raw.isEmpty()) {
+                String[] change = DisplayToolView.arguments(raw, 2);
+                if (!ScreenApi.programToken(key).equals(change[0])) view.error = "scheduleChanged";
+                else if (!ScreenApi.program(player, key, change[1])) {
+                    view.error = "badSchedule";
+                    return;
+                }
             }
+            view.token = ScreenApi.programToken(key);
             view.otherAuthor = ScreenApi.otherAuthor(player, key);
             view.program = ScreenApi.programSettings(player, key);
             view.status = ScreenApi.programStatus(player, key);
@@ -221,7 +226,7 @@ final class DisplayToolService {
                 UUID who = UUID.fromString(k);
                 String name = TeamDirectory.name(who);
                 return k.equals(name) ? "" : k + " " + name;
-            }).filter(name -> !name.isEmpty()).limit(100).toArray(String[]::new);
+            }).filter(name -> !name.isEmpty()).limit(100).toArray(count -> new String[count]);
             return;
         }
         if (Set.of("list", "rename", "delete").contains(action)) {

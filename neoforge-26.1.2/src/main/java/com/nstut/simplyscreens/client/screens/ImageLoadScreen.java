@@ -120,6 +120,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         super.tick();
         tools.tick();
         permissions.tick();
+        importMask.set(importPermissions());
         ButtonWidget importButton = navigationButtons.get(Tab.IMPORT);
         if (importButton != null) importButton.enabled(canImportMedia());
         if (pendingLinkRequest != 0 && --linkTimeout <= 0) {
@@ -903,8 +904,13 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         ).gap(8);
     }
 
+    private static int importPermissions() {
+        return (ClientServerConfig.disableUpload() ? 0 : 1) | (ClientServerConfig.disableUrlDownload() ? 0 : 2);
+    }
+    private final Signal<Integer> importMask = Signals.of(importPermissions());
+
     private boolean canImportMedia() {
-        return canSelectMedia() && (!ClientServerConfig.disableUpload() || !ClientServerConfig.disableUrlDownload());
+        return canSelectMedia() && importMask.get() != 0;
     }
 
     private UIComponent buildEmptyGallery() {
@@ -1223,6 +1229,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 message.set(tool("invalid").getString()); return;
             }
             request = LINK_REQUEST_IDS.incrementAndGet();
+            if (write && "program".equals(action)) args = new String[]{view.token, args[0]};
             mutation = write;
             timeout = 100;
             message.set(tool(write ? "saving" : "loading").getString());
@@ -1239,6 +1246,14 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             DisplayToolView next = DisplayToolView.decode(data);
             if (request == 0 || next.request != request || !active()) return;
             request = 0;
+            if ("scheduleChanged".equals(next.error)) {
+                view = next;
+                mode = 0;
+                slot = "";
+                message.set(tool(next.error).getString());
+                repaint();
+                return;
+            }
             if (!next.error.isEmpty()) {
                 message.set(tool(next.error).getString());
                 if (view == null) repaint();
@@ -1282,7 +1297,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 return Ui.column(Ui.text(tool("chooseNetwork")).wrap(), button("targets", () -> open(7, null))).gap(7);
             if (needsItem()) {
                 if (media.get().isEmpty()) return Ui.column(Ui.heading(tool("owned")),
-                        Ui.text(tool("uploadFirst")).wrap(), remote ? Ui.column() : button("import", () -> tab.set(Tab.IMPORT))).gap(10);
+                        Ui.text(tool("uploadFirst")).wrap(), Ui.switcher(Signals.computed(ImageLoadScreen.this::canImportMedia)).when(false, Ui::column)
+                                .when(true, () -> button("import", () -> tab.set(Tab.IMPORT)))).gap(10);
                 if (page.get() == 5 || page.get() == 9 && view != null) return organize();
                 body.child(row(Ui.text(tool("image")), choose(media, "owned", () -> {
                     group.set(""); reload();
@@ -1549,6 +1565,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 body.child(presentation("night", night));
                 if (view.otherAuthor) body.child(Ui.text(tool("otherProgram")).wrap());
                 body.child(primary("saveProgram", () -> {
+                    if (!name.get().trim().matches("[A-Za-z0-9_-]{1,32}") || !dusk.get().trim().matches("[0-9]{1,5}")) {
+                        message.set(tool("badSchedule").getString()); return;
+                    }
                     Runnable save = () -> send("program", true, String.join(" ", "base", name.get().trim(),
                             dusk.get().trim(), day.get(), night.get()));
                     if (view.otherAuthor) confirm(tool("otherProgram"), save);
@@ -1895,7 +1914,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private UIComponent buildImport() {
         return Ui.switcher(Signals.computed(this::canSelectMedia))
                 .when(false, () -> Ui.emptyState(tool("importControl")))
-                .when(true, this::buildImportForm);
+                .when(true, () -> Ui.switcher(importMask)
+                        .when(0, this::buildImportForm).when(1, this::buildImportForm)
+                        .when(2, this::buildImportForm).when(3, this::buildImportForm));
     }
 
     private UIComponent buildImportForm() {
@@ -1973,7 +1994,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private void onUploadFromComputer() {
-        if (!canImportMedia()) return;
+        if (!canSelectMedia() || ClientServerConfig.disableUpload()) return;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             PointerBuffer filters = stack.mallocPointer(6);
             filters.put(stack.UTF8("*.mp4"));
@@ -2127,7 +2148,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private void onDownloadFromUrl() {
-        if (!canImportMedia()) return;
+        if (!canSelectMedia() || ClientServerConfig.disableUrlDownload()) return;
         String url = imageUrl.get().trim();
         if (ImageImportSupport.fileNameFromUrl(url).toLowerCase(Locale.ROOT).endsWith(".mp4")) {
             showError(Component.literal("For MP4, choose From computer. URLs support images only."));

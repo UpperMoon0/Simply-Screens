@@ -89,7 +89,17 @@ public final class PresentationClock {
         return "Active " + active + ", no change scheduled";
     }
 
+    public String token(String key) {
+        String value = key + "\n" + entries.getProperty(key, "");
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
+
     public void configure(String key, UUID owner, String args, long gameTime) throws IOException {
+        if (args.startsWith("base  ")) throw new IllegalArgumentException();
         String previous = entries.getProperty(key);
         boolean keepSlots = args.startsWith("base ") && args.split(" +").length == 5;
         String[] words = (keepSlots ? args.substring(5) : args).split(" +");

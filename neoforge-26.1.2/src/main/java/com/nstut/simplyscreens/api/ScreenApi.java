@@ -54,6 +54,10 @@ public final class ScreenApi {
         return programs != null && scheduler(player, key) && programs.otherAuthor(player.getUUID(), key);
     }
 
+    public static String programToken(String key) {
+        return programs == null ? "" : programs.token(key);
+    }
+
     public static String programSettings(ServerPlayer player, String key) {
         if (programs == null || player == null) return "";
         var state = ScreenRegistry.networks().snapshot(key);

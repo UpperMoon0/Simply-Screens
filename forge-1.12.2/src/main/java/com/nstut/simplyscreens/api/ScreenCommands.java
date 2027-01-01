@@ -16,13 +16,30 @@ import java.util.*;
 public final class ScreenCommands extends CommandBase {
  public String getName() { return "simplyscreens"; }
  public List<String> getAliases() { return Collections.singletonList("screens"); }
- public String getUsage(ICommandSender sender) { return "/screens list|info|status|set|clear|play|pause|resume|stop|next|previous|restart|media|display|reconcile"; }
+ public String getUsage(ICommandSender sender) { return "/screens imports|health|list|info|status|set|clear|play|pause|resume|stop|next|previous|restart|media|display|reconcile"; }
  public int getRequiredPermissionLevel() { return 2; }
  private static void reply(ICommandSender sender,String line) { sender.sendMessage(new TextComponentString(line)); }
  private static ScreenNetworkService.Actor actor(ICommandSender sender) { return sender instanceof EntityPlayerMP?ScreenAccessService.actor((EntityPlayerMP)sender):new ScreenNetworkService.Actor(null,true); }
  public void execute(MinecraftServer server,ICommandSender sender,String[] original)throws CommandException {
   if(!sender.canUseCommand(2,getName()))throw new CommandException("commands.generic.permission");
   if(!ScreenRegistry.isInitialized()||ScreenPlaylistRuntime.service()==null)throw new CommandException("Screens are not ready yet.");
+  if(original.length == 1 && "health".equals(original[0])) {
+   reply(sender, ServerImageManager.health());
+   return;
+  }
+  if(original.length > 0 && "imports".equals(original[0])) {
+   if(original.length == 2 && "reload".equals(original[1])) {
+    boolean valid = com.nstut.simplyscreens.Config.reloadImports();
+    ScreenAccessService.syncImports(server);
+    if (!valid) throw new CommandException("Invalid import settings. " + com.nstut.simplyscreens.Config.importSummary());
+   } else if(original.length == 3 && "check".equals(original[1])) {
+    EntityPlayerMP target = getPlayer(server, sender, original[2]);
+    reply(sender, target.getName()+" files="+ScreenAccessService.canImport(target,false)+" URLs="+ScreenAccessService.canImport(target,true));
+    return;
+   } else if(original.length != 1) throw new WrongUsageException("/screens imports [reload|check <player>]");
+   reply(sender, com.nstut.simplyscreens.Config.importSummary());
+   return;
+  }
   List<String> args;try { args=parseArguments(String.join(" ",original)); }catch(IllegalArgumentException invalid) { throw new WrongUsageException(invalid.getMessage()); }
   if(args.isEmpty()) { reply(sender,getUsage(sender));return; }
   String action=args.get(0).toLowerCase(Locale.ROOT);ScreenNetworkService.Actor actor=actor(sender);

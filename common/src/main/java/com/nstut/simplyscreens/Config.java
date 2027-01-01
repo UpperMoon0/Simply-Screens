@@ -81,16 +81,26 @@ public class Config {
         DISABLE_URL_DOWNLOAD = !urls.valid || urlImportPolicy == ImportPolicy.DISABLED;
     }
 
-    public static void reloadImports() {
+    public static boolean reloadImports() {
+        boolean read = true;
         Properties loaded = new Properties();
         try (var stream = Files.newInputStream(getConfigPath())) {
             loaded.load(stream);
         } catch (IOException | IllegalArgumentException | SecurityException failure) {
+            read = false;
             System.err.println("Cannot read Simply Screens import settings. Disabling imports.");
             loaded.setProperty("uploadPolicy", "DISABLED");
             loaded.setProperty("urlImportPolicy", "DISABLED");
         }
         applyImports(loaded);
+        return read && files.valid && urls.valid
+                && (uploadPolicy != ImportPolicy.DISABLED || explicitlyDisabled(loaded, "uploadPolicy", "disableUpload"))
+                && (urlImportPolicy != ImportPolicy.DISABLED || explicitlyDisabled(loaded, "urlImportPolicy", "disableUrlDownload"));
+    }
+
+    private static boolean explicitlyDisabled(Properties values, String key, String legacy) {
+        return values.containsKey(key) ? "DISABLED".equalsIgnoreCase(values.getProperty(key).trim())
+                : "true".equalsIgnoreCase(values.getProperty(legacy, "").trim());
     }
 
     public static boolean permitsImport(java.util.UUID player, boolean operator, boolean url) {
