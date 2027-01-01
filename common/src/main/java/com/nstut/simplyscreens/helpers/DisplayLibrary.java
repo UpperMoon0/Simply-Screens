@@ -70,6 +70,12 @@ public final class DisplayLibrary {
         put(prefix, group, "team:" + team, null);
     }
 
+    /** Keep the group identity and its grants, but immediately stop granting team membership. */
+    public void unlink(UUID owner, String group, String expected) throws IOException {
+        if (expected.isEmpty() || !expected.equals(team(owner, group))) throw new IllegalArgumentException();
+        put(owner + "/group/", group, "", null);
+    }
+
     public String[] members(UUID owner, String group) {
         return values(records.getProperty(owner + "/group/" + name(group))).toArray(new String[0]);
     }

@@ -1599,12 +1599,20 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                     if (!exists) {
                         body.child(Ui.text(tool("newGroup")).wrap());
                         for (String team : view.teams) {
-                            String label = team.startsWith("FTB/") ? "FTB Teams" : team.substring(10);
+                            String label = team.startsWith("FTB/") ? "FTB Teams · " + view.partyName : team.substring(10);
                             body.child(ScreenButton.secondaryButton(tool("bindTeam", label), () ->
                                     confirm(tool("syncHelp", label), () -> library("bind", team, ""))).height(20));
                         }
                     }
-                    if (!view.team.isEmpty()) body.child(Ui.text(tool("linkedTeam", view.team)).wrap());
+                    if (!view.team.isEmpty()) {
+                        String linked = view.team;
+                        boolean ftb = linked.startsWith("FTB/");
+                        String label = ftb ? "FTB Teams · " + view.linkedName : linked.substring(10);
+                        body.child(Ui.text(ftb && view.linkedName.isEmpty() ? tool("missingParty") :
+                                tool(ftb ? "linkedParty" : "linkedTeam", label)).wrap().tooltip(linked));
+                        body.child(row(button("update", this::reload), button("unlinkTeam", () ->
+                                confirm(tool("unlinkHelp", group.get()), () -> library("unlink", linked, "")))));
+                    }
                     else body.child(playerInput("add"));
                     for (String id : view.members) {
                         var member = row(Ui.text(Component.literal(playerLabel(id))).marquee().tooltip(id).flex());

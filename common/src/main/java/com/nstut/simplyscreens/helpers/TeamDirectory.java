@@ -1,6 +1,5 @@
 package com.nstut.simplyscreens.helpers;
 
-import java.lang.reflect.Method;
 import java.util.*;
 import java.nio.file.*;
 import java.io.*;
@@ -49,39 +48,10 @@ public final class TeamDirectory {
         } catch (IOException ignored) { /* The directory is optional. */ }
     }
 
-    private static final String API = "dev.ftb.mods.ftbteams.api.";
-    private static final Method api = find();
-    private static Method find() {
-        try { return Class.forName(API + "FTBTeamsAPI", false, TeamDirectory.class.getClassLoader()).getMethod("api"); }
-        catch (ReflectiveOperationException | LinkageError absent) { return null; }
-    }
-    private static Object party(String method, UUID id) throws ReflectiveOperationException {
-        if (api == null) return null;
-        Object instance = api.invoke(null);
-        if (!Boolean.TRUE.equals(api.getReturnType().getMethod("isManagerLoaded").invoke(instance))) return null;
-        Object manager = api.getReturnType().getMethod("getManager").invoke(instance);
-        Object team = ((Optional<?>) Class.forName(API + "TeamManager").getMethod(method, UUID.class)
-                .invoke(manager, id)).orElse(null);
-        return team != null && Boolean.TRUE.equals(Class.forName(API + "Team").getMethod("isPartyTeam").invoke(team)) ? team : null;
-    }
-    public static String partyId(UUID player) {
-        try {
-            Object team = party("getTeamForPlayerID", player);
-            if (team != null) return "FTB/" + Class.forName(API + "Team").getMethod("getId").invoke(team);
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) { }
-        return "";
-    }
+    public static String partyId(UUID player) { return FtbParties.forPlayer(player); }
+
     public static Set<UUID> members(String key) {
         if (key.startsWith("Minecraft/")) return online.getOrDefault(key, Set.of());
-        if (key.startsWith("FTB/")) try {
-            Object team = party("getTeamByID", UUID.fromString(key.substring(4)));
-            if (team != null) {
-                Set<UUID> ids = new HashSet<>();
-                for (Object id : (Collection<?>)Class.forName(API + "Team").getMethod("getMembers").invoke(team))
-                    if (id instanceof UUID uuid) ids.add(uuid);
-                return ids;
-            }
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) { }
-        return Set.of();
+        return FtbParties.members(key);
     }
 }

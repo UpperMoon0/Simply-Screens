@@ -165,10 +165,15 @@ final class DisplayToolService {
             var teams = new ArrayList<String>();
             if (player.getTeam() != null) teams.add("Minecraft/" + player.getTeam().getName());
             String party = TeamDirectory.partyId(owner);
-            if (!party.isEmpty()) teams.add(party);
+            if (!party.isEmpty()) {
+                teams.add(party);
+                view.partyName = FtbParties.name(party);
+            }
             view.teams = teams.toArray(String[]::new);
             if ("bind".equals(args[1]) && groups && teams.contains(args[2])) {
                 DisplayLibrary.get().bind(owner, group, args[2]);
+            } else if ("unlink".equals(args[1]) && groups) {
+                DisplayLibrary.get().unlink(owner, group, args[2]);
             } else if (!args[1].isEmpty()) {
                 String recipient = args[2];
                 if ("visibility".equals(args[1])) {
@@ -206,6 +211,7 @@ final class DisplayToolService {
             if (!group.isEmpty() && groups) {
                 view.members = DisplayLibrary.get().members(owner, group);
                 view.team = DisplayLibrary.get().team(owner, group);
+                view.linkedName = FtbParties.name(view.team);
             }
             var known = new LinkedHashSet<String>();
             for (String idText : view.members) known.add(idText);

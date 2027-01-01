@@ -12,7 +12,7 @@ public final class DisplayToolView {
     public String[] names = {}, members = {}, grants = {}, players = {};
     public boolean shared, still, failed, pending, control, schedule, otherAuthor;
     public long lastSuccess;
-    public String failure = "", team = "", target = "";
+    public String failure = "", team = "", target = "", partyName = "", linkedName = "";
     public String[] playlists = {}, targets = {}, effective = {}, teams = {};
 
     public String encode() { return PREFIX + JSON.toJson(this); }

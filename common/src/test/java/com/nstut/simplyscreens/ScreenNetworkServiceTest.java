@@ -67,6 +67,10 @@ class ScreenNetworkServiceTest {
         assertArrayEquals(new String[]{friend.toString()}, groups.members(owner, "crew"));
         members.clear();
         assertEquals(0, groups.members(owner, "crew").length);
+        assertThrows(IllegalArgumentException.class, () -> groups.unlink(owner, "crew", "Minecraft/other"));
+        groups.unlink(owner, "crew", "Minecraft/build");
+        assertEquals("", groups.team(owner, "crew"));
+        assertEquals(0, groups.members(owner, "crew").length);
         assertFalse(com.nstut.simplyscreens.helpers.DisplayLibrary.includes(owner.toString(), "@crew", friend.toString()));
     }
 

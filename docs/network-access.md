@@ -8,8 +8,14 @@ Open **Settings → Access** at a display or press **K** and choose a target in 
 
 - **Screen** shows the owner, current permissions and separate viewing and control policies. For a team of editors, leave viewing Public, set control to Trusted players, then use Find to select a player or @group. Choose Editor, review the change and confirm. Public control gives everyone playback and layout access. A Viewer role cannot narrow that.
 - **Media** lets you share one library item with players or groups. Review everyone who has access before revoking a grant. Another group can still grant access. Making an item public clears its grants.
-- **Groups** lets you manage members manually or follow a Minecraft team or an available FTB party. Following a team replaces manual membership. Minecraft membership tracks online players by team name, so reusing a team name also reuses its grants. Group changes affect every screen and item that uses the group.
+- **Groups** lets you manage members manually or follow a Minecraft team or an available FTB party. Create a new group to follow a team. Existing manual groups keep their members. Minecraft membership tracks online players by team name, so reusing a team name also reuses its grants. Group changes affect every screen and item that uses the group.
 - **Bulk** changes access for up to 16 of your items at once. Review the selection before confirming.
+
+### Optional FTB Teams integration
+
+With FTB Teams and its dependencies installed, join or create a party. In **Groups**, open a new group name and choose **Follow FTB Teams** beside the party name. Review and confirm. Select that group on Screen, Media or Bulk. The binding stores the party UUID. Renaming the party or joining another one cannot redirect the grant.
+
+Membership comes from the server's party roster. Joining or leaving changes the next permission check. An invitation alone grants nothing. Use Refresh to inspect the current members. If the party is deleted or FTB Teams is unavailable, the binding grants no access. **Unlink team** clears membership across every grant to that group. The empty group remains available for manual members. Other direct grants and public policies still apply.
 
 ### Screen roles
 
