@@ -79,9 +79,11 @@ geometric warps and later postprocessing are outside the guarantee. See the
 
 ## Configuration
 
+For selected uploaders only, set `uploadPolicy=ALLOWLIST` with comma-separated `uploadAllowedUuids`. Exclusions in `uploadDeniedUuids` take priority. Use `urlImportAllowedUuids` and `urlImportDeniedUuids` for web images and refreshes. Admins can run `/screens imports reload` after editing and `/screens imports check <player>` to check an online player.
+
 Settings are in `config/simply_screens.properties`. Important defaults:
 
-- `uploadPolicy=OPERATORS` and `urlImportPolicy=OPERATORS` restrict both import paths to operators. Each accepts EVERYONE, OPERATORS or DISABLED and takes precedence over its own legacy switch. Omitted policies use the old settings.
+- `uploadPolicy=OPERATORS` and `urlImportPolicy=OPERATORS` restrict both import paths to operators. Each accepts EVERYONE, OPERATORS, ALLOWLIST or DISABLED and takes precedence over its own legacy switch. Omitted policies use the old settings.
 - `animations=false` keeps only the first frame of new animations.
 - `disableUpload=false`: allow in-game client uploads
 - `disableUrlDownload=false`: allow image imports from URLs

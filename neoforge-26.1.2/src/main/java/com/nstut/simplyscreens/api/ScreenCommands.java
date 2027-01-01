@@ -1,4 +1,5 @@
 package com.nstut.simplyscreens.api;
+import com.nstut.simplyscreens.Config;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -28,6 +29,20 @@ import java.util.UUID;
 public final class ScreenCommands {
     private static final int PAGE_SIZE = 10;
     private ScreenCommands() { }
+
+    private static int imports(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx,
+                               boolean reload, net.minecraft.server.level.ServerPlayer player) {
+        if (reload) {
+            Config.reloadImports();
+            ScreenAccessService.syncImports(ctx.getSource().getServer());
+        }
+        String line = Config.importSummary();
+        if (player != null) {
+            line += " | " + player.getScoreboardName() + " files=" + ScreenAccessService.canImport(player, false)
+                    + " URLs=" + ScreenAccessService.canImport(player, true);
+        }
+        return success(ctx, line);
+    }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("screentemplate")
@@ -62,11 +77,16 @@ public final class ScreenCommands {
         dispatcher.register(Commands.literal("screenlibrary")
                 .then(Commands.argument("operation", StringArgumentType.greedyString()).executes(ScreenCommands::library)));
         dispatcher.register(Commands.literal("simplyscreens").requires(ScreenCommands::admin)
-            .executes(ctx -> success(ctx, "Use /screens list, info, set, clear, play, pause, resume, stop, next, previous, restart, media, display or reconcile."))
+            .executes(ctx -> success(ctx, "Use /screens imports, list, info, set, clear, play, pause, resume, stop, next, previous, restart, media, display or reconcile."))
             .then(Commands.literal("list").executes(ctx -> list(ctx, 1))
                 .then(Commands.argument("page", IntegerArgumentType.integer(1, 10000))
                     .executes(ctx -> list(ctx, IntegerArgumentType.getInteger(ctx, "page")))))
             .then(Commands.literal("anchors").then(Commands.argument("filter", StringArgumentType.greedyString()).executes(ScreenCommands::anchors)))
+            .then(Commands.literal("imports")
+                    .executes(ctx -> imports(ctx, false, null))
+                    .then(Commands.literal("reload").executes(ctx -> imports(ctx, true, null)))
+                    .then(Commands.literal("check").then(Commands.argument("player", net.minecraft.commands.arguments.EntityArgument.player())
+                            .executes(ctx -> imports(ctx, false, net.minecraft.commands.arguments.EntityArgument.getPlayer(ctx, "player"))))))
             .then(Commands.literal("health").executes(ctx -> success(ctx, ServerImageManager.health())))
             .then(Commands.literal("bulk").then(Commands.argument("batch", StringArgumentType.greedyString()).executes(ScreenCommands::bulk)))
             .then(Commands.literal("info").then(networkArg().executes(ScreenCommands::info)))

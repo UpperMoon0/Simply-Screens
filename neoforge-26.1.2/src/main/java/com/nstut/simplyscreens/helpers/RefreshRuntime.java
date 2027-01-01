@@ -110,8 +110,8 @@ public final class RefreshRuntime {
     private static boolean allowed(MinecraftServer server, UUID id, Source s) {
         if (sources.get(id) != s || Config.DISABLE_URL_DOWNLOAD) return false;
         ServerPlayer online = server.getPlayerList().getPlayer(s.owner);
-        if (Config.urlImportPolicy != com.nstut.simplyscreens.ImportPolicy.EVERYONE
-                && !ScreenAccessService.canImport(online, true)) return false;
+        if (online != null ? !ScreenAccessService.canImport(online, true)
+                : !Config.permitsImport(s.owner, false, true)) return false;
         ImageMetadata image = ServerImageManager.getImageMetadata(server, id);
         return image != null && s.owner.toString().equals(image.getOwnerUUID()) && RefreshImage.supported(image.getExtension());
     }

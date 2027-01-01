@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.Properties;
 
 public enum ImportPolicy {
-    EVERYONE, OPERATORS, DISABLED;
+    EVERYONE, OPERATORS, ALLOWLIST, DISABLED;
 
     public boolean allows(boolean operator) {
         return this == EVERYONE || (this == OPERATORS && operator);

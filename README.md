@@ -149,7 +149,7 @@ Edit `config/simply_screens.properties`; server limits remain authoritative. Nam
 |---|---:|---|
 | `viewDistance` | `64` | View distance; clamped to 8–512 |
 | `screenTickRate` | `100` | Structure check interval in ticks; clamped to 1–72,000 |
-| `uploadPolicy` | legacy or EVERYONE | Local files. EVERYONE, OPERATORS or DISABLED |
+| `uploadPolicy` | legacy or EVERYONE | Local files. EVERYONE, OPERATORS, ALLOWLIST or DISABLED |
 | `urlImportPolicy` | legacy or EVERYONE | Remote imports and refreshes. Independent of files |
 | `animations` | true | Set false to flatten new animations at import |
 | `disableUpload` | `false` | Disable uploads from client files |
@@ -168,6 +168,23 @@ Press **K** to open the dashboard. Use **[Settings → Access](docs/network-acce
 See [advanced displays](docs/advanced-displays.md) for formatting, captions, gallery sharing, refresh, scheduled playback, troubleshooting and examples.
 
 Both transfer-size limits are clamped to 1 KiB–100 MiB. The properties are `disableUrlDownload` and `maxUrlDownloadSize`; `disableDownload` and `maxDownloadSize` are not recognized configuration keys.
+
+### Per-player import permissions
+
+To let selected players upload files without giving them operator privileges, put these settings in `config/simply_screens.properties` on the server. Replace the example UUID with a player UUID from your server.
+
+```properties
+uploadPolicy=ALLOWLIST
+uploadAllowedUuids=12345678-1234-4234-8234-123456789abc
+uploadDeniedUuids=
+urlImportPolicy=DISABLED
+urlImportAllowedUuids=
+urlImportDeniedUuids=
+```
+
+The first three keys govern files. The last three govern web images and refreshes. Use comma-separated full UUIDs. **EVERYONE** keeps access open except for denied players. **OPERATORS** includes operators and listed players. **ALLOWLIST** requires an entry for each uploader, even operators. **DISABLED** blocks everyone. Denials override grants, even for operators. An invalid UUID list disables that operation. Omitting the policy uses the legacy setting. Use authenticated player UUIDs for these lists. A list alone does not enable a disabled feature.
+
+Admins can run `/screens imports` for policy names and list counts, `/screens imports check <player>` for an online player, and `/screens imports reload` after saving the file. A missing or unreadable file on manual reload disables both operations. Startup defaults remain unchanged. Import rights are separate from media ownership and playback permissions. Restricted URL refreshes use the owner’s UUID. Operator status requires the owner to be online.
 
 ### OpenUI on clients and dedicated servers
 

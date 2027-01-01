@@ -12,9 +12,9 @@ public final class ScreenAccessService {
     private static final Map<ScreenBlockEntity, UUID> INDEXED = new IdentityHashMap<>();
     private ScreenAccessService() { }
     public static boolean canImport(ServerPlayer player, boolean url) {
-        if (player == null || (url ? Config.DISABLE_URL_DOWNLOAD : Config.DISABLE_UPLOAD)) return false;
+        if (player == null) return false;
         ImportPolicy policy = url ? Config.urlImportPolicy : Config.uploadPolicy;
-        return policy == ImportPolicy.EVERYONE || policy == ImportPolicy.OPERATORS && actor(player).operator();
+        return Config.permitsImport(player.getUUID(), policy == ImportPolicy.OPERATORS && actor(player).operator(), url);
     }
 
     private static final Map<ServerPlayer, java.util.concurrent.atomic.AtomicBoolean> urlGrants = new WeakHashMap<>();
