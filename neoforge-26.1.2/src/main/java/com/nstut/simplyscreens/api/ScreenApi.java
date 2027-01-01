@@ -45,6 +45,12 @@ public final class ScreenApi {
         }
     }
 
+    public static String programSettings(ServerPlayer player, String key) {
+        if (programs == null || player == null) return "";
+        var state = ScreenRegistry.networks().snapshot(key);
+        return state != null && player.getUUID().equals(state.owner()) ? programs.program(player.getUUID(), key) : "";
+    }
+
     public static String programStatus(ServerPlayer player, String key) {
         if (programs == null || player == null) return null;
         var state = ScreenRegistry.networks().snapshot(key);

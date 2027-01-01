@@ -14,6 +14,36 @@ import static org.junit.jupiter.api.Assertions.*;
 class DisplayLibraryTest {
     @TempDir Path root;
 
+    @Test void toolsRoundTripPreservesEmptyFieldsAndRejectsAmbiguousArguments() {
+        var page = new DisplayToolView();
+        page.request = 17;
+        page.layout = DisplayLayout.DEFAULT.cacheKey();
+        var decoded = DisplayToolView.decode(page.encode());
+        assertEquals(17, decoded.request);
+        assertEquals(page.layout, DisplayToolView.layout(decoded.layout).cacheKey());
+        assertArrayEquals(new String[]{"id", "", ""}, DisplayToolView.arguments("id\n\n", 3));
+        assertThrows(IllegalArgumentException.class, () -> DisplayToolView.arguments("a\nb\nc", 2));
+        assertThrows(IllegalArgumentException.class, () -> DisplayToolView.arguments("a\rb\nc", 2));
+        UUID owner = UUID.randomUUID(), display = UUID.randomUUID();
+        var current = DisplayLayout.DEFAULT;
+        String token = DisplayToolView.confirmation(owner, display, "a", current, current);
+        assertNotEquals(token, DisplayToolView.confirmation(owner, display, "a", current.field("title", "new"), current));
+    }
+
+    @Test void editingDayNightRetainsSlotsAndAnnouncementAcrossRestart() throws IOException {
+        var clock = new PresentationClock(root);
+        UUID owner = UUID.randomUUID();
+        clock.configure("station", owner, "base 12000 blank blank", 0);
+        clock.configure("station", owner, "slot lunch 4500 6000 5 blank", 0);
+        clock.configure("station", owner, "announce 200 blank", 10);
+        clock.configure("station", owner, "base summer 14000 blank blank", 20);
+        var saved = new PresentationClock(root);
+        assertEquals("", saved.program(UUID.randomUUID(), "station"));
+        assertEquals("summer 14000 blank blank 210 blank lunch,4500,6000,5,blank", saved.program(owner, "station"));
+        assertTrue(saved.status("station", owner, 5000, 30).startsWith("Active announcement"));
+        assertTrue(saved.status("station", owner, 5000, 210).startsWith("Active slot/lunch"));
+    }
+
     @Test void ownerScopedTemplatesSurviveRestartAndSourceRemoval() throws IOException {
         UUID owner = UUID.randomUUID();
         DisplayLibrary.load(root);

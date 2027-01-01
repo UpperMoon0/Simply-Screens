@@ -211,6 +211,10 @@ public final class ScreenAccessService {
     }
     public static void access(ServerPlayer player, com.nstut.simplyscreens.network.ScreenAccessC2SPacket packet) {
         ScreenBlockEntity screen = ScreenPacketSecurity.nearby(player, packet.pos);
+        if (packet.action.startsWith("TOOLS/")) {
+            DisplayToolService.handle(player, screen, packet);
+            return;
+        }
         if (screen == null) return;
         State current = state(screen);
         boolean changed = false;

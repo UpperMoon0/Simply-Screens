@@ -29,6 +29,7 @@ Sable integration is optional on supported Fabric and NeoForge builds. Check the
   - Download images from web URLs with built-in SSRF and security filtering.
   - Browse, select, and manage server-stored images in the screen GUI.
 - **Optional In-Game Guide:** Install Patchouli to get a Simply Screens guide in the creative tab, or craft it with a book and an amethyst shard. Covers images, links, display settings, and access. Screens also works without Patchouli.
+- **Display tools** — Open [Tools](docs/advanced-displays.md) to preview templates, compose layers, schedule a linked screen, share with groups, refresh a still image or organize several items at once.
 - **OpenUI Interface:** Responsive gallery, keyboard-friendly controls, removal confirmation, and a persisted live light/dark theme.
 - **Security & Hardening:**
   - Server-authoritative distance, permission, and ownership validation.

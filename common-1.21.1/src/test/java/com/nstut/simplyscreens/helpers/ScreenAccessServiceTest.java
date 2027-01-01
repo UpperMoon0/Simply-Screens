@@ -50,6 +50,22 @@ class ScreenAccessServiceTest {
         when(chunks.getChunkNow(0,0)).thenReturn(chunk); when(chunk.getBlockEntity(pos)).thenReturn(tile);
         when(tracking.getPlayers(any(ChunkPos.class),eq(false))).thenReturn(List.of(player));
     }
+    @Test void toolsCheckTargetAndOwnerBeforeReturningPrivateMediaSettings() {
+        try (var nearby = mockStatic(ScreenPacketSecurity.class); var packets = mockStatic(PacketRegistries.class)) {
+            nearby.when(() -> ScreenPacketSecurity.nearby(player, pos)).thenReturn(tile);
+            String read = image + "\n\n\n\n";
+            ScreenAccessService.access(player, new ScreenAccessC2SPacket(pos, "other", 0, "TOOLS/refresh", read, 41));
+            ScreenAccessService.access(player, new ScreenAccessC2SPacket(pos, key, 0, "TOOLS/access", read, 42));
+            ScreenAccessService.access(player, new ScreenAccessC2SPacket(pos, key, 0, "TOOLS/refresh", read, 43));
+            var replies = org.mockito.ArgumentCaptor.forClass(ScreenAccessS2CPacket.class);
+            packets.verify(() -> PacketRegistries.sendToPlayer(eq(player), replies.capture()), times(3));
+            var pages = replies.getAllValues().stream().map(p -> DisplayToolView.decode(p.json)).toList();
+            assertEquals(List.of("nearby", "owner", "owner"), pages.stream().map(p -> p.error).toList());
+            assertEquals(List.of(41L, 42L, 43L), pages.stream().map(p -> p.request).toList());
+            assertTrue(pages.stream().allMatch(p -> p.url.isEmpty() && p.members.length == 0 && p.grants.length == 0));
+        }
+    }
+
     @Test void ownerCanTrustAnOnlineNameButVisitorCannotTriggerNameLookup() {
         UUID targetId = UUID.randomUUID();
         var target = mock(ServerPlayer.class);

@@ -28,6 +28,7 @@ public class ImageMetadata {
                 || DisplayLibrary.includes(ownerUUID, share, viewer);
     }
 
+    String[] grants() { return share.isEmpty() || "public".equals(share) ? new String[0] : share.split(","); }
     public String access() { return DisplayLibrary.access(ownerUUID, share); }
 
     public String description() {
@@ -144,6 +145,9 @@ public class ImageMetadata {
         this.ownerUUID = buf.readBoolean() ? buf.readUtf(36) : null;
         category = buf.readUtf(64);
         tags = buf.readUtf(64);
+        if (buf.readBoolean()) share = "public";
+        created = buf.readLong();
+        source = buf.readUtf(64);
     }
 
     public void write(FriendlyByteBuf buf) {
@@ -156,6 +160,9 @@ public class ImageMetadata {
         }
         buf.writeUtf(category, 64);
         buf.writeUtf(tags, 64);
+        buf.writeBoolean(readable(null)); // Never send private recipients.
+        buf.writeLong(created);
+        buf.writeUtf(source, 64);
     }
 
     public String getName() {

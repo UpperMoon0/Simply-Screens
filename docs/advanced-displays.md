@@ -1,5 +1,22 @@
 # Advanced displays
 
+## In-game controls
+
+Right-click a display to open the editor. In **Settings → Display**, choose the fit, rotation, mirrors, brightness, opacity and zoom. These changes save automatically. Scroll for the caption. The preview stays in view.
+
+Open **Tools** in the sidebar or the top navigation. At smaller sizes use the page selector below the navigation.
+
+| Page | What to do |
+| --- | --- |
+| Templates | Name the current layout and choose **Save layout**. At another screen, choose **Preview**, then **Apply layout** and confirm. Preview again if the target changed. |
+| Layers | Add a title, choose a panel side and set its text, colors and font. Choose a public overlay by thumbnail. Set its position, size and opacity in percent, then choose **Save layers**. |
+| Schedule | Link a Screen ID in **Settings → Linking** first. As network owner, pick day and night images, playlists or a blank screen. Save the program, then add recurring slots or start a temporary announcement. Editing the day and night choices keeps the slots. |
+| Sharing | Select your item, then add an online player by name or enter an offline UUID. For a group, open **Groups**, enter a name, add members and choose **Share with group**. Review or revoke access from the item. Making it public clears individual grants. |
+| Refresh | Choose your still image. Enter a public HTTPS image URL and an interval of 300–86400 seconds. Save or turn it off here. The server's URL policy applies. |
+| Organize | Choose Category or Tags, enter the replacement and select up to 16 owned items. Review and confirm. Check the updated count. |
+
+The **Gallery** search includes names, tags, categories, owner IDs, media IDs and sources. Sort by name, newest, owner or category. The three-dot menu on your own items opens Sharing, Refresh or Organize directly. Use matching client and server builds.
+
 ## Administration
 
 Set these values in `config/simply_screens.properties` and restart the server.
@@ -18,7 +35,7 @@ In Settings → Display choose a clockwise quarter turn, then mirror horizontall
 
 ## Reuse a layout
 
-Stand within editing range. Save a nearby display, then preview it at a different target. The preview lists the settings and gives a confirmation command. Copy the code from that preview in place of CODE. A changed layout requires a fresh preview.
+For the command shortcut, stand within editing range. Save a nearby display, then preview it at a different target. The preview lists the settings and gives a confirmation command. Copy the code from that preview in place of CODE. A changed layout requires a fresh preview.
 
 ~~~
 /screentemplate save lobby 10 64 8

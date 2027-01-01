@@ -35,6 +35,7 @@ import com.nstut.simplyscreens.network.UpdateScreenAspectRatioC2SPacket;
 import com.nstut.simplyscreens.client.ui.ScreenIconButton;
 import com.nstut.simplyscreens.helpers.VideoAudio;
 import com.nstut.simplyscreens.helpers.DisplayLayout;
+import com.nstut.simplyscreens.helpers.DisplayToolView;
 import com.nstut.simplyscreens.helpers.VideoClock;
 import com.nstut.simplyscreens.helpers.VideoClip;
 import com.nstut.simplyscreens.helpers.VideoTools;
@@ -112,6 +113,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void playlistAction(String action) { playlistAction(action, null, -1, -1, 10000, ""); }
     @Override public void tick() {
         super.tick();
+        tools.tick();
         updateVideo();
         ++playlistRefreshTicks;
         // A lost/rejected packet cannot leave mutations disabled forever; ordinary refresh never cancels a pending write.
@@ -237,15 +239,16 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void galleryPlaylistActions(UUID image) {
         var menu = playlistMenu();
         if (owned.contains(image)) {
-            for (String field : java.util.List.of("name", "category", "tags", "share")) {
+            menu.item(tool("sharing"), () -> tools.open(3, image));
+            menu.item(tool("refresh"), () -> tools.open(4, image));
+            menu.item(tool("organize"), () -> tools.open(5, image));
+            menu.separator();
+            for (String field : java.util.List.of("name", "category", "tags")) {
                 Component title = Component.translatable("gui.simplyscreens.edit." + field);
                 menu.item(title, () -> textPlaylistDialog(title, "",
-                        Component.translatable("gui.simplyscreens.edit." + ("share".equals(field) ? "sharing" : "value")), input -> {
+                        Component.translatable("gui.simplyscreens.edit.value"), input -> {
                     String next = input.trim();
                     if (next.isEmpty() || !owned.contains(image)) return false;
-                    if ("share".equals(field) && !"public".equals(next) && !"private".equals(next)) {
-                        try { UUID.fromString(next); } catch (IllegalArgumentException invalid) { return false; }
-                    }
                     PacketRegistries.sendToServer(new RequestImageListC2SPacket(image, field, next));
                     return true;
                 }));
@@ -272,7 +275,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             if(addImage==null) playlistAction("GET"); else playlistAction("ADD",addImage,-1,-1,10000,"");
         }).secondary().small()).key(p -> p.id()).itemHeight(26).gap(2).height(Math.max(40,Math.min(160,height-150)));
         Card dialog=Ui.card(Ui.column(Ui.heading(pt(addImage==null?"choose":"add")),
-                Ui.textField(query).placeholder(pt("search").getString()).maxLength(64).fillWidth(), list,
+                Ui.textField(query).placeholder(tool("search").getString()).maxLength(64).fillWidth(), list,
                 ScreenButton.secondaryButton(pt("create"), () -> {handle[0].close();playlistNameDialog("CREATE", addImage);}).small(),
                 ScreenButton.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> handle[0].close())).gap(6)).padding(12);
         dialog.width(Math.max(120,Math.min(320,width-32))); handle[0]=Dialog.show(uiRuntime().overlays(),dialog,true,true,matches::close);
@@ -354,13 +357,20 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private static final int CHUNK_SIZE = com.nstut.packetweave.api.ChunkedTransfer.CHUNK_BYTES;
     private static final int PANEL_WIDTH = 560;
 
-    private enum Tab { GALLERY, PLAYLIST, QUEUE, SETTINGS, IMPORT }
+    private enum Tab { GALLERY, PLAYLIST, QUEUE, SETTINGS, IMPORT, TOOLS }
     private enum GalleryState { EMPTY, NO_MATCHES, RESULTS }
-    private record ImageEntry(String displayName, UUID imageId) { }
+    private record ImageEntry(String displayName, UUID imageId, ImageMetadata metadata) {
+        String owner() { return metadata.getOwnerUUID() == null ? "" : metadata.getOwnerUUID(); }
+        boolean matches(String query) {
+            return query.isEmpty() || (displayName + " " + imageId + " " + owner() + " " + metadata.source())
+                    .toLowerCase(Locale.ROOT).contains(query);
+        }
+    }
     private record ImageRow(ImageEntry image, boolean selected, boolean displayed) { }
 
     private final BlockPos blockEntityPos;
     private final Signal<Tab> tab = Signals.of(Tab.GALLERY);
+    private final Signal<String> order = Signals.of("name");
     private final Signal<String> search = Signals.of("");
     private final Signal<String> format = Signals.of("");
     private final Signal<String> caption = Signals.of("");
@@ -376,8 +386,14 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         String query = search.get().trim().toLowerCase(Locale.ROOT);
         UUID selected = selectedImageId.get();
         UUID displayed = displayedImageId.get();
-        return images.get().stream()
-                .filter(image -> query.isEmpty() || image.displayName().toLowerCase(Locale.ROOT).contains(query))
+        java.util.Comparator<ImageEntry> byName = java.util.Comparator.comparing(i -> i.metadata().getName(), String.CASE_INSENSITIVE_ORDER);
+        java.util.Comparator<ImageEntry> by = byName;
+        switch (order.get()) {
+            case "date": by = java.util.Comparator.comparingLong((ImageEntry i) -> i.metadata().created()).reversed(); break;
+            case "owner": by = java.util.Comparator.comparing(ImageEntry::owner); break;
+            case "category": by = java.util.Comparator.comparing(i -> i.metadata().category(), String.CASE_INSENSITIVE_ORDER); break;
+        }
+        return images.get().stream().filter(image -> image.matches(query)).sorted(by.thenComparing(byName))
                 .map(image -> new ImageRow(image, image.imageId().equals(selected), image.imageId().equals(displayed)))
                 .toList();
     });
@@ -390,7 +406,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     private final Signal<Double> personalViewDistance = Signals.of((double)com.nstut.simplyscreens.client.ui.SimplyScreensUiPreferences.getViewDistance());
     private Subscription displaySubscription = Subscription.EMPTY;
-    private Subscription settingsSubscription = Subscription.EMPTY;
+    private Subscription settingsSubscription = Subscription.EMPTY, toolSubscription = Subscription.EMPTY;
+    private final java.util.Map<Tab, ButtonWidget> navigationButtons = new java.util.EnumMap<>(Tab.class);
     private static final java.util.concurrent.atomic.AtomicLong LINK_REQUEST_IDS = new java.util.concurrent.atomic.AtomicLong();
     private long pendingLinkRequest;
     private String accessKey = "";
@@ -407,9 +424,12 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     public void updateAccess(BlockPos pos, String json) {
         if (!blockEntityPos.equals(pos)) return;
+        if (json.startsWith(DisplayToolView.PREFIX)) { tools.reply(json); return; }
         var snapshot = com.nstut.simplyscreens.ScreenAccessSnapshot.fromJson(json);
         if (snapshot.requestId() != 0 && snapshot.requestId() != pendingLinkRequest) return;
+        boolean newTarget = !accessKey.equals(snapshot.key());
         accessKey = snapshot.key(); accessRevision = snapshot.state().revision();
+        if (newTarget && tab.get() == Tab.TOOLS) tools.reload();
         accessManager.set(snapshot.manage()); localOverride.set(snapshot.localOverride());
         viewPolicy.set(snapshot.state().view().name()); controlPolicy.set(snapshot.state().control().name());
         accessView.set(snapshot);
@@ -566,7 +586,12 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     void bindSettingsRefresh() {
         settingsSubscription.close();
+        toolSubscription.close();
+        toolSubscription = tools.page.subscribe(value -> { if (tab.get() == Tab.TOOLS) tools.reload(); });
         settingsSubscription = tab.subscribe(value -> {
+            navigationButtons.forEach((key, button) -> button.setActive(value == key));
+            if (value == Tab.TOOLS) { saveDraft(); tools.reload(); }
+            else tools.request = 0;
             if (value == Tab.SETTINGS) accessAction("GET", "");
             else saveDraft();
         });
@@ -577,19 +602,26 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         UIComponent views = Ui.switcher(tab)
                 .when(Tab.GALLERY, this::buildGallery).when(Tab.PLAYLIST, this::buildPlaylistBrowser)
                 .when(Tab.QUEUE, this::buildPlaylistQueue).when(Tab.SETTINGS, this::buildSettings)
-                .when(Tab.IMPORT, this::buildImport).flex();
+                .when(Tab.IMPORT, this::buildImport).when(Tab.TOOLS, tools::build).flex();
         UIComponent navigation;
         if (Math.min(PANEL_WIDTH, width - 48) >= 440) {
-            VStack sidebar = Ui.column().gap(5);
-            for (Tab destination : Tab.values()) sidebar.child(ScreenButton.secondaryButton(
-                    Component.translatable("gui.simplyscreens.tab."+destination.name().toLowerCase(Locale.ROOT)),
-                    () -> tab.set(destination)).small());
+            VStack sidebar = Ui.column().gap(height < 300 ? 3 : 5);
+            navigationButtons.clear();
+            for (Tab destination : new Tab[]{Tab.GALLERY, Tab.PLAYLIST, Tab.QUEUE, Tab.SETTINGS, Tab.TOOLS, Tab.IMPORT}) {
+                var option = ScreenButton.secondaryButton(
+                        Component.translatable("gui.simplyscreens.tab." + destination.name().toLowerCase(Locale.ROOT)),
+                        () -> tab.set(destination)).height(height < 300 ? 17 : 21).alignLeft().activeIndicator();
+                option.setActive(tab.get() == destination);
+                navigationButtons.put(destination, option);
+                sidebar.child(option.key("nav." + destination.name().toLowerCase(Locale.ROOT)));
+            }
             navigation = Ui.row(sidebar.width(86), Ui.divider().width(1).fillHeight(), views).gap(10).flex();
         } else {
             navigation = Ui.column(Ui.tabs(tab)
                     .tab(Tab.GALLERY, Component.translatable("gui.simplyscreens.tab.gallery"))
                     .tab(Tab.PLAYLIST, pt("tab")).tab(Tab.QUEUE, pt("queue"))
-                    .tab(Tab.SETTINGS, Component.translatable("gui.simplyscreens.tab.settings")), views).gap(6).flex();
+                    .tab(Tab.SETTINGS, Component.translatable("gui.simplyscreens.tab.settings"))
+                    .tab(Tab.TOOLS, Component.translatable("gui.simplyscreens.tab.tools")), views).gap(6).flex();
         }
         VStack content = Ui.column(buildHeader(), Ui.divider(), navigation,
                 Ui.switcher(settingsOpen).when(true, Ui::column).when(false, () -> Ui.column(Ui.divider(),
@@ -735,7 +767,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         ButtonWidget refresh = ScreenButton.secondaryButton(
                 Component.translatable("gui.simplyscreens.screen.refresh"), this::refreshImageList).small();
         return Ui.column(
-                Ui.row(searchField, refresh, new com.nstut.simplyscreens.client.ui.ScreenIconButton(() -> com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.PLUS, () -> Component.translatable(ClientServerConfig.disableUpload() && ClientServerConfig.disableUrlDownload()
+                Ui.row(searchField, Ui.select(order).option(tool("byName"), "name").option(tool("date"), "date")
+                        .option(tool("byOwner"), "owner").option(tool("category"), "category")
+                        .width(width < 440 ? 72 : 90).key("gallery.sort"), refresh, new com.nstut.simplyscreens.client.ui.ScreenIconButton(() -> com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.PLUS, () -> Component.translatable(ClientServerConfig.disableUpload() && ClientServerConfig.disableUrlDownload()
                         ? "gui.simplyscreens.import.disabled" : "gui.simplyscreens.screen.add_image"), () -> tab.set(Tab.IMPORT))
                         .enabledWhen(() -> !ClientServerConfig.disableUpload() || !ClientServerConfig.disableUrlDownload())).gap(6).align(Alignment.CENTER),
                 Ui.switcher(galleryState)
@@ -817,7 +851,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private final Signal<String> linked = Signals.of("");
     private final Computed<Boolean> connected = Signals.computed(() -> !linked.get().isEmpty());
     private final Signal<String> saveState = Signals.of("auto");
-    private final Computed<Boolean> settingsOpen = Signals.computed(() -> tab.get() == Tab.SETTINGS);
+    private final Computed<Boolean> settingsOpen = Signals.computed(() -> tab.get() == Tab.SETTINGS || tab.get() == Tab.TOOLS);
     private final Computed<Boolean> movable = Signals.computed(() -> !"stretch".equals(fit.get()) || Math.round(zoom.get()) > 100);
     private DisplayLayout draft = DisplayLayout.DEFAULT;
     private String received = "";
@@ -925,7 +959,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 Ui.slider(value, min, max).flex().tooltip(help).key("settings." + key),
                 Ui.text(() -> Component.literal(Math.round(value.get()) + ("distance".equals(name) ? " blocks" : "%")))
                         .width("distance".equals(name) ? 61 : 28),
-                ScreenButton.secondaryButton(setting("reset"), () -> value.set((double)reset)).small()
+                ScreenButton.secondaryButton(setting("reset"), () -> value.set((double)reset)).height(18)
                         .tooltip(setting("restore", label, reset)).key("settings.reset_" + name)
         ).gap(5).align(Alignment.CENTER);
     }
@@ -971,6 +1005,506 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     public void smokeSettingsSection(int index) { section.set(index); }
 
+
+    private static Component tool(String key, Object... args) {
+        return Component.translatable("gui.simplyscreens.tools." + key, args);
+    }
+
+    private final DisplayTools tools = new DisplayTools();
+
+    /** Independent from playback polling. Only a matching reply may replace the current editor. */
+    private final class DisplayTools {
+        final Signal<Integer> page = Signals.of(0);
+        final Signal<Boolean> redraw = Signals.of(false);
+        final Signal<String> media = Signals.of(""), group = Signals.of("");
+        final Signal<String> message = Signals.of("");
+        DisplayToolView view;
+        String selection = "", slot = "";
+        int mode, timeout;
+        long request;
+        boolean mutation;
+        final String[] titles = {"templates", "layers", "schedule", "sharing", "refresh", "organize"};
+
+        void open(int target, UUID image) {
+            if (image != null) media.set(image.toString());
+            if (tab.get() != Tab.TOOLS) {
+                page.set(target);
+                tab.set(Tab.TOOLS);
+            } else if (page.get() != target) page.set(target);
+            else reload();
+        }
+
+        void tick() {
+            if (request != 0 && --timeout <= 0) {
+                request = 0;
+                message.set(pt("timeout").getString());
+                repaint();
+            }
+        }
+
+        void repaint() { redraw.set(!redraw.get()); }
+
+        void reload() {
+            request = 0;
+            selection = "";
+            mode = 0;
+            slot = "";
+            view = null;
+            message.set("");
+            repaint();
+            if (tab.get() != Tab.TOOLS || accessKey.isEmpty()) return;
+            if (page.get() >= 3) {
+                if (!owns(media.get())) {
+                    UUID id = displayedImageId.get();
+                    media.set(id != null && owned.contains(id) ? id.toString() :
+                            images.get().stream().filter(i -> owned.contains(i.imageId()))
+                                    .map(i -> i.imageId().toString()).findFirst().orElse(""));
+                }
+                if (page.get() == 5) repaint();
+                else if (!media.get().isEmpty()) library("", "", "");
+            } else if (page.get() == 0) send("list", false, "", "");
+            else send(page.get() == 1 ? "layers" : "program", false, "");
+        }
+
+        boolean owns(String id) {
+            return !id.isEmpty() && owned.contains(UUID.fromString(id));
+        }
+
+        void send(String action, boolean write, String... args) {
+            if (request != 0) return;
+            for (String arg : args) if (arg.codePoints().anyMatch(Character::isISOControl)) {
+                message.set(tool("invalid").getString()); return;
+            }
+            request = LINK_REQUEST_IDS.incrementAndGet();
+            mutation = write;
+            timeout = 100;
+            message.set(tool(write ? "saving" : "loading").getString());
+            PacketRegistries.sendToServer(new com.nstut.simplyscreens.network.ScreenAccessC2SPacket(
+                    blockEntityPos, accessKey, accessRevision, "TOOLS/" + action, String.join("\n", args), request));
+        }
+
+        void library(String action, String value, String url) {
+            send(page.get() == 3 ? "access" : "refresh", !action.isEmpty(),
+                    media.get(), action, value, url, page.get() == 3 ? group.get() : "");
+        }
+
+        void reply(String data) {
+            DisplayToolView next = DisplayToolView.decode(data);
+            if (request == 0 || next.request != request || tab.get() != Tab.TOOLS) return;
+            request = 0;
+            if (!next.error.isEmpty()) {
+                message.set(tool(next.error).getString());
+                if (view == null) repaint();
+                return;
+            }
+            view = next;
+            if (mutation) {
+                if (page.get() != 3) mode = 0;
+                selection = "";
+                if (page.get() == 3 || page.get() == 5) refreshImageList();
+            }
+            message.set(page.get() == 5 ? tool("updated", next.status).getString() :
+                    mutation ? tool("saved").getString() : "");
+            if (page.get() == 5) return;
+            repaint();
+        }
+
+        UIComponent build() {
+            var tabs = Ui.tabs(page);
+            var select = Ui.select(page);
+            for (int i = 0; i < titles.length; i++) {
+                tabs.tab(i, tool(titles[i]));
+                select.option(tool(titles[i]), i);
+            }
+            return Ui.column(width < 568 ? select.fillWidth() : tabs,
+                    Ui.switcher(redraw).when(true, this::body).when(false, this::body).flex(),
+                    Ui.text(message).wrap().maxLines(2).key("tools.message")).gap(7);
+        }
+
+        UIComponent body() {
+            VStack body = Ui.column().gap(9);
+            if (page.get() >= 3) {
+                if (media.get().isEmpty()) return Ui.column(Ui.heading(tool("owned")),
+                        Ui.text(tool("uploadFirst")).wrap(), button("import", () -> tab.set(Tab.IMPORT))).gap(10);
+                if (page.get() == 5) return organize();
+                body.child(row(Ui.text(tool("image")), choose(media, "owned", () -> {
+                    group.set(""); reload();
+                }).flex()));
+            }
+            if (view == null) {
+                if (request == 0) {
+                    if (page.get() == 2) body.child(button("link", () -> { section.set(1); tab.set(Tab.SETTINGS); }));
+                    body.child(button("retry", this::reload));
+                }
+            } else {
+                switch (page.get()) {
+                    case 0: templates(body); break;
+                    case 1: return layers(body);
+                    case 2: schedule(body); break;
+                    case 3: sharing(body); break;
+                    case 4: refresh(body); break;
+                }
+            }
+            return Ui.scroll(body).key("tools.content");
+        }
+
+        HStack row(UIComponent... children) { return Ui.row(children).align(Alignment.CENTER).gap(6); }
+        ButtonWidget button(String name, Runnable press) {
+            ButtonWidget b = ScreenButton.secondaryButton(tool(name), press).height(21);
+            b.key("tools." + name);
+            return b;
+        }
+        UIComponent primary(String name, Runnable press) {
+            return ScreenButton.confirmButton(tool(name), press).height(22).key("tools." + name);
+        }
+        UIComponent field(String name, Signal<String> value, int limit) {
+            return Ui.column(Ui.text(tool(name)), editorField(value).maxLength(limit).fillWidth().key("tools." + name)).gap(4);
+        }
+        void confirm(Component text, Runnable action) {
+            OverlayHandle[] handle = {null};
+            var card = Ui.card(Ui.column(Ui.heading(tool("confirm")), Ui.text(text).wrap(),
+                    row(ScreenButton.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> handle[0].close()).flex(),
+                        ScreenButton.confirmButton(tool("confirm"), () -> {
+                            handle[0].close(); action.run();
+                        }).key("tools.confirm").flex())).gap(10)).padding(12);
+            card.width(Math.min(320, width - 24));
+            handle[0] = Dialog.show(uiRuntime().overlays(), card);
+        }
+        String label(String id) {
+            if (id.isEmpty()) return tool("choose").getString();
+            if ("blank".equals(id)) return tool("blank").getString();
+            if (id.startsWith("playlist/")) return savedPlaylists.get().stream()
+                    .filter(p -> id.equals("playlist/" + p.id())).map(p -> p.name()).findFirst()
+                    .orElse(tool("missing").getString());
+            try { return slideName(UUID.fromString(id)); }
+            catch (IllegalArgumentException invalid) { return id; }
+        }
+
+        UIComponent choose(Signal<String> id, String kind, Runnable after) {
+            return new com.nstut.simplyscreens.client.ui.ClippedTextButton(
+                    () -> Component.literal(label(id.get())), () -> picker(id, kind, after))
+                    .secondary().height(22).key("tools.choose." + kind);
+        }
+
+        void picker(Signal<String> id, String kind, Runnable after) {
+            Signal<String> query = Signals.of("");
+            OverlayHandle[] handle = {null};
+            var options = new java.util.LinkedHashMap<String, String>();
+            if ("presentation".equals(kind)) {
+                options.put("blank", tool("blank").getString());
+                savedPlaylists.get().forEach(p -> options.put("playlist/" + p.id(), pt("tab").getString() + " · " + p.name()));
+            }
+            if ("layer".equals(kind)) options.put("", tool("noLayer").getString());
+            for (var image : images.get()) {
+                if ("layer".equals(kind) && !publicMedia.contains(image.imageId())) continue;
+                if ("owned".equals(kind) && !owned.contains(image.imageId())) continue;
+                options.put(image.imageId().toString(), image.displayName());
+            }
+            var matches = Signals.computed(() -> options.keySet().stream()
+                    .filter(k -> options.get(k).toLowerCase(Locale.ROOT).contains(query.get().trim().toLowerCase(Locale.ROOT)))
+                    .toList());
+            var choices = Ui.list(matches, k -> {
+                var pick = new com.nstut.simplyscreens.client.ui.ClippedTextButton(() -> Component.literal(options.get(k)), () -> {
+                    handle[0].close(); id.set(k); after.run();
+                }).secondary().height(22).flex();
+                if (k.length() != 36) return (UIComponent) Ui.row(pick);
+                return (UIComponent) row(IconWidget.custom(22, g -> ClientImageManager.renderThumbnail(g, UUID.fromString(k), 22)), pick);
+            }).key(k -> k).itemHeight(26).gap(2).height(Math.max(40, Math.min(180, height - 140)));
+            var dialog = Ui.card(Ui.column(Ui.heading(tool(kind)),
+                    Ui.textField(query).placeholder(tool("search").getString()).maxLength(64).fillWidth(), choices,
+                    ScreenButton.cancelButton(Component.translatable("gui.simplyscreens.cancel"), () -> handle[0].close())).gap(7)).padding(12);
+            dialog.width(Math.min(320, width - 24));
+            handle[0] = Dialog.show(uiRuntime().overlays(), dialog, true, true, matches::close);
+        }
+
+        void templates(VStack body) {
+            Signal<String> name = Signals.of("");
+            body.child(Ui.heading(tool("templates")));
+            body.child(Ui.text(tool("templatesHelp")).wrap());
+            body.child(row(editorField(name).placeholder(tool("name").getString()).maxLength(24).key("tools.name").flex(),
+                    primary("saveNew", () -> {
+                        String chosen = name.get().trim();
+                        if (java.util.Arrays.asList(view.names).contains(chosen))
+                            confirm(tool("replace", chosen), () -> send("overwrite", true, chosen, ""));
+                        else send("save", true, chosen, "");
+                    })));
+            if (view.names.length == 0) { body.child(Ui.text(tool("empty")).wrap()); return; }
+            body.child(Ui.divider());
+            if (!view.layout.isEmpty()) {
+                String chosen = selection;
+                DisplayLayout saved = DisplayToolView.layout(view.layout);
+                String token = view.token;
+                body.child(row(layoutPreview(72, () -> saved), Ui.column(Ui.heading(Component.literal(chosen)),
+                        Ui.text(tool("keeps")).wrap(), primary("apply", () ->
+                            confirm(tool("changeLayout", chosen), () -> send("apply", true, chosen, token)))).gap(6).flex()));
+                body.child(Ui.divider());
+            }
+            for (String entry : view.names) {
+                body.child(row(Ui.text(Component.literal(entry)).marquee().flex(),
+                        button("preview", () -> {
+                            if (request == 0) { selection = entry; send("preview", false, entry, ""); }
+                        }), button("rename", () -> textPlaylistDialog(tool("rename"), entry, tool("nameHelp"), value -> {
+                            if (!value.trim().matches("[A-Za-z0-9_-]{1,24}")) return false;
+                            send("rename", true, entry, value.trim()); return true;
+                        })), button("delete", () -> confirm(tool("deleteTemplate", entry), () -> send("delete", true, entry, "")))));
+            }
+        }
+
+        UIComponent layers(VStack body) {
+            var current = DisplayToolView.layout(view.layout);
+            Signal<String> title = Signals.of(current.title), statusLine = Signals.of(current.status);
+            String[] panel = current.panel.isEmpty() ? new String[]{"none", "101827", "ffffff", "sans"} : current.panel.split(" ");
+            Signal<String> side = Signals.of(panel[0]), bg = Signals.of(panel[1]), fg = Signals.of(panel[2]), font = Signals.of(panel[3]);
+            String[] box = current.overlay.isEmpty() ? new String[]{"", "65", "5", "30", "30", "100"} : current.overlay.split(" ");
+            Signal<String> overlay = Signals.of(box[0]);
+            List<Signal<String>> values = new ArrayList<>();
+            for (int i = 1; i < 6; i++) values.add(Signals.of(box[i]));
+            body.gap(6);
+            body.child(field("title", title, 64));
+            body.child(Ui.tabs(side).tab("none", tool("noPanel")).tab("left", tool("left")).tab("right", tool("right")));
+            java.util.function.Supplier<UIComponent> style = () -> Ui.column(field("status", statusLine, 48),
+                    row(field("background", bg, 6).flex(), field("foreground", fg, 6).flex()),
+                    Ui.tabs(font).tab("sans", tool("sans")).tab("mono", tool("mono"))).gap(6);
+            body.child(Ui.switcher(side).when("none", Ui::column).when("left", style).when("right", style));
+            body.child(Ui.divider());
+            body.child(Ui.heading(tool("layer")));
+            body.child(Ui.text(tool(publicMedia.isEmpty() ? "needPublic" : "layerHelp")).wrap());
+            body.child(row(choose(overlay, "layer", () -> {}).flex(), button("remove", () -> overlay.set(""))));
+            body.child(row(field("x", values.get(0), 3).flex(), field("y", values.get(1), 3).flex(),
+                    field("w", values.get(2), 3).flex(), field("h", values.get(3), 3).flex(),
+                    field("alpha", values.get(4), 3).flex()));
+            return Ui.column(Ui.scroll(body).key("tools.content").flex(), primary("saveLayers", () -> {
+                String spec = "none".equals(side.get()) ? "" : String.join(" ", side.get(), bg.get(), fg.get(), font.get());
+                String layer = overlay.get();
+                if (!layer.isEmpty()) for (Signal<String> v : values) layer += " " + v.get().trim();
+                try {
+                    current.field("panel", spec).withOverlay(layer);
+                    send("layers", true, view.token, title.get(), statusLine.get(), spec, layer);
+                } catch (IllegalArgumentException invalid) { message.set(tool("bounds").getString()); }
+            })).gap(7);
+        }
+
+        String describe(String text) {
+            String result = text.replace("Active ", "Now · ").replace(", next ", "   /   Next · ");
+            for (String word : text.split("[ ,]+")) {
+                if (word.matches("(playlist/)?[0-9a-f-]{36}")) result = result.replace(word, label(word));
+            }
+            return result.replace("slot/", "");
+        }
+
+        UIComponent presentation(String title, Signal<String> value) {
+            return Ui.column(Ui.text(tool(title)), choose(value, "presentation", () -> {}).fillWidth()).gap(4);
+        }
+
+        void schedule(VStack body) {
+            boolean exists = !view.program.isEmpty();
+            String[] fields = exists ? view.program.split(" ") : new String[]{"Daily", "12000", "blank", "blank"};
+            if (mode != 0) body.child(button("back", () -> { mode = 0; repaint(); }));
+            if (!exists || mode == 1) {
+                Signal<String> name = Signals.of(fields[0]), dusk = Signals.of(fields[1]);
+                Signal<String> day = Signals.of(fields[2]), night = Signals.of(fields[3]);
+                body.child(Ui.heading(tool("base")));
+                body.child(Ui.text(tool("baseHelp")).wrap());
+                body.child(row(field("programName", name, 32).flex(), field("dusk", dusk, 5).flex()));
+                body.child(presentation("day", day));
+                body.child(presentation("night", night));
+                body.child(primary("saveProgram", () -> send("program", true,
+                        String.join(" ", "base", name.get().trim(), dusk.get().trim(), day.get(), night.get()))));
+                return;
+            }
+            if (mode == 2) {
+                String[] parts = slot.isEmpty() ? new String[]{"", "1000", "4000", "10", "blank"} : slot.split(",");
+                Signal<String> name = Signals.of(parts[0]), start = Signals.of(parts[1]), end = Signals.of(parts[2]);
+                Signal<String> priority = Signals.of(parts[3]), choice = Signals.of(parts[4]);
+                body.child(Ui.heading(tool(slot.isEmpty() ? "addSlot" : "editSlot")));
+                body.child(Ui.text(tool("slotHelp")).wrap());
+                body.child(slot.isEmpty() ? field("slotName", name, 32) : Ui.text(Component.literal(parts[0])));
+                body.child(row(field("start", start, 5).flex(), field("end", end, 5).flex(), field("priority", priority, 4).flex()));
+                body.child(presentation("presentation", choice));
+                body.child(primary("saveSlot", () -> {
+                    String key = name.get().trim();
+                    if (slot.isEmpty()) for (int i=6; i<fields.length; i++) if (fields[i].startsWith(key + ",")) {
+                        message.set(tool("duplicate").getString()); return;
+                    }
+                    send("program", true, String.join(" ", "slot", key, start.get().trim(),
+                            end.get().trim(), priority.get().trim(), choice.get()));
+                }));
+                return;
+            }
+            if (mode == 3) {
+                Signal<String> duration = Signals.of("30"), choice = Signals.of("blank");
+                body.child(Ui.heading(tool("announce")));
+                body.child(Ui.text(tool("announceHelp")).wrap());
+                body.child(presentation("presentation", choice));
+                body.child(field("seconds", duration, 4));
+                body.child(primary("startNow", () -> {
+                    try {
+                        int seconds = Integer.parseInt(duration.get().trim());
+                        if (seconds < 1 || seconds > 3600) throw new NumberFormatException();
+                        send("program", true, "announce " + seconds * 20 + " " + choice.get());
+                    } catch (NumberFormatException bad) { message.set(tool("announceHelp").getString()); }
+                }));
+                return;
+            }
+            body.child(row(Ui.heading(Component.literal(fields[0])).flex(), button("update", this::reload)));
+            body.child(Ui.text(Component.literal(describe(view.status))).wrap());
+            body.child(row(Ui.text(tool("fallback", label(fields[2]), label(fields[3]), fields[1])).wrap().flex(),
+                    button("edit", () -> { mode = 1; repaint(); })));
+            body.child(Ui.divider());
+            body.child(row(Ui.heading(tool("slots")).flex(), primary("addSlot", () -> { slot = ""; mode = 2; repaint(); })));
+            if (fields.length == 6) body.child(Ui.text(tool("slotHelp")).wrap());
+            for (int i=6; i<fields.length; i++) {
+                String raw = fields[i];
+                String[] s = raw.split(",");
+                body.child(row(Ui.column(Ui.text(Component.literal(s[0] + " · " + label(s[4]))).marquee(),
+                        Ui.text(tool("timing", s[1], s[2], s[3])).wrap()).gap(4).flex(),
+                        button("edit", () -> { slot = raw; mode = 2; repaint(); }),
+                        button("remove", () -> confirm(tool("dropSlot", s[0]), () -> send("program", true, "remove " + s[0])))));
+            }
+            body.child(Ui.divider());
+            body.child(row(button("announce", () -> { mode = 3; repaint(); }),
+                    button("stop", () -> confirm(tool("stopHelp"), () -> send("program", true, "off")))));
+        }
+
+        String playerLabel(String id) {
+            if (id.startsWith("@")) return id;
+            for (String player : view.players) if (player.startsWith(id + " ")) return player.substring(37);
+            return playerName(UUID.fromString(id));
+        }
+
+        UIComponent playerInput(String action) {
+            Signal<String> value = Signals.of("");
+            var input = editorField(value).placeholder(tool("player").getString()).maxLength(36).key("tools.player").flex();
+            var line = row(input);
+            if (view.players.length > 0) {
+                var select = Ui.select(value);
+                select.option(tool("online"), "");
+                for (String player : view.players) {
+                    String name = player.substring(37);
+                    select.option(name, name);
+                }
+                line.child(select.width(width < 420 ? 70 : 108).key("tools.online"));
+            }
+            line.child(primary("add", () -> library(action, value.get().trim(), "")));
+            return line;
+        }
+
+        void sharing(VStack body) {
+            if (mode == 1) {
+                body.child(button("back", () -> { mode = 0; repaint(); }));
+                body.child(Ui.heading(tool("groups")));
+                body.child(Ui.text(tool("groupHelp")).wrap());
+                Signal<String> name = Signals.of("");
+                body.child(row(editorField(name).placeholder(tool("groupName").getString()).maxLength(24).flex().key("tools.groupName"),
+                        button("open", () -> selectGroup(name.get().trim()))));
+                if (view.names.length > 0) {
+                    var list = Ui.select(group);
+                    for (String entry : view.names) list.option(entry, entry);
+                    body.child(list.onChange(this::selectGroup).fillWidth().key("tools.groups"));
+                }
+                if (!group.get().isEmpty()) {
+                    body.child(Ui.divider());
+                    body.child(Ui.heading(Component.literal(group.get())));
+                    body.child(playerInput("add"));
+                    for (String id : view.members) body.child(row(Ui.text(Component.literal(playerLabel(id))).marquee().flex(),
+                            button("remove", () -> confirm(tool("removeMember", playerLabel(id), group.get()),
+                                    () -> library("remove", id, "")))));
+                    if (view.members.length > 0 && !view.shared && !java.util.Arrays.asList(view.grants).contains("@"+group.get()))
+                        body.child(primary("shareGroup", () -> library("share", "@" + group.get(), "")));
+                }
+                return;
+            }
+            body.child(row(Ui.heading(tool(view.shared ? "public" : view.grants.length == 0 ? "private" : "shared")).flex(),
+                    button("groups", () -> { mode = 1; repaint(); })));
+            body.child(Ui.text(tool("sharingHelp")).wrap());
+            if (!view.shared) {
+                body.child(playerInput("share"));
+                for (String entry : view.grants) {
+                    var line = row(Ui.text(Component.literal(playerLabel(entry))).marquee().flex());
+                    if (entry.startsWith("@")) line.child(button("members", () -> selectGroup(entry.substring(1))));
+                    line.child(button("revoke", () -> library("revoke", entry, "")));
+                    body.child(line);
+                }
+                var available = java.util.Arrays.stream(view.names)
+                        .filter(g -> !java.util.Arrays.asList(view.grants).contains("@" + g)).toList();
+                if (!available.isEmpty()) {
+                    Signal<String> selected = Signals.of(available.get(0));
+                    var list = Ui.select(selected);
+                    for (String entry : available) list.option(entry, entry);
+                    body.child(row(list.flex(), button("shareGroup", () -> library("share", "@" + selected.get(), ""))));
+                }
+            }
+            body.child(Ui.divider());
+            var visibility = row();
+            if (!view.shared) visibility.child(button("makePublic", () -> confirm(tool("publicHelp"), () -> library("share", "public", ""))));
+            if (view.shared || view.grants.length > 0) visibility.child(button("makePrivate", () ->
+                    confirm(tool("privateHelp"), () -> library("share", "private", ""))));
+            body.child(visibility);
+        }
+
+        void selectGroup(String name) {
+            if (!name.matches("[a-zA-Z0-9_-]{1,24}")) { message.set(tool("nameHelp").getString()); return; }
+            if (request != 0) return;
+            mode = 1;
+            group.set(name);
+            library("", "", "");
+        }
+
+        UIComponent organize() {
+            Signal<String> field = Signals.of("category"), value = Signals.of("");
+            var selected = new java.util.LinkedHashMap<UUID, Signal<Boolean>>();
+            var items = images.get().stream().filter(i -> owned.contains(i.imageId())).toList();
+            for (var item : items) selected.put(item.imageId(), Signals.of(item.imageId().toString().equals(media.get())));
+            var list = Ui.list(Signals.of(items), item -> {
+                UUID id = item.imageId();
+                return (UIComponent) row(IconWidget.custom(22, g -> ClientImageManager.renderThumbnail(g, id, 22)),
+                        Ui.text(Component.literal(slideName(id))).marquee().flex(), Ui.toggle(selected.get(id)));
+            }).key(item -> item.imageId().toString()).itemHeight(26).gap(3);
+            var input = editorField(value).maxLength(64).placeholder(tool("batchValue").getString()).key("tools.batchValue");
+            var form = Ui.column().gap(height < 300 ? 4 : 8);
+            if (height < 300) {
+                form.child(row(Ui.select(field).option(tool("category"), "category").option(tool("tags"), "tags").width(80),
+                        input.flex()));
+            } else {
+                form.child(Ui.tabs(field).tab("category", tool("category")).tab("tags", tool("tags")));
+                form.child(input.fillWidth());
+                form.child(Ui.text(tool("batchHelp")).wrap());
+            }
+            return form.child(list.flex()).child(primary("review", () -> {
+                        var ids = new ArrayList<String>();
+                        selected.forEach((id, on) -> { if (on.get()) ids.add(id.toString()); });
+                        String text = value.get().trim(), key = field.get();
+                        if (ids.isEmpty() || ids.size() > 16 || text.isEmpty()) {
+                            message.set(tool("batchHelp").getString()); return;
+                        }
+                        confirm(tool("batchConfirm", tool(key), text, ids.size()),
+                                () -> send("organize", true, key, text, String.join(",", ids)));
+                    }));
+        }
+
+        void refresh(VStack body) {
+            if (!view.still) { body.child(Ui.text(tool("stillOnly")).wrap()); return; }
+            boolean on = !view.url.isEmpty();
+            Signal<String> url = Signals.of(view.url), seconds = Signals.of(on ? view.interval : "900");
+            body.child(Ui.heading(tool(view.failed ? "retrying" : on ? "enabled" : "disabled")));
+            body.child(Ui.text(tool("refreshHelp")).wrap());
+            body.child(field("url", url, 1024));
+            body.child(field("interval", seconds, 5));
+            body.child(Ui.text(tool("intervalHelp")).wrap());
+            var actions = row(primary("saveSource", () -> {
+                try {
+                    String address = url.get().trim();
+                    com.nstut.simplyscreens.helpers.PublicRefresh.validate(address);
+                    int every = Integer.parseInt(seconds.get().trim());
+                    if (every < 300 || every > 86400) throw new IllegalArgumentException();
+                    library("on", Integer.toString(every), address);
+                } catch (IllegalArgumentException invalid) { message.set(tool("source").getString()); }
+            }));
+            if (on) actions.child(button("disable", () -> library("off", "", "")));
+            body.child(actions);
+        }
+    }
+
     private UIComponent buildSettings() {
         return Ui.column(Ui.tabs(section).tab(0, setting("display")).tab(1, setting("linking"))
                         .tab(2, accessText("title")).tab(3, setting("personal")).key("settings.sections"),
@@ -997,53 +1531,72 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (displayScroll != null) displayScroll.scrollTo(open ? Integer.MAX_VALUE : 0);
     }
 
-    private UIComponent buildDisplay() {
-        int size = width >= 560 ? 96 : width < 380 ? 54 : 68;
-        UIComponent preview = Ui.column(Ui.text(() -> setting(displayedImageId.get() == null ? "empty" : "preview")),
-                IconWidget.custom(size, graphics -> {
+    private UIComponent layoutPreview(int size, java.util.function.Supplier<DisplayLayout> layout) {
+        return IconWidget.custom(size, graphics -> {
                     var client = Minecraft.getInstance();
                     graphics.fill(0, 0, size, size, 0xff111114);
                     if (client == null || client.level == null || displayedImageId.get() == null) return;
                     if (!(client.level.getBlockEntity(blockEntityPos) instanceof ScreenBlockEntity screen)) return;
                     var anchor = screen.getAnchorEntity();
                     if (anchor == null) return;
-                    UUID id = ClientImageManager.display(displayedImageId.get(), draft, anchor.getScreenWidth(),
+                    UUID id = ClientImageManager.display(displayedImageId.get(), layout.get(), anchor.getScreenWidth(),
                             anchor.getScreenHeight(), client.level.getGameTime(), 0, anchor.playback(), anchor.getBlockPos().asLong());
                     if (id != null) ClientImageManager.renderThumbnail(graphics, id, size);
-                }), Ui.text(() -> setting(saveState.get())).wrap()
-        ).gap(5).align(Alignment.CENTER).width(size);
+                });
+    }
+
+    private UIComponent buildDisplay() {
+        int size = width >= 580 && height >= 340 ? 116 : width >= 490 ? 84 : width < 380 ? 48 : 64;
+        UIComponent preview = Ui.column(Ui.heading(setting("preview")), layoutPreview(size, () -> draft),
+                Ui.text(() -> setting(displayedImageId.get() == null ? "empty" : saveState.get())).wrap()
+        ).gap(7).align(Alignment.CENTER).width(size);
         UIComponent controls = Ui.switcher(editable).when(true, this::buildFormat)
                 .when(false, () -> Ui.text(setting("readonly")).wrap());
         displayScroll = Ui.scroll(Ui.column(controls));
-        return Ui.row(preview, displayScroll.key("settings.content").flex()).gap(10);
+        return Ui.row(preview, Ui.divider().width(1).fillHeight(),
+                Ui.column(displayScroll.key("settings.content").flex(),
+                    Ui.switcher(editable).when(false, Ui::column).when(true, this::displayFooter)).gap(7).flex()
+        ).gap(width < 440 ? 6 : 10);
+    }
+
+    private UIComponent displayFooter() {
+        return Ui.column(Ui.divider(),
+                Ui.row(Ui.switcher(movable).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(
+                                () -> setting(position.get() ? "center_hide" : "position"), () -> expand(position))
+                                .height(20).key("settings.position")),
+                        ScreenButton.secondaryButton(() -> setting(advanced.get() ? "hide" : "advanced"),
+                                () -> expand(advanced)).height(20).key("settings.advanced"),
+                        ScreenButton.secondaryButton(setting("defaults"), () -> {
+                            loadDraft(draft.format(DisplayLayout.DEFAULT.spec).field("caption", ""));
+                            changed();
+                        }).height(20).key("settings.defaults")).gap(6)
+        ).gap(6);
     }
 
     private UIComponent buildFormat() {
         return Ui.column(
-                Ui.tabs(fit).tab("contain", setting("fit")).tab("cover", setting("fill"))
+                Ui.heading(tool("fit")),
+                Ui.column(Ui.tabs(fit).tab("contain", setting("fit")).tab("cover", setting("fill"))
                         .tab("stretch", setting("stretch")).key("settings.fit"),
-                Ui.text(() -> setting(fit.get() + "_help")).wrap(),
-                Ui.text(setting("orientation")).wrap(),
+                Ui.text(() -> setting(fit.get() + "_help")).wrap()).gap(4),
+                Ui.divider(),
+                Ui.heading(setting("orientation")),
                 Ui.tabs(rotation).tab("0", setting("turn0")).tab("1", setting("turn1"))
                         .tab("2", setting("turn2")).tab("3", setting("turn3")).key("settings.rotation"),
                 Ui.row(Ui.text(setting("mirror_x")).flex(), Ui.toggle(mirrorX).key("settings.mirror_x")).align(Alignment.CENTER),
                 Ui.row(Ui.text(setting("mirror_y")).flex(), Ui.toggle(mirrorY).key("settings.mirror_y")).align(Alignment.CENTER),
+                Ui.divider(),
+                Ui.heading(tool("appearance")),
                 slider("brightness", brightness, 0, 100, 100),
                 slider("opacity", opacity, 0, 100, 100),
                 slider("zoom", zoom, 100, 400, 100),
+                Ui.divider(),
                 Ui.row(Ui.text(setting("freeze")).flex(), Ui.toggle(freeze).key("settings.freeze")).align(Alignment.CENTER),
                 Ui.row(Ui.text(setting("caption")).width(65),
                         editorField(caption).placeholder(setting("placeholder").getString()).maxLength(96).flex()
                                 .key("settings.caption")).gap(5).align(Alignment.CENTER),
-                Ui.row(Ui.switcher(movable).when(false, Ui::column).when(true, () -> ScreenButton.secondaryButton(
-                                () -> setting(position.get() ? "center_hide" : "position"), () -> expand(position))
-                                .small().key("settings.position")),
-                        ScreenButton.secondaryButton(() -> setting(advanced.get() ? "hide" : "advanced"),
-                                () -> expand(advanced)).small().key("settings.advanced"),
-                        ScreenButton.secondaryButton(setting("defaults"), () -> {
-                            loadDraft(draft.format(DisplayLayout.DEFAULT.spec).field("caption", ""));
-                            changed();
-                        }).small().key("settings.defaults")).gap(6),
+                Ui.row(tools.button("layers", () -> tools.open(1, null)).flex(),
+                        tools.button("templates", () -> tools.open(0, null)).flex()).gap(6),
                 Ui.switcher(movable).when(false, Ui::column).when(true, () -> Ui.switcher(position).when(false, Ui::column).when(true, () -> Ui.column(
                         slider("horizontal", horizontal, 0, 100, 50),
                         slider("vertical", vertical, 0, 100, 50)).gap(4))),
@@ -1060,7 +1613,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                                 }).small()).gap(4),
                         Ui.text(() -> Minecraft.getInstance() == null ? Component.empty()
                                 : Component.literal(ClientImageManager.diagnostics(displayedImageId.get()))).wrap()).gap(5))
-        ).gap(3);
+        ).gap(height < 300 ? 6 : 8);
     }
 
     private UIComponent buildImport() {
@@ -1346,22 +1899,26 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         }
     }
 
+    private final java.util.Set<UUID> publicMedia = new java.util.HashSet<>();
     private final java.util.Set<UUID> owned = new java.util.HashSet<>();
     public void updateImageList(List<ImageMetadata> metadata) {
         owned.clear();
+        publicMedia.clear();
         List<ImageEntry> next = new ArrayList<>();
         if (metadata != null) {
             for (ImageMetadata image : metadata) {
                 try {
                     UUID id = UUID.fromString(image.getId());
+                    if (image.readable(null)) publicMedia.add(id);
                     if (image.getOwnerUUID() != null && Minecraft.getInstance() != null && Minecraft.getInstance().player != null
                             && image.getOwnerUUID().equals(Minecraft.getInstance().player.getUUID().toString())) owned.add(id);
-                    next.add(new ImageEntry(("ssv".equals(image.getExtension()) ? "MP4  ·  " : "") + image.description(), id));
+                    next.add(new ImageEntry(("ssv".equals(image.getExtension()) ? "MP4  ·  " : "") + image.description(), id, image));
                 } catch (IllegalArgumentException ignored) {
                 }
             }
         }
         images.set(List.copyOf(next));
+        if (tab.get() == Tab.TOOLS && tools.page.get() >= 3 && !tools.owns(tools.media.get())) tools.reload();
         UUID selected = selectedImageId.get();
         boolean selectionExists = selected != null && next.stream().anyMatch(image -> image.imageId().equals(selected));
         if (!selectionExists) {
@@ -1399,6 +1956,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     public void removed() {
         saveDraft();
         settingsOpen.close();
+        toolSubscription.close();
         movable.close();
         connected.close();
         displaySubscription.close();

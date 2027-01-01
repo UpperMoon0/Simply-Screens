@@ -81,6 +81,15 @@ public final class RefreshRuntime {
         return false;
     }
 
+    static void describe(UUID owner, UUID image, DisplayToolView view) {
+        Source source = sources.get(image);
+        if (source != null && source.owner.equals(owner)) {
+            view.url = source.address;
+            view.interval = Integer.toString(source.seconds);
+            view.failed = source.failures > 0;
+        }
+    }
+
     static String health() {
         return "sources=" + sources.size() + " failed=" + sources.values().stream().filter(s -> s.failures > 0).count();
     }

@@ -52,6 +52,11 @@ public final class PresentationClock {
         return choice;
     }
 
+    public String program(UUID owner, String key) {
+        String value = entries.getProperty(key, "");
+        return value.startsWith(owner + " ") ? value.substring(37) : "";
+    }
+
     public String status(String key, UUID owner, long dayTime, long gameTime) {
         String value = entries.getProperty(key);
         if (value == null || !value.startsWith(owner + " ")) return "No program";
@@ -81,7 +86,8 @@ public final class PresentationClock {
 
     public void configure(String key, UUID owner, String args, long gameTime) throws IOException {
         String previous = entries.getProperty(key);
-        String[] words = args.split(" +");
+        boolean keepSlots = args.startsWith("base ") && args.split(" +").length == 5;
+        String[] words = (keepSlots ? args.substring(5) : args).split(" +");
         String next;
         if ("off".equals(args)) next = null;
         else if (words.length == 3 && "announce".equals(words[0])) {
@@ -109,7 +115,11 @@ public final class PresentationClock {
             if (words.length != 4 || !words[0].matches("[A-Za-z0-9_-]{1,32}")) throw new IllegalArgumentException();
             int dusk = Integer.parseInt(words[1]);
             if (dusk < 1 || dusk >= 24000 || (previous == null && entries.size() >= 256)) throw new IllegalArgumentException();
-            next = owner + " " + words[0] + " " + dusk + " " + media(words[2]) + " " + media(words[3]) + " 0 blank";
+            next = owner + " " + words[0] + " " + dusk + " " + media(words[2]) + " " + media(words[3]) + " ";
+            if (keepSlots && previous != null && previous.startsWith(owner + " ")) {
+                String[] fields = previous.split(" ");
+                next += String.join(" ", Arrays.copyOfRange(fields, 5, fields.length));
+            } else next += "0 blank";
         }
         Properties updated = new Properties();
         updated.putAll(entries);

@@ -134,10 +134,8 @@ public final class ScreenCommands {
                 return success(ctx, "Template saved");
             }
             var layout = library.template(owner, args[1]);
-            String fingerprint = owner + "/" + tile.getDisplayId() + "/" + args[1] + "/" + current.cacheKey()
-                    + "/" + layout.cacheKey();
-            String confirmation = UUID.nameUUIDFromBytes(fingerprint.getBytes(java.nio.charset.StandardCharsets.UTF_8))
-                    .toString().substring(0, 8);
+            String confirmation = com.nstut.simplyscreens.helpers.DisplayToolView.confirmation(
+                    owner, tile.getDisplayId(), args[1], current, layout);
             if ("preview".equals(args[0])) {
                 success(ctx, "Layout " + layout.spec + ", title " + layout.title + ", caption " + layout.caption
                         + ", panel " + layout.panel + ", status " + layout.status + ", overlay " + layout.overlay);

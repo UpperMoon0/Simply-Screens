@@ -48,20 +48,25 @@ public final class DisplayLibrary {
         records = copy;
     }
 
+    public String[] names(UUID owner, boolean groups) {
+        String prefix = owner + (groups ? "/group/" : "/layout/");
+        return records.stringPropertyNames().stream().filter(k -> k.startsWith(prefix))
+                .map(k -> k.substring(prefix.length())).sorted().toArray(String[]::new);
+    }
+
+    public String[] members(UUID owner, String group) {
+        return values(records.getProperty(owner + "/group/" + name(group))).toArray(new String[0]);
+    }
+
     public String templates(UUID owner) {
-        String prefix = owner + "/layout/";
-        SortedSet<String> names = new TreeSet<>();
-        for (String key : records.stringPropertyNames())
-            if (key.startsWith(prefix)) names.add(key.substring(prefix.length()));
-        return names.isEmpty() ? "No templates" : String.join(", ", names);
+        String[] names = names(owner, false);
+        return names.length == 0 ? "No templates" : String.join(", ", names);
     }
 
     public DisplayLayout template(UUID owner, String key) {
         String value = records.getProperty(owner + "/layout/" + name(key));
         if (value == null) throw new IllegalArgumentException();
-        String[] f = value.split("\n", -1);
-        if (f.length != 6) throw new IllegalArgumentException();
-        return new DisplayLayout(f[0], f[2], f[1]).field("panel", f[3]).field("status", f[4]).withOverlay(f[5]);
+        return DisplayToolView.layout(value);
     }
 
     public void save(UUID owner, String key, DisplayLayout layout, boolean replace) throws IOException {

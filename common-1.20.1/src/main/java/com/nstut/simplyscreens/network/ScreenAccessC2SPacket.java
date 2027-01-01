@@ -27,7 +27,7 @@ public final class ScreenAccessC2SPacket {
         key = buf.readUtf(128);
         revision = buf.readLong();
         action = buf.readUtf(128);
-        value = buf.readUtf(128);
+        value = buf.readUtf(action.startsWith("TOOLS/") ? 2048 : 128);
         requestId = buf.readLong();
     }
     public void write(FriendlyByteBuf buf) {
@@ -35,7 +35,7 @@ public final class ScreenAccessC2SPacket {
         buf.writeUtf(key, 128);
         buf.writeLong(revision);
         buf.writeUtf(action, 128);
-        buf.writeUtf(value, 128);
+        buf.writeUtf(value, action.startsWith("TOOLS/") ? 2048 : 128);
         buf.writeLong(requestId);
     }
     public void handle(Supplier<NetworkManager.PacketContext> context) { context.get().queue(() -> { com.nstut.simplyscreens.helpers.ScreenAccessService.access((net.minecraft.server.level.ServerPlayer) context.get().getPlayer(), this); }); }
