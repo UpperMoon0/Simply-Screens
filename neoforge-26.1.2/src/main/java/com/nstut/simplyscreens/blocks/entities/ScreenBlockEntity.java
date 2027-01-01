@@ -163,6 +163,7 @@ public class ScreenBlockEntity extends BlockEntity {
     private String screenId = ""; // User-defined ID for linking multiple screens to the same image
     private BlockPos anchorPos;
     private BlockPos relocatedFrom;
+    private String savedAnchorDimension = "";
     private int screenWidth = 1;
     private int screenHeight = 1;
     private boolean maintainAspectRatio = true;
@@ -250,28 +251,41 @@ public class ScreenBlockEntity extends BlockEntity {
 
     public static final int MAX_SCREEN_DIMENSION = 64;
 
+    private void reconcileRelocation() {
+        if (isAnchor() && level instanceof ServerLevel serverLevel) {
+            String dimension = ScreenRegistry.getDimensionId(level);
+            boolean acrossWorlds = savedAnchorDimension != null && !savedAnchorDimension.isEmpty() && !savedAnchorDimension.equals(dimension);
+            if (acrossWorlds && relocatedFrom == null) relocatedFrom = worldPosition;
+            if (relocatedFrom != null) {
+                String oldKey = (acrossWorlds ? savedAnchorDimension : dimension) + "/" +
+                        com.nstut.simplyscreens.ScreenRegistryHelper.formatPos(relocatedFrom.getX(), relocatedFrom.getY(), relocatedFrom.getZ());
+                var oldChunk = acrossWorlds ? null : serverLevel.getChunkSource().getChunkNow(relocatedFrom.getX() >> 4, relocatedFrom.getZ() >> 4);
+                // Never load a source chunk. A registered but unverifiable source might still be live.
+                if (acrossWorlds || oldChunk == null && displayId.equals(ScreenRegistry.networks().displayAt(oldKey))) {
+                    forkDisplayIdentity(this);
+                    needsIdentityFork = false;
+                } else if (oldChunk != null) {
+                    if (oldChunk.getBlockEntity(relocatedFrom) instanceof ScreenBlockEntity original
+                            && original != this && !original.isRemoved() && original.isAnchor() && displayId.equals(original.displayId)) {
+                        forkDisplayIdentity(original);
+                        needsIdentityFork = false;
+                    } else if (oldChunk.getBlockEntity(relocatedFrom) == null && oldChunk.getBlockState(relocatedFrom).isAir()) {
+                        ScreenRegistry.networks().forgetAnchor(oldKey, displayId);
+                    }
+                }
+                ScreenRegistry.registerDisplayAnchor(anchorIdentityKey(worldPosition), displayId);
+                relocatedFrom = null;
+            }
+            savedAnchorDimension = dimension;
+        }
+    }
+
     void reconcileAfterLoad() {
         if (level == null || level.isClientSide() || isRemoved()) return;
         if (layout != null && layout.overlayId != null && !publicLayer(layout.overlayId))
             revokeOverlay(layout.overlayId);
         restoreDisplayState();
-        if (relocatedFrom != null && isAnchor() && level instanceof ServerLevel serverLevel) {
-            // Keep the new address even if the previous chunk is unavailable.
-            String oldKey = anchorIdentityKey(relocatedFrom);
-            if (displayId.equals(ScreenRegistry.networks().displayAt(oldKey))) {
-                var oldChunk = serverLevel.getChunkSource().getChunkNow(relocatedFrom.getX() >> 4, relocatedFrom.getZ() >> 4);
-                // A live matching anchor at the old position distinguishes a copy from a move.
-                if (oldChunk != null && oldChunk.getBlockEntity(relocatedFrom) instanceof ScreenBlockEntity original
-                        && original != this && !original.isRemoved() && original.isAnchor() && displayId.equals(original.displayId)) {
-                    forkDisplayIdentity(original);
-                    needsIdentityFork = false;
-                }
-                ScreenRegistry.registerDisplayAnchor(anchorIdentityKey(worldPosition), displayId);
-                if (oldChunk != null && oldChunk.getBlockEntity(relocatedFrom) == null && oldChunk.getBlockState(relocatedFrom).isAir())
-                    ScreenRegistry.networks().forgetAnchor(oldKey, displayId);
-            }
-            relocatedFrom = null;
-        }
+        reconcileRelocation();
         com.nstut.simplyscreens.helpers.ScreenAccessService.state(this);
         if (isAnchor()) {
             var authoritative = ScreenRegistry.networks().snapshot(accessKey());
@@ -405,6 +419,7 @@ public class ScreenBlockEntity extends BlockEntity {
         tag.putInt("screenHeight", screenHeight);
 
         if (anchorPos != null) {
+            if (level != null) tag.putString("anchorDimension", ScreenRegistry.getDimensionId(level));
             tag.putInt("anchorX", anchorPos.getX());
             tag.putInt("anchorY", anchorPos.getY());
             tag.putInt("anchorZ", anchorPos.getZ());
@@ -432,6 +447,7 @@ public class ScreenBlockEntity extends BlockEntity {
         screenHeight = Math.max(1, Math.min(64, tag.getIntOr("screenHeight", 1)));
 
         relocatedFrom = null;
+        savedAnchorDimension = tag.getStringOr("anchorDimension", "");
         if (tag.getInt("anchorDX").isPresent() && tag.getInt("anchorDY").isPresent() && tag.getInt("anchorDZ").isPresent()) {
             int dx = tag.getIntOr("anchorDX", 0), dy = tag.getIntOr("anchorDY", 0), dz = tag.getIntOr("anchorDZ", 0);
             anchorPos = dx >= -63 && dx <= 63 && dy >= -63 && dy <= 63 && dz >= -63 && dz <= 63

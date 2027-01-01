@@ -130,8 +130,7 @@ public final class ScreenCommands {
     }
 
     private static int template(CommandContext<CommandSourceStack> ctx) {
-        ServerPlayer player = ctx.getSource().getPlayer();
-        if (player == null) return 0;
+        if (!(ctx.getSource().getEntity() instanceof ServerPlayer player)) return 0;
         String[] args = StringArgumentType.getString(ctx, "template").trim().split(" +");
         UUID owner = player.getUUID();
         try {

@@ -289,6 +289,29 @@ class ScreenAccessServiceTest {
         doNothing().when(screen).setChanged();
         return screen;
     }
+    @Test void unloadedSourceAndCrossDimensionCopiesGetIndependentIdentities() throws Exception {
+        var reconcile = ScreenBlockEntity.class.getDeclaredMethod("reconcileRelocation");
+        reconcile.setAccessible(true);
+        var origin = ScreenBlockEntity.class.getDeclaredField("relocatedFrom");
+        origin.setAccessible(true);
+        var dimension = ScreenBlockEntity.class.getDeclaredField("savedAnchorDimension");
+        dimension.setAccessible(true);
+        String sourceKey = ScreenRegistry.getDimensionId(level) + "/" +
+                com.nstut.simplyscreens.ScreenRegistryHelper.formatPos(pos.getX(), pos.getY(), pos.getZ());
+        ScreenRegistry.registerDisplayAnchor(sourceKey, display);
+        ScreenBlockEntity pasted = persistedTile(pos.offset(64, 0, 0), pos.offset(64, 0, 0));
+        origin.set(pasted, pos);
+        reconcile.invoke(pasted);
+        assertNotEquals(display, pasted.getDisplayId());
+        assertEquals(display, ScreenRegistry.networks().displayAt(sourceKey));
+        assertEquals("", pasted.getScreenId());
+        ScreenBlockEntity cross = persistedTile(pos.offset(96, 0, 0), pos.offset(96, 0, 0));
+        dimension.set(cross, "minecraft:the_nether");
+        reconcile.invoke(cross);
+        assertNotEquals(display, cross.getDisplayId());
+        assertNotEquals(pasted.getDisplayId(), cross.getDisplayId());
+    }
+
     @Test void pastedThreeByTwoRequeuesExistingTilesAndRebasesAnchorOffsets() throws Exception {
         var load = ScreenBlockEntity.class.getDeclaredMethod("readPersistentData", net.minecraft.nbt.CompoundTag.class);
         load.setAccessible(true);

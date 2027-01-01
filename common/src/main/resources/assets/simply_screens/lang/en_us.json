@@ -135,6 +135,8 @@
   "gui.simplyscreens.tools.disable": "Turn off",
   "gui.simplyscreens.tools.denied": "You cannot perform this action here. Check Settings → Access and the selected target.",
   "gui.simplyscreens.tools.badLayer": "Select a public overlay or remove the layer. Wait briefly between edits.",
+  "gui.simplyscreens.tools.pausedPolicy": "Periodic refresh is paused. The server has restricted URL imports. You can still disable this source.",
+  "gui.simplyscreens.tools.noUrlPolicy": "The server has restricted URL imports. Check again after an admin changes your access.",
   "gui.simplyscreens.tools.scheduleChanged": "The schedule changed. Review the latest version and try again.",
   "gui.simplyscreens.tools.badSchedule": "Check the name, start and end ticks, priority and media.",
   "gui.simplyscreens.tools.badPlayer": "Use a known player name or a valid UUID.",

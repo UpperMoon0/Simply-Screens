@@ -120,7 +120,10 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         super.tick();
         tools.tick();
         permissions.tick();
-        importMask.set(importPermissions());
+        int permissionsNow = importPermissions();
+        boolean urlChanged = ((permissionsNow ^ importMask.get()) & 2) != 0;
+        importMask.set(permissionsNow);
+        if (urlChanged && tools.active() && tools.page.get() == 4) tools.repaint();
         ButtonWidget importButton = navigationButtons.get(Tab.IMPORT);
         if (importButton != null) importButton.enabled(canImportMedia());
         if (pendingLinkRequest != 0 && --linkTimeout <= 0) {
@@ -1238,6 +1241,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         }
 
         void library(String action, String value, String url) {
+            if (page.get() == 4 && ("on".equals(action) || "now".equals(action))
+                    && ClientServerConfig.disableUrlDownload()) { repaint(); return; }
             send(page.get() == 6 ? "groups" : page.get() == 3 ? "access" : "refresh", !action.isEmpty(),
                     media.get(), action, value, url, page.get() == 6 ? group.get() : "");
         }
@@ -1769,6 +1774,12 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         void refresh(VStack body) {
             if (!view.still) { body.child(Ui.text(tool("stillOnly")).wrap()); return; }
             boolean on = !view.url.isEmpty();
+            if ((importMask.get() & 2) == 0) {
+                body.child(Ui.text(tool(on ? "pausedPolicy" : "noUrlPolicy")).wrap());
+                body.child(button("checkStatus", this::reload));
+                if (on) body.child(button("disable", () -> library("off", "", "")));
+                return;
+            }
             Signal<String> url = Signals.of(view.url), seconds = Signals.of(on ? view.interval : "900");
             body.child(Ui.heading(tool(view.failed ? "retrying" : on ? "enabled" : "disabled")));
             body.child(Ui.text(tool("refreshHelp")).wrap());

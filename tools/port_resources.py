@@ -52,7 +52,7 @@ def generate(version,loader,output):
                 name=name.replace('/recipe/', '/recipes/').replace('/loot_table/', '/loot_tables/').replace('/tags/block/', '/tags/blocks/')
             target=output/name;target.parent.mkdir(parents=True,exist_ok=True)
             if source.suffix!='.json':shutil.copyfile(source,target);continue
-            data=json.loads(source.read_text())
+            data=json.loads(source.read_text(encoding="utf-8"))
             if legacy and '/blockstates/' in name and 'variants' in data:
                 data['variants']=legacy_variant_keys(data['variants'])
             if version=='1.16.5' and '/patchouli_books/' in name:

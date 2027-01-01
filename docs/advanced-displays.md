@@ -169,3 +169,7 @@ Use physical UUIDs for these operations. Copy takes formatting and text from a l
 Settings > Display > Advanced shows the local image state, texture count, cache size and queued reads. DECODE_FAILED means the client could not decode the cached asset. Check that the original image meets the dimension and format limits before reimporting it.
 
 Batches accept up to 16 comma-separated IDs without spaces. Each target commits independently and reports success or rejection. Use the normal commands for IDs containing spaces. Classic Forge 1.12 has a separate command adapter. Use this page as a guide when Patchouli is unavailable.
+
+### Copies and moves
+
+A pasted anchor gets an independent identity if the original is still present. A cross-dimension paste or a move from a registered, unloaded source also gets a separate identity so editing the new wall cannot change an unseen original. The server does not load the source chunk. To retain the existing link during a move, keep the original chunk loaded and remove the original before placing the moved display.
