@@ -6,6 +6,10 @@ The client interface requires **OpenUI MC** on clients, with a compatible build 
 
 [![CurseForge downloads](https://cf.way2muchnoise.eu/1188741.svg)](https://www.curseforge.com/minecraft/mc-mods/simply-screens)
 
+![A four-by-four screen displays a mountain lake between lanterns at Summit Lodge](docs/assets/showcase/summit-lodge.png)
+
+*Sixteen screen blocks form one continuous picture at Summit Lodge.*
+
 ## Local MP4 clips
 
 Choose **Gallery → + → From computer** and select an MP4. If needed, choose **Install FFmpeg** when prompted. The game verifies the download and continues with your clip. You can also use the optional offline companion. Viewers and dedicated servers only need compatible mod builds. Clips play on the screen and loop muted by default. The gallery footer has a timeline, playback controls and personal volume. Audio follows the screen in 3D and respects Minecraft’s Master and Jukebox/Note Blocks sliders. Use [the video guide](docs/local-mp4.md) for limits and troubleshooting.
@@ -86,6 +90,22 @@ Patchouli is optional. Install the matching loader/version on the server and cli
 3. Right-click any block in the screen to open the management GUI.
 4. Upload an image, download from a URL, or choose a saved image from the list.
 5. (Optional) Set a **Screen ID** to link screens together.
+
+Open **Settings → Display** to preview how the picture fits your wall. **Fit** keeps the entire image visible. **Fill** crops the edges to cover the wall. **Stretch** changes the proportions to match the screen.
+
+![Display settings for Summit with a live preview, image fit, rotation, brightness and zoom](docs/assets/showcase/display-settings.png)
+
+## Sharing a display with FTB Teams
+
+In **Settings → Access → Groups**, create a group and link it to your FTB party. Here, **Studio** follows the **Aurora** party. Under **Screen**, set control to **Trusted players** and grant **Editor** to **@Studio**. Members can then change the layout and playback. Leaving the party removes that grant.
+
+![Studio follows the Aurora FTB party and lists its two current members](docs/assets/showcase/ftb-group.png)
+
+## Reading a display with CC:Tweaked
+
+On supported builds, place a computer next to the screen’s anchor block. This lodge monitor reads the **Summit** network name from `simply_screen` with `getStatus()`. The computer also reads volume and range from a Simply Speakers block beside it.
+
+![A CC:Tweaked monitor shows Summit below the wall display, alongside speaker volume and range](docs/assets/showcase/cc-monitor.png)
 
 ## Development & Building
 
