@@ -143,6 +143,8 @@ Edit `config/simply_screens.properties`; server limits remain authoritative. Nam
 
 Each explicit policy overrides its legacy boolean. Invalid values deny that operation. For a public server, set both policies to `OPERATORS`, or set both to `DISABLED` to allow only provisioned media. Existing images retain their access rules.
 
+Press **K** to open the dashboard. Use **[Settings → Access](docs/network-access.md)** for screen permissions, teams and media sharing.
+
 See [advanced displays](docs/advanced-displays.md) for formatting, captions, gallery sharing, refresh, scheduled playback, troubleshooting and examples.
 
 Both transfer-size limits are clamped to 1 KiB–100 MiB. The properties are `disableUrlDownload` and `maxUrlDownloadSize`; `disableDownload` and `maxDownloadSize` are not recognized configuration keys.

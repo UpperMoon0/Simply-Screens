@@ -19,6 +19,9 @@ public final class ClientProxy extends CommonProxy {
   com.nstut.simplyscreens.testing.LiveJoinTestProtocol.startProbe();
   com.nstut.simplyscreens.network.PacketRegistries.registerS2CPackets();
   com.nstut.simplyscreens.helpers.ClientImageManager.initialize();
+            net.minecraft.client.settings.KeyBinding dashboard = new net.minecraft.client.settings.KeyBinding("key.simplyscreens.dashboard", 37, "key.categories.misc");
+            net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(dashboard);
+            com.nstut.simplyscreens.helpers.ClientImageManager.dashboardKey = dashboard::isPressed;
   ClientRegistry.bindTileEntitySpecialRenderer(ScreenBlockEntity.class,new com.nstut.simplyscreens.client.renderers.ScreenBlockEntityRenderer());
   ModelLoader.setCustomModelResourceLocation(com.nstut.simplyscreens.items.ItemRegistries.SCREEN,0,new ModelResourceLocation("simply_screens:screen","inventory"));
   ModelLoader.setCustomModelResourceLocation(com.nstut.simplyscreens.items.ItemRegistries.SCREEN_CONTROLLER,0,new ModelResourceLocation("simply_screens:screen_controller","inventory"));

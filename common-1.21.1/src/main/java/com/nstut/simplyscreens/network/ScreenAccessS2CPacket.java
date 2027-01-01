@@ -18,11 +18,11 @@ public final class ScreenAccessS2CPacket implements CustomPacketPayload {
     }
     public ScreenAccessS2CPacket(RegistryFriendlyByteBuf buf) {
         pos = buf.readBlockPos();
-        json = buf.readUtf(8192);
+        json = buf.readUtf(32767);
     }
     public void write(RegistryFriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
-        buf.writeUtf(json, 8192);
+        buf.writeUtf(json, 32767);
     }
     public static void handle(ScreenAccessS2CPacket packet, NetworkManager.PacketContext context) { context.queue(() -> { ClientPacketHandler.handleScreenAccess(packet.pos, packet.json); }); }
 }

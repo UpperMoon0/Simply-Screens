@@ -4,18 +4,21 @@
 
 Right-click a display to open the editor. In **Settings → Display**, choose the fit, rotation, mirrors, brightness, opacity and zoom. These changes save automatically. Scroll for the caption. The preview stays in view.
 
+Press **K** for the dashboard. Choose a target to show content, control a slideshow or edit a network schedule. Replacing a schedule uses your own media and playlists. Applying a layout requires visiting the display.
+
+Use **[Settings → Access](network-access.md)** for screen roles, team membership, sharing a single item or changing access in bulk. Screen control and library sharing are independent.
+
 Open **Tools** in the sidebar or the top navigation. At smaller sizes use the page selector below the navigation.
 
 | Page | What to do |
 | --- | --- |
 | Templates | Name the current layout and choose **Save layout**. At another screen, choose **Preview**, then **Apply layout** and confirm. Preview again if the target changed. |
 | Layers | Add a title, choose a panel side and set its text, colors and font. Choose a public overlay by thumbnail. Set its position, size and opacity in percent, then choose **Save layers**. |
-| Schedule | Link a Screen ID in **Settings → Linking** first. As network owner, pick day and night images, playlists or a blank screen. Save the program, then add recurring slots or start a temporary announcement. Editing the day and night choices keeps the slots. |
-| Sharing | Select your item, then add an online player by name or enter an offline UUID. For a group, open **Groups**, enter a name, add members and choose **Share with group**. Review or revoke access from the item. Making it public clears individual grants. |
-| Refresh | Choose your still image. Enter a public HTTPS image URL and an interval of 300–86400 seconds. Save or turn it off here. The server's URL policy applies. |
-| Organize | Choose Category or Tags, enter the replacement and select up to 16 owned items. Review and confirm. Check the updated count. |
+| Schedule | Link a Screen ID in **Settings → Linking** first. With scheduling access, pick day and night images, playlists or a blank screen. Save the program, then add recurring slots or start a temporary announcement. Editing the day and night choices keeps the slots. |
+| Refresh | Choose your still image. Enter a public HTTPS image URL and an interval of 300–86400 seconds. Use Refresh now for a manual check. Check status shows the last successful check this session. The server's URL policy applies. |
+| Organize | Rename an item or choose Category or Tags, enter the replacement and select up to 16 owned items. Review and confirm. Check the updated count. |
 
-The **Gallery** search includes names, tags, categories, owner IDs, media IDs and sources. Sort by name, newest, owner or category. The three-dot menu on your own items opens Sharing, Refresh or Organize directly. Use matching client and server builds.
+The **Gallery** search includes names, tags, categories, owner IDs, media IDs and sources. Sort by name, newest, owner or category. The three-dot menu on your own items opens Refresh or Organize directly. Use matching client and server builds.
 
 ## Administration
 
@@ -123,7 +126,7 @@ An owner may use `/screenlibrary refresh IMAGE 900 https://example.org/board.png
 
 ## Schedule a station board
 
-Network owners can program a Screen ID using Minecraft overworld time. Replace DAY and NIGHT with image UUIDs, blank or playlist/UUID for an owned playlist. A named program replaces the previous program for that network.
+Players with scheduling access can program a Screen ID using Minecraft overworld time. Replace DAY and NIGHT with image UUIDs, blank or playlist/UUID for an owned playlist. A named program replaces the previous program for that network.
 
 ```
 /screenprogram Station weekday 12000 DAY NIGHT
@@ -137,7 +140,7 @@ Network owners can program a Screen ID using Minecraft overworld time. Replace D
 
 Add up to 16 daily slots after creating the day/night program. Start is inclusive, end exclusive, both in 0–23999. An earlier end wraps through midnight. Higher priority wins (−100 to 100), then the lexicographically first case-sensitive slot name. Reuse a name to update it. Slots override the day/night fallback and announcements override slots. Status forecasts the next scheduled change assuming normal clock speed. A new base program clears the slots.
 
-Day starts at 0, night at the chosen tick. A temporary announcement expires after the specified number of game ticks, then the current phase starts. Manual and controller changes last until the next transition. Restart reconciles the current phase, skipping missed transitions. Removing a schedule leaves the current content in place. Up to eight of 256 programs are checked every ten ticks. Execution rechecks ownership and library access without loading chunks.
+Day starts at 0, night at the chosen tick. A temporary announcement expires after the specified number of game ticks, then the current phase starts. Manual and controller changes last until the next transition. Restart reconciles the current phase, skipping missed transitions. Removing a schedule leaves the current content in place. Up to eight of 256 programs are checked every ten ticks. Execution rechecks the author’s scheduling and library access without loading chunks.
 
 ## Operator recovery
 

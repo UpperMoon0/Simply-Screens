@@ -21,7 +21,8 @@ public final class RefreshRuntime {
         final UUID owner;
         final int seconds;
         final String address;
-        long due;
+        long due, lastSuccess, manual;
+        String failure = "";
         int failures;
         boolean pending;
         String tag = "";
@@ -87,7 +88,19 @@ public final class RefreshRuntime {
             view.url = source.address;
             view.interval = Integer.toString(source.seconds);
             view.failed = source.failures > 0;
+            view.failure = source.failure;
+            view.pending = source.pending;
+            view.lastSuccess = source.lastSuccess;
         }
+    }
+
+    static boolean requestNow(MinecraftServer server, UUID owner, UUID image) {
+        Source s = sources.get(image);
+        long now = System.currentTimeMillis();
+        if (s == null || !s.owner.equals(owner) || s.pending || now - s.manual < 30000 || !allowed(server, image, s)) return false;
+        s.manual = now;
+        s.due = 0;
+        return true;
     }
 
     static String health() {
@@ -114,8 +127,10 @@ public final class RefreshRuntime {
         s.pending = true;
         try {
             workers.execute(() -> {
+                boolean downloaded = false;
                 try {
                     PublicRefresh response = PublicRefresh.get(s.address, s.tag, Config.MAX_URL_DOWNLOAD_SIZE);
+                    downloaded = true;
                     if (response.body != null && !ServerImageManager.validateImageDimensions(response.body, "refresh"))
                         throw new IOException();
                     byte[] normalized = response.body == null ? null :
@@ -143,13 +158,18 @@ public final class RefreshRuntime {
                         MediaFiles.discard(staged);
                         throw stopped;
                     }
-                } catch (IOException | RuntimeException failed) { server.execute(() -> finish(s, false)); }
+                } catch (IOException | RuntimeException failed) {
+                    String reason = downloaded ? "imageError" : "httpError";
+                    server.execute(() -> { finish(s, false); s.failure = reason; });
+                }
             });
         } catch (RejectedExecutionException busy) { finish(s, false); }
     }
 
     private static void finish(Source s, boolean ok) {
         s.pending = false;
+        s.failure = ok ? "" : "publishError";
+        if (ok) s.lastSuccess = System.currentTimeMillis();
         s.failures = ok ? 0 : Math.min(6, s.failures + 1);
         s.due = System.currentTimeMillis() + Math.min(86400L, (long)s.seconds << s.failures) * 1000
                 + ThreadLocalRandom.current().nextInt(15000);

@@ -52,6 +52,11 @@ public final class PresentationClock {
         return choice;
     }
 
+    public boolean otherAuthor(UUID owner, String key) {
+        String saved = entries.getProperty(key);
+        return saved != null && !saved.startsWith(owner + " ");
+    }
+
     public String program(UUID owner, String key) {
         String value = entries.getProperty(key, "");
         return value.startsWith(owner + " ") ? value.substring(37) : "";

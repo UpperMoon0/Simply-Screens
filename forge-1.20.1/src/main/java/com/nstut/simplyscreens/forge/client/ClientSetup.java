@@ -21,6 +21,13 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 @Mod.EventBusSubscriber(modid = SimplyScreens.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public class ClientSetup {
     @SubscribeEvent
+    public static void registerDashboard(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
+        var key = new net.minecraft.client.KeyMapping("key.simplyscreens.dashboard", 75, "key.categories.misc");
+        event.register(key);
+        ClientImageManager.dashboardKey = key::consumeClick;
+    }
+
+    @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         ClientTickEvent.CLIENT_POST.register(ClientSetup::onClientTick);
         LiveJoinTestProtocol.startProbe();

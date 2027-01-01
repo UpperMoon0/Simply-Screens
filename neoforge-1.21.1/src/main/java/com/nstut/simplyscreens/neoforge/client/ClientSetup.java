@@ -27,6 +27,13 @@ import net.neoforged.neoforge.event.level.LevelEvent;
 @EventBusSubscriber(modid = SimplyScreens.MOD_ID, value = Dist.CLIENT)
 public class ClientSetup {
     @SubscribeEvent
+    public static void registerDashboard(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
+        var key = new net.minecraft.client.KeyMapping("key.simplyscreens.dashboard", 75, "key.categories.misc");
+        event.register(key);
+        ClientImageManager.dashboardKey = key::consumeClick;
+    }
+
+    @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         SimplyScreens.LOGGER.info("NeoForge ClientSetup.onClientSetup called");
 

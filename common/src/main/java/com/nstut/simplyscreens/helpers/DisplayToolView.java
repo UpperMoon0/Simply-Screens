@@ -10,7 +10,10 @@ public final class DisplayToolView {
     public long request;
     public String error = "", layout = "", token = "", program = "", status = "", url = "", interval = "";
     public String[] names = {}, members = {}, grants = {}, players = {};
-    public boolean shared, still, failed;
+    public boolean shared, still, failed, pending, control, schedule, otherAuthor;
+    public long lastSuccess;
+    public String failure = "", team = "", target = "";
+    public String[] playlists = {}, targets = {}, effective = {}, teams = {};
 
     public String encode() { return PREFIX + JSON.toJson(this); }
     public static DisplayToolView decode(String value) {

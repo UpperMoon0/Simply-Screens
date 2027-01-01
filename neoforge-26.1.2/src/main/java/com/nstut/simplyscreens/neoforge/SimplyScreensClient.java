@@ -32,6 +32,13 @@ public final class SimplyScreensClient {
     }
 
     @SubscribeEvent
+    public static void registerDashboard(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent event) {
+        var key = new net.minecraft.client.KeyMapping("key.simplyscreens.dashboard", 75, net.minecraft.client.KeyMapping.Category.MISC);
+        event.register(key);
+        ClientImageManager.dashboardKey = key::consumeClick;
+    }
+
+    @SubscribeEvent
     public static void registerPipelines(RegisterRenderPipelinesEvent event) {
         event.registerPipeline(ScreenColorRestore.PIPELINE);
     }

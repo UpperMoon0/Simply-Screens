@@ -124,7 +124,7 @@ public final class ScreenCommands {
             if (args.length < 5 || args.length > 6) throw new IllegalArgumentException();
             BlockPos pos = new BlockPos(Integer.parseInt(args[2]), Integer.parseInt(args[3]), Integer.parseInt(args[4]));
             ScreenBlockEntity tile = com.nstut.simplyscreens.helpers.ScreenPacketSecurity.nearby(player, pos);
-            if (tile == null || !ScreenAccessService.allowed(player, tile, ScreenNetworkService.Permission.CONTROL))
+            if (tile == null || !ScreenAccessService.allowed(player, tile, ScreenNetworkService.Permission.EDIT))
                 throw new IllegalArgumentException();
             var current = tile.displayLayout();
             if (current == null) current = new com.nstut.simplyscreens.helpers.DisplayLayout(

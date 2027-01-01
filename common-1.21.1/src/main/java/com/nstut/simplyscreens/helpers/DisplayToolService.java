@@ -2,6 +2,7 @@ package com.nstut.simplyscreens.helpers;
 
 import com.nstut.simplyscreens.ScreenNetworkService.Permission;
 import com.nstut.simplyscreens.ScreenPlayerInput;
+import com.nstut.simplyscreens.ScreenRegistry;
 import com.nstut.simplyscreens.api.ScreenApi;
 import com.nstut.simplyscreens.blocks.entities.ScreenBlockEntity;
 import com.nstut.simplyscreens.network.*;
@@ -21,14 +22,21 @@ final class DisplayToolService {
         if (++limit[1] > 12) return;
         DisplayToolView result = new DisplayToolView();
         try {
-            if (tile == null || !tile.accessKey().equals(packet.key)) result.error = "nearby";
-            else run(player, tile, packet.action.substring(6), packet.value, result);
+            String action = packet.action.substring(6);
+            if (action.startsWith("remote.")) {
+                action = action.substring(7);
+                if (Set.of("desk", "list", "rename", "delete", "access", "groups", "organize", "refresh").contains(action)
+                        || "program".equals(action) && target(player, packet.key))
+                    run(player, null, packet.key, action, packet.value, result);
+                else result.error = "denied";
+            } else if (tile == null || !tile.accessKey().equals(packet.key)) result.error = "nearby";
+            else run(player, tile, packet.key, action, packet.value, result);
         } catch (IOException | IllegalArgumentException invalid) {
             result.error = "invalid";
         }
         result.request = packet.requestId;
         String response = result.encode();
-        if (response.length() > 8192) {
+        if (response.length() > 32767) {
             result = new DisplayToolView();
             result.request = packet.requestId;
             result.error = "limit";
@@ -37,20 +45,82 @@ final class DisplayToolService {
         PacketRegistries.sendToPlayer(player, new ScreenAccessS2CPacket(packet.pos, response));
     }
 
-    private static void run(ServerPlayer player, ScreenBlockEntity tile, String action, String raw,
+    static boolean target(ServerPlayer player, String key) {
+        var networks = ScreenRegistry.networks();
+        var state = networks.snapshot(key);
+        if (state == null || !key.equals(networks.accessKey(key))) return false;
+        UUID id = player.getUUID();
+        if (id.equals(state.owner()) || state.trusted().contains(id) || state.roles().containsKey(id.toString())) return true;
+        for (String subject : state.roles().keySet()) if (subject.startsWith("@") && state.owner() != null
+                && DisplayLibrary.includes(state.owner().toString(), subject, id.toString())) return true;
+        return false;
+    }
+
+    private static void run(ServerPlayer player, ScreenBlockEntity tile, String key, String action, String raw,
                             DisplayToolView view) throws IOException {
         UUID owner = player.getUUID();
         var server = player.level().getServer();
-        String key = tile.accessKey();
+        if ("desk".equals(action) || "program".equals(action)) {
+            var library = ScreenPlaylistRuntime.service();
+            if (library != null) view.playlists = library.library(owner).playlists().stream()
+                    .map(p -> p.id() + " " + p.name()).toArray(String[]::new);
+        }
+        if ("desk".equals(action)) {
+            var networks = ScreenRegistry.networks();
+            String[] fields = DisplayToolView.arguments(raw, 2);
+            String op = fields[0], value = fields[1];
+            if (!op.isEmpty()) {
+                if (!target(player, key)) { view.error = "denied"; return; }
+                boolean ok = switch (op) {
+                    case "select" -> value.startsWith("playlist/")
+                            ? ScreenApi.play(server, player, key, owner, UUID.fromString(value.substring(9)))
+                            : ScreenApi.selectImage(server, player, key, "blank".equals(value) ? null : UUID.fromString(value));
+                    case "PAUSE", "RESUME", "NEXT", "PREVIOUS", "RESTART", "STOP" -> ScreenApi.transport(server, player, key, op);
+                    default -> false;
+                };
+                if (!ok) { view.error = "denied"; return; }
+            }
+            var locations = new HashMap<String, String>();
+            networks.registeredAnchors().forEach((pos, id) -> locations.putIfAbsent("display/" + id, pos));
+            view.targets = networks.keys().stream().filter(k -> target(player, k))
+                    .filter(k -> k.startsWith("network/") || locations.containsKey(k))
+                    .sorted(Comparator.comparing((String k) -> !k.startsWith("network/")).thenComparing(k -> k))
+                    .map(k -> k + "\n" + locations.getOrDefault(k, "")).toArray(String[]::new);
+            if (target(player, key)) {
+                view.target = key;
+                var status = ScreenApi.status(server, player, key);
+                if (status != null) {
+                    view.control = status.canControl();
+                    view.status = status.playbackStatus().name();
+                    view.layout = status.image() == null ? "" : status.image().toString();
+                }
+                view.schedule = key.startsWith("network/") && ScreenApi.programStatus(player, key) != null;
+            }
+            return;
+        }
         if ("organize".equals(action)) {
             String[] parts = DisplayToolView.arguments(raw, 3);
-            if (!"category".equals(parts[0]) && !"tags".equals(parts[0])) throw new IllegalArgumentException();
+            if (!Set.of("category", "tags", "name", "share", "revoke", "visibility").contains(parts[0])) throw new IllegalArgumentException();
             Set<UUID> ids = new LinkedHashSet<>();
             for (String id : parts[2].split(",")) ids.add(UUID.fromString(id));
             if (ids.isEmpty() || ids.size() > 16) throw new IllegalArgumentException();
+            if ("visibility".equals(parts[0])) {
+                if (!Set.of("public", "private").contains(parts[1])) throw new IllegalArgumentException();
+                parts[0] = "share";
+            } else if (Set.of("share", "revoke").contains(parts[0]) && !parts[1].startsWith("@")) {
+                UUID resolved = ScreenPlayerInput.resolve(parts[1], name -> {
+                    var online = server.getPlayerList().getPlayerByName(name);
+                    return online == null ? TeamDirectory.lookup(name) : online.getUUID();
+                });
+                if (resolved == null) { view.error = "badPlayer"; return; }
+                parts[1] = resolved.toString();
+            }
             int changed = 0;
             for (UUID id : ids) if (ServerImageManager.editMetadata(server, player, id, parts[0], parts[1])) changed++;
             view.status = changed + "/" + ids.size();
+            view.names = DisplayLibrary.get().names(owner, true);
+            view.players = server.getPlayerList().getPlayers().stream().limit(100)
+                    .map(online -> online.getUUID() + " " + online.getName().getString()).toArray(String[]::new);
             return;
         }
         if ("program".equals(action)) {
@@ -62,21 +132,25 @@ final class DisplayToolService {
                 view.error = "badSchedule";
                 return;
             }
+            view.otherAuthor = ScreenApi.otherAuthor(player, key);
             view.program = ScreenApi.programSettings(player, key);
             view.status = ScreenApi.programStatus(player, key);
             return;
         }
-        if ("access".equals(action) || "refresh".equals(action)) {
+        if ("access".equals(action) || "groups".equals(action) || "refresh".equals(action)) {
             String[] args = DisplayToolView.arguments(raw, 5);
-            UUID id = UUID.fromString(args[0]);
-            ImageMetadata item = ServerImageManager.getImageMetadata(server, id);
-            if (item == null || !owner.toString().equals(item.getOwnerUUID())) {
+            boolean groups = "groups".equals(action);
+            UUID id = groups ? null : UUID.fromString(args[0]);
+            ImageMetadata item = groups ? null : ServerImageManager.getImageMetadata(server, id);
+            if (!groups && (item == null || !owner.toString().equals(item.getOwnerUUID()))) {
                 view.error = "owner";
                 return;
             }
             if ("refresh".equals(action)) {
                 view.still = RefreshImage.supported(item.getExtension());
-                if (!args[1].isEmpty()) {
+                if ("now".equals(args[1])) {
+                    if (!RefreshRuntime.requestNow(server, owner, id)) { view.error = "waitRefresh"; return; }
+                } else if (!args[1].isEmpty()) {
                     String value = "off".equals(args[1]) ? "off" : args[2] + " " + args[3];
                     if (args[3].length() > 1024 || !RefreshRuntime.configure(server, player, id, value)) {
                         view.error = "source";
@@ -88,35 +162,76 @@ final class DisplayToolService {
             }
             String group = args[4];
             if (!group.isEmpty() && !group.matches("[a-zA-Z0-9_-]{1,24}")) throw new IllegalArgumentException();
-            if (!args[1].isEmpty()) {
+            var teams = new ArrayList<String>();
+            if (player.getTeam() != null) teams.add("Minecraft/" + player.getTeam().getName());
+            String party = TeamDirectory.partyId(owner);
+            if (!party.isEmpty()) teams.add(party);
+            view.teams = teams.toArray(String[]::new);
+            if ("bind".equals(args[1]) && groups && teams.contains(args[2])) {
+                DisplayLibrary.get().bind(owner, group, args[2]);
+            } else if (!args[1].isEmpty()) {
                 String recipient = args[2];
-                if (!recipient.startsWith("@") && !"private".equals(recipient) && !"public".equals(recipient)) {
+                if ("visibility".equals(args[1])) {
+                    if (!Set.of("public", "private").contains(recipient)) throw new IllegalArgumentException();
+                    args[1] = "share";
+                } else if (!recipient.startsWith("@")) {
                     UUID resolved = ScreenPlayerInput.resolve(recipient, name -> {
                         var online = server.getPlayerList().getPlayerByName(name);
-                        return online == null ? null : online.getUUID();
+                        return online == null ? TeamDirectory.lookup(name) : online.getUUID();
                     });
                     if (resolved == null) { view.error = "badPlayer"; return; }
                     recipient = resolved.toString();
                 }
                 if ("add".equals(args[1]) || "remove".equals(args[1])) {
                     ServerImageManager.group(server, owner, group, args[1] + " " + recipient);
-                } else if (!("share".equals(args[1]) || "revoke".equals(args[1]))
+                } else if (groups || !("share".equals(args[1]) || "revoke".equals(args[1]))
                         || !ServerImageManager.editMetadata(server, player, id, args[1], recipient)) {
                     view.error = "recipients";
                     return;
                 }
-                item = ServerImageManager.getImageMetadata(server, id);
-                if (item == null) throw new IllegalArgumentException();
+                if (!groups) item = ServerImageManager.getImageMetadata(server, id);
             }
-            view.shared = item.readable(null);
-            view.grants = item.grants();
+            if (!groups) {
+                if (item == null) throw new IllegalArgumentException();
+                view.shared = item.readable(null);
+                view.grants = item.grants();
+                Set<String> effective = new TreeSet<>();
+                for (String grant : view.grants) {
+                    if (grant.startsWith("@")) effective.addAll(Arrays.asList(DisplayLibrary.get().members(owner, grant.substring(1))));
+                    else effective.add(grant);
+                }
+                view.effective = effective.toArray(String[]::new);
+            }
             view.names = DisplayLibrary.get().names(owner, true);
-            if (!group.isEmpty()) view.members = DisplayLibrary.get().members(owner, group);
-            view.players = server.getPlayerList().getPlayers().stream().filter(p -> p != player).limit(48)
-                    .map(p -> p.getUUID() + " " + p.getName().getString()).toArray(String[]::new);
+            if (!group.isEmpty() && groups) {
+                view.members = DisplayLibrary.get().members(owner, group);
+                view.team = DisplayLibrary.get().team(owner, group);
+            }
+            var known = new LinkedHashSet<String>();
+            for (String idText : view.members) known.add(idText);
+            for (String idText : view.effective) known.add(idText);
+            for (var online : server.getPlayerList().getPlayers()) known.add(online.getUUID().toString());
+            view.players = known.stream().map(k -> {
+                UUID who = UUID.fromString(k);
+                String name = TeamDirectory.name(who);
+                return k.equals(name) ? "" : k + " " + name;
+            }).filter(name -> !name.isEmpty()).limit(100).toArray(String[]::new);
             return;
         }
-        if (!ScreenAccessService.allowed(player, tile, Permission.CONTROL)) { view.error = "denied"; return; }
+        if (Set.of("list", "rename", "delete").contains(action)) {
+            var library = DisplayLibrary.get();
+            String[] parts = DisplayToolView.arguments(raw, 2);
+            if (!"list".equals(action)) library.rename(owner, parts[0], "rename".equals(action) ? parts[1] : null);
+            view.names = library.names(owner, false);
+            view.control = tile != null && ScreenAccessService.allowed(player, tile, Permission.EDIT);
+            return;
+        }
+        if (tile == null || !ScreenAccessService.allowed(player, tile, Permission.EDIT)) { view.error = "denied"; return; }
+        view.control = true;
+        if ("reset".equals(action)) {
+            if (!tile.configureLayout(null)) view.error = "stale";
+            return;
+        }
         if ("layers".equals(action)) {
             DisplayLayout old = current(tile);
             if (!raw.isEmpty()) {
@@ -134,11 +249,8 @@ final class DisplayToolService {
         String[] parts = DisplayToolView.arguments(raw, 2);
         String name = parts[0];
         switch (action) {
-            case "list": break;
             case "save":
             case "overwrite": library.save(owner, name, current(tile), "overwrite".equals(action)); break;
-            case "rename": library.rename(owner, name, parts[1]); break;
-            case "delete": library.rename(owner, name, null); break;
             case "preview":
             case "apply":
                 DisplayLayout layout = library.template(owner, name);

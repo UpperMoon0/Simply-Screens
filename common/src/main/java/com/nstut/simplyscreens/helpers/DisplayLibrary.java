@@ -13,6 +13,7 @@ public final class DisplayLibrary {
 
     public static void load(Path root) throws IOException {
         active = null;
+        roster = key -> Set.of();
         active = new DisplayLibrary(root.resolve("display-library.properties"));
     }
 
@@ -54,6 +55,21 @@ public final class DisplayLibrary {
                 .map(k -> k.substring(prefix.length())).sorted().toArray(String[]::new);
     }
 
+    /** A linked group follows one fixed team identity. Never follow the owner's next team. */
+    private static volatile java.util.function.Function<String, Set<UUID>> roster = key -> Set.of();
+    public static void roster(java.util.function.Function<String, Set<UUID>> provider) { roster = provider; }
+
+    public String team(UUID owner, String group) {
+        String raw = records.getProperty(owner + "/group/" + name(group), "");
+        return raw.startsWith("team:") ? raw.substring(5) : "";
+    }
+
+    public void bind(UUID owner, String group, String team) throws IOException {
+        String prefix = owner + "/group/";
+        if (records.containsKey(prefix + name(group)) || team.isEmpty()) throw new IllegalArgumentException();
+        put(prefix, group, "team:" + team, null);
+    }
+
     public String[] members(UUID owner, String group) {
         return values(records.getProperty(owner + "/group/" + name(group))).toArray(new String[0]);
     }
@@ -83,6 +99,10 @@ public final class DisplayLibrary {
 
     private static SortedSet<String> values(String csv) {
         SortedSet<String> result = new TreeSet<>();
+        if (csv != null && csv.startsWith("team:")) {
+            for (UUID id : roster.apply(csv.substring(5))) result.add(id.toString());
+            return result;
+        }
         if (csv != null && !csv.isEmpty()) result.addAll(Arrays.asList(csv.split(",")));
         return result;
     }
@@ -91,6 +111,7 @@ public final class DisplayLibrary {
         String prefix = owner + "/group/";
         SortedSet<String> members = values(records.getProperty(prefix + name(key)));
         if (!"list".equals(operation)) {
+            if (!team(owner, key).isEmpty()) throw new IllegalArgumentException();
             String[] args = operation.split(" ");
             if (args.length != 2) throw new IllegalArgumentException();
             String id = UUID.fromString(args[1]).toString();

@@ -10,13 +10,25 @@ import java.util.*;
 /** Server-owned state. Call mutations on the server thread; snapshots never expose mutable collections. */
 public final class ScreenNetworkService {
     public enum Policy { PUBLIC, TRUSTED, OWNER_ONLY, OPERATORS }
-    public enum Permission { VIEW, CONTROL, MANAGE }
+    public enum Permission { VIEW, CONTROL, MANAGE, EDIT, SCHEDULE }
+    public enum Role { VIEWER, CONTROLLER, EDITOR, MANAGER }
     public record Actor(UUID id, boolean operator) {
         public static Actor automation() { return new Actor(null, false); }
     }
     public record State(UUID owner, Set<UUID> trusted, Policy view, Policy control,
-                        UUID image, String mode, int slide, long offsetMillis, long revision) {
+                        UUID image, String mode, int slide, long offsetMillis, long revision, Map<String, Role> roles) {
+        public State(UUID owner, Set<UUID> trusted, Policy view, Policy control, UUID image, String mode,
+                     int slide, long offsetMillis, long revision) {
+            this(owner, trusted, view, control, image, mode, slide, offsetMillis, revision, Map.of());
+        }
         public State {
+            roles = roles == null ? Map.of() : Map.copyOf(roles);
+            for (String subject : roles.keySet()) {
+                if (subject.startsWith("@")) {
+                    if (!subject.matches("@[a-zA-Z0-9_-]{1,24}")) throw new IllegalArgumentException();
+                } else if (!UUID.fromString(subject).toString().equals(subject)) throw new IllegalArgumentException();
+            }
+            if (roles.size() > 64) throw new IllegalArgumentException("Too many grants");
             trusted = Set.copyOf(trusted);
             Objects.requireNonNull(view);
             Objects.requireNonNull(control);
@@ -25,7 +37,7 @@ public final class ScreenNetworkService {
         }
         State revise(UUID nextOwner, Set<UUID> nextTrusted, Policy nextView, Policy nextControl, UUID nextImage) {
             return new State(nextOwner, nextTrusted, nextView, nextControl, nextImage, mode, slide, offsetMillis,
-                    Math.addExact(revision, 1));
+                    Math.addExact(revision, 1), Objects.equals(owner, nextOwner) ? roles : Map.of());
         }
     }
     public record DisplayState(String screenId, boolean override, boolean aspect) {
@@ -117,15 +129,31 @@ public final class ScreenNetworkService {
         if (actor.operator()) return true;
         boolean owner = s.owner() != null && s.owner().equals(actor.id());
         // Owners retain access management, including recovery from Operators only.
-        if (permission == Permission.MANAGE) return owner;
+        boolean trusted = actor.id() != null && s.trusted().contains(actor.id());
+        Role role = role(s, actor.id());
+        if (permission == Permission.MANAGE) return owner || role == Role.MANAGER;
         Policy p = permission == Permission.VIEW ? s.view() : s.control();
+        if (permission == Permission.SCHEDULE && !(owner || trusted || role == Role.EDITOR || role == Role.MANAGER))
+            return false;
         return switch (p) {
             case PUBLIC -> true;
-            case TRUSTED -> owner || actor.id() != null && s.trusted().contains(actor.id());
+            case TRUSTED -> owner || trusted || role != null && (permission == Permission.VIEW ||
+                    role != Role.VIEWER && (permission == Permission.CONTROL || role != Role.CONTROLLER));
             case OWNER_ONLY -> owner;
             case OPERATORS -> false;
         };
     }
+    private static Role role(State state, UUID player) {
+        if (player == null || state.owner() == null || state.roles().isEmpty()) return null;
+        Role result = state.roles().get(player.toString());
+        for (var grant : state.roles().entrySet()) {
+            if (grant.getKey().startsWith("@") && (result == null || grant.getValue().ordinal() > result.ordinal())
+                    && com.nstut.simplyscreens.helpers.DisplayLibrary.includes(
+                        state.owner().toString(), grant.getKey(), player.toString())) result = grant.getValue();
+        }
+        return result;
+    }
+
     public synchronized boolean claim(String key, Actor actor) {
         if (!healthy) return false;
         State s = states.get(key);
@@ -167,11 +195,42 @@ public final class ScreenNetworkService {
             switch (action) {
                 case "VIEW" -> view = Policy.valueOf(value);
                 case "CONTROL" -> control = Policy.valueOf(value);
-                case "TRUST" -> { if (trusted.size() >= 64) return false; trusted.add(UUID.fromString(value)); }
+                case "TRUST" -> {
+                    UUID id = UUID.fromString(value);
+                    if (trusted.size() >= 64 || s.roles().containsKey(id.toString())) return false;
+                    trusted.add(id);
+                }
                 case "UNTRUST" -> trusted.remove(UUID.fromString(value));
+                case "ROLE" -> {
+                    if (owner == null || !owner.equals(actor.id()) && !actor.operator()) return false;
+                    String[] parts = value.split(" ", -1);
+                    if (parts.length != 2) return false;
+                    String subject = parts[0];
+                    var roles = new HashMap<>(s.roles());
+                    if ("REMOVE".equals(parts[1])) {
+                        if (roles.remove(subject) == null) return false;
+                    } else {
+                        if (subject.startsWith("@")) {
+                            if (!Arrays.asList(com.nstut.simplyscreens.helpers.DisplayLibrary.get().names(owner, true))
+                                    .contains(subject.substring(1))) return false;
+                        } else {
+                            UUID id = UUID.fromString(subject);
+                            subject = id.toString();
+                            if (owner.equals(id)) return false;
+                            trusted.remove(id);
+                        }
+                        roles.put(subject, Role.valueOf(parts[1]));
+                        if (roles.size() > 64) return false;
+                    }
+                    commit(key, new State(owner, trusted, view, control, s.image(), s.mode(), s.slide(),
+                            s.offsetMillis(), Math.addExact(s.revision(), 1), roles));
+                    return true;
+                }
                 case "TRANSFER" -> {
+                    if (!actor.operator() && !Objects.equals(owner, actor.id())) return false;
                     UUID recipient = UUID.fromString(value);
                     if (key.startsWith("network/") && !recipient.equals(owner) && atNetworkLimit(recipient)) return false;
+                    if (recipient.equals(owner)) return true;
                     owner = recipient;
                     trusted.clear();
                 }
@@ -198,7 +257,7 @@ public final class ScreenNetworkService {
         State s = Objects.requireNonNull(states.get(source), "Missing source display");
         UUID id = UUID.randomUUID();
         commit(display(id), new State(s.owner(), s.trusted(), s.view(), s.control(), image,
-                "STATIC", 0, 0, 0));
+                "STATIC", 0, 0, 0, s.roles()));
         return id;
     }
     /** Internal unlink: retain the physical identity so unloaded children follow the detached display. */
@@ -209,7 +268,7 @@ public final class ScreenNetworkService {
         State previous = states.get(key);
         long revision = previous == null ? 0 : Math.addExact(previous.revision(), 1);
         commit(key, new State(inherited.owner(), inherited.trusted(), inherited.view(), inherited.control(),
-                image, "STATIC", 0, 0, revision));
+                image, "STATIC", 0, 0, revision, inherited.roles()));
     }
     synchronized void remove(String key) {
         requireHealthy();
@@ -261,7 +320,7 @@ public final class ScreenNetworkService {
             validateKey(e.getKey());
             State s = Objects.requireNonNull(e.getValue());
             // Reconstruct to validate even with serializers that bypass record constructors.
-            new State(s.owner(), s.trusted(), s.view(), s.control(), s.image(), s.mode(), s.slide(), s.offsetMillis(), s.revision());
+            new State(s.owner(), s.trusted(), s.view(), s.control(), s.image(), s.mode(), s.slide(), s.offsetMillis(), s.revision(), s.roles());
         }
         if (raw.displays() != null) for (var e : raw.displays().entrySet()) {
             Objects.requireNonNull(e.getKey());

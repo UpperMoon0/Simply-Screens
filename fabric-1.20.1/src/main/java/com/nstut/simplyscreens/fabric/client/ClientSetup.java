@@ -20,6 +20,8 @@ public class ClientSetup implements ClientModInitializer {
                 context.register(new net.minecraft.resources.ResourceLocation("simply_screens", "color_restore"),
                         com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX,
                         com.nstut.simplyscreens.client.renderers.ScreenColorRestore::setShader));
+        ClientImageManager.dashboardKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
+                new net.minecraft.client.KeyMapping("key.simplyscreens.dashboard", 75, "key.categories.misc"))::consumeClick;
         ClientImageManager.initialize();
         PacketRegistries.registerS2CPackets();
         BlockEntityRenderers.register(BlockEntityRegistries.SCREEN.get(), ScreenBlockEntityRenderer::new);

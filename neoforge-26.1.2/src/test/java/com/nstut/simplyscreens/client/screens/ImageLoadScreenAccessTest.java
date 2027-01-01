@@ -38,9 +38,17 @@ class ImageLoadScreenAccessTest {
     @TempDir static Path tempDir;
     private MockedStatic<Minecraft> clientInstance;
 
-    @BeforeEach void provideHeadlessClient() {
+    @BeforeEach void provideHeadlessClient() throws ReflectiveOperationException {
         // In 26.1.2, Screen reads the client font during construction, before init().
         Minecraft client = mock(Minecraft.class);
+        var font = Minecraft.class.getDeclaredField("font");
+        font.setAccessible(true);
+        var metrics = mock(net.minecraft.client.gui.Font.class);
+        org.mockito.Mockito.when(metrics.plainSubstrByWidth(org.mockito.Mockito.anyString(), org.mockito.Mockito.anyInt()))
+                .thenAnswer(call -> call.getArgument(0));
+        org.mockito.Mockito.when(metrics.plainSubstrByWidth(org.mockito.Mockito.anyString(), org.mockito.Mockito.anyInt(), org.mockito.Mockito.anyBoolean()))
+                .thenAnswer(call -> call.getArgument(0));
+        font.set(client, metrics);
         clientInstance = mockStatic(Minecraft.class);
         clientInstance.when(Minecraft::getInstance).thenReturn(client);
     }
@@ -99,6 +107,36 @@ class ImageLoadScreenAccessTest {
             assertEquals(action, sent.getValue().action);
             assertEquals(9, sent.getValue().revision);
         }
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    void bulkRecipientReplyRebuildsFormWithoutReportingAnEdit() throws ReflectiveOperationException {
+        var screen = new ImageLoadScreen(BlockPos.ZERO);
+        var tabField = ImageLoadScreen.class.getDeclaredField("tab");
+        tabField.setAccessible(true);
+        var tab = (Signal) tabField.get(screen);
+        tab.set(Enum.valueOf((Class) tab.get().getClass(), "SETTINGS"));
+        var editorField = ImageLoadScreen.class.getDeclaredField("permissions");
+        editorField.setAccessible(true);
+        Object editor = editorField.get(screen);
+        var fields = new java.util.HashMap<String, Signal>();
+        for (String key : new String[]{"page", "redraw", "message"}) {
+            var field = editor.getClass().getDeclaredField(key);
+            field.setAccessible(true);
+            fields.put(key, (Signal) field.get(editor));
+        }
+        fields.get("page").set(9);
+        var pending = editor.getClass().getDeclaredField("request");
+        pending.setAccessible(true);
+        pending.setLong(editor, 47L);
+        var reply = new com.nstut.simplyscreens.helpers.DisplayToolView();
+        reply.request = 47L;
+        reply.names = new String[]{"Studio"};
+        boolean before = (boolean) fields.get("redraw").get();
+        screen.updateAccess(BlockPos.ZERO, reply.encode());
+        assertEquals(!before, fields.get("redraw").get());
+        assertEquals("", fields.get("message").get());
     }
 
     @Test
