@@ -282,6 +282,11 @@ public class ScreenBlockEntity extends BlockEntity {
     }
 
     private void readPersistentData(CompoundTag tag) {
+        // Editors may load NBT into an existing tile after its initial setLevel reconciliation.
+        if (level instanceof ServerLevel loaded && !isRemoved()) {
+            needsStructureRefresh = true;
+            ScreenLoadReconciler.enqueue(loaded, worldPosition);
+        }
         if (tag.hasUUID("displayId")) displayId = tag.getUUID("displayId");
         networkRevision = tag.getLong("networkRevision");
         localImageOverride = tag.getBoolean("localImageOverride");
@@ -314,11 +319,6 @@ public class ScreenBlockEntity extends BlockEntity {
                     tag.getInt("anchorY"),
                     tag.getInt("anchorZ")
             );
-        }
-        // Editors may load NBT into an existing tile after its initial setLevel reconciliation.
-        if (level instanceof ServerLevel loaded && !isRemoved()) {
-            needsStructureRefresh = true;
-            ScreenLoadReconciler.enqueue(loaded, worldPosition);
         }
     }
 
