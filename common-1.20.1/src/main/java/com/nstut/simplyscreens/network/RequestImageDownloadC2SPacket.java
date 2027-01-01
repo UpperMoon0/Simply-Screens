@@ -64,6 +64,7 @@ public class RequestImageDownloadC2SPacket implements IPacket {
             try {
                 PREPARE.execute(() -> {
                     com.nstut.simplyscreens.helpers.ImageMetadata metadata;
+                    long revision = com.nstut.simplyscreens.helpers.ImageMetadata.revision();
                     Path requestedPath;
                     try {
                         metadata = ServerImageManager.getImageMetadata(server, imageId);
@@ -76,11 +77,14 @@ public class RequestImageDownloadC2SPacket implements IPacket {
                         try {
                             synchronized (PREPARING) { if (PREPARING.get(preparation) != player) return; }
                             if (server == null || !server.isRunning() || server.getPlayerList().getPlayer(player.getUUID()) != player) return;
-                            if (snapshot == null || path == null
-                                    || !com.nstut.simplyscreens.helpers.ScreenAccessService.canReadImage(player, imageId, snapshot)) {
+                            var latest = revision == com.nstut.simplyscreens.helpers.ImageMetadata.revision() ? snapshot :
+                                    ServerImageManager.getImageMetadata(server, imageId);
+                            if (snapshot == null || path == null || latest == null
+                                    || !snapshot.getExtension().equals(latest.getExtension())
+                                    || !com.nstut.simplyscreens.helpers.ScreenAccessService.canReadImage(player, imageId, latest)) {
                                 reject(player); return;
                             }
-                            send(player, server, path, snapshot);
+                            send(player, server, path, latest);
                         } finally { synchronized (PREPARING) { PREPARING.remove(preparation, player); } }
                     }); } catch (RuntimeException stopped) {
                         synchronized (PREPARING) { PREPARING.remove(preparation, player); }
@@ -98,11 +102,24 @@ public class RequestImageDownloadC2SPacket implements IPacket {
 
     private void send(ServerPlayer player, MinecraftServer server, Path requestedPath,
                       com.nstut.simplyscreens.helpers.ImageMetadata metadata) {
+            class Access {
+                long revision = com.nstut.simplyscreens.helpers.ImageMetadata.revision();
+                com.nstut.simplyscreens.helpers.ImageMetadata current = metadata;
+                boolean allowed() {
+                    if (revision != com.nstut.simplyscreens.helpers.ImageMetadata.revision()) {
+                        revision = com.nstut.simplyscreens.helpers.ImageMetadata.revision();
+                        current = ServerImageManager.getImageMetadata(server, imageId);
+                    }
+                    return current != null && metadata.getExtension().equals(current.getExtension())
+                            && com.nstut.simplyscreens.helpers.ScreenAccessService.canReadImage(player, imageId, current);
+                }
+            }
+            Access access = new Access();
             boolean admitted = com.nstut.packetweave.api.OutboundTransfers.shared().start(player, transferId, requestedPath,
                     Math.max(Config.MAX_UPLOAD_SIZE, Config.MAX_URL_DOWNLOAD_SIZE), server::execute,
                     (index, total, chunk) -> {
                         if (server.getPlayerList().getPlayer(player.getUUID()) != player
-                                || !com.nstut.simplyscreens.helpers.ScreenAccessService.canReadImage(player, imageId, metadata))
+                                || !access.allowed())
                             throw new java.io.IOException("Image connection or access changed");
                         PacketRegistries.sendToPlayer(player, new ImageDownloadChunkS2CPacket(imageId, transferId,
                                 index, total, chunk, index == 0 ? metadata.getExtension() : null));

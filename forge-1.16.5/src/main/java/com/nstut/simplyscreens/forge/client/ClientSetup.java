@@ -17,7 +17,10 @@ public final class ClientSetup {
     @SubscribeEvent public static void setup(FMLClientSetupEvent event) {
         com.nstut.simplyscreens.client.testing.NativeClientAcceptance.initialize();
         event.enqueueWork(() -> {
-            ClientImageManager.initialize();PacketRegistries.registerS2CPackets();
+            ClientImageManager.initialize();
+            net.minecraft.client.settings.KeyBinding dashboard = new net.minecraft.client.settings.KeyBinding("key.simplyscreens.dashboard", 75, "key.categories.misc");
+            net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(dashboard);
+            com.nstut.simplyscreens.helpers.ClientImageManager.dashboardKey = dashboard::consumeClick;PacketRegistries.registerS2CPackets();
             ClientRegistry.bindTileEntityRenderer(BlockEntityRegistries.SCREEN.get(),ScreenBlockEntityRenderer::new);
             MinecraftForge.EVENT_BUS.addListener(ClientSetup::disconnect);
         });

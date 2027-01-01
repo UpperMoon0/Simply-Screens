@@ -7,7 +7,8 @@ import java.awt.image.BufferedImage;
 public final class DisplayLayout {
     public final String spec, caption, title, panel, status;
     public final int light, alpha, zoom, horizontal, vertical;
-    public final boolean paused;
+    public final boolean paused, mirrorX, mirrorY;
+    public final int turns;
     public final String overlay;
     public final java.util.UUID overlayId;
     private final int[] bounds = new int[5];
@@ -61,7 +62,14 @@ public final class DisplayLayout {
         if (spec.length() > 64 || caption.length() > 96 || caption.codePoints().anyMatch(Character::isISOControl)
                 || caption.indexOf('§') >= 0) throw new IllegalArgumentException();
         String[] fields = spec.split(" ");
-        if (fields.length != 6 && (fields.length != 7 || !"pause".equals(fields[6]))) throw new IllegalArgumentException();
+        int end = fields.length;
+        paused = end > 6 && "pause".equals(fields[end - 1]);
+        if (paused) end--;
+        if (end != 6 && (end != 7 || !fields[6].matches("r[0-3]x?y?"))) throw new IllegalArgumentException();
+        String orientation = end == 7 ? fields[6] : "r0";
+        turns = orientation.charAt(1) - '0';
+        mirrorX = orientation.contains("x");
+        mirrorY = orientation.contains("y");
         fit = fields[0];
         if (!fit.matches("contain|cover|stretch")) throw new IllegalArgumentException();
         light = percent(fields[1]);
@@ -70,7 +78,6 @@ public final class DisplayLayout {
         if (zoom < 100 || zoom > 400) throw new IllegalArgumentException();
         horizontal = percent(fields[4]);
         vertical = percent(fields[5]);
-        paused = fields.length == 7;
         this.spec = spec;
         this.caption = caption;
     }
@@ -134,12 +141,20 @@ public final class DisplayLayout {
         BufferedImage canvas = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = canvas.createGraphics();
         try {
-            double sx = (double)w / source.getWidth(), sy = (double)h / source.getHeight();
+            int sw = turns % 2 == 0 ? source.getWidth() : source.getHeight();
+            int sh = turns % 2 == 0 ? source.getHeight() : source.getWidth();
+            double sx = (double)w / sw, sy = (double)h / sh;
             if (!fit.equals("stretch")) sx = sy = fit.equals("cover") ? Math.max(sx, sy) : Math.min(sx, sy);
-            int dw = Math.max(1, (int)Math.round(source.getWidth() * sx * zoom / 100));
-            int dh = Math.max(1, (int)Math.round(source.getHeight() * sy * zoom / 100));
+            int dw = Math.max(1, (int)Math.round(sw * sx * zoom / 100));
+            int dh = Math.max(1, (int)Math.round(sh * sy * zoom / 100));
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g.drawImage(source, (int)((long)(w - dw) * horizontal / 100), (int)((long)(h - dh) * vertical / 100), dw, dh, null);
+            java.awt.geom.AffineTransform transform = new java.awt.geom.AffineTransform();
+            transform.translate((long)(w - dw) * horizontal / 100 + dw / 2.0,
+                    (long)(h - dh) * vertical / 100 + dh / 2.0);
+            transform.scale((mirrorX ? -dw : dw) / (double)sw, (mirrorY ? -dh : dh) / (double)sh);
+            transform.quadrantRotate(turns);
+            transform.translate(-source.getWidth() / 2.0, -source.getHeight() / 2.0);
+            g.drawImage(source, transform, null);
             if (layer != null && overlayId != null) {
                 g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, bounds[4] / 100f));
                 g.drawImage(layer, w * bounds[0] / 100, h * bounds[1] / 100,

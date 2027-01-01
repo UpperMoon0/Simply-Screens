@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class ScreenPacketSecurity {
     private ScreenPacketSecurity() { }
     public static boolean canModify(ServerPlayer player, BlockPos pos) { return can(player, pos, Permission.CONTROL); }
+    public static boolean canEdit(ServerPlayer player, BlockPos pos) { return can(player, pos, Permission.EDIT); }
     public static boolean canManage(ServerPlayer player, BlockPos pos) { return can(player, pos, Permission.MANAGE); }
     public static ScreenBlockEntity nearby(ServerPlayer player, BlockPos pos) {
         if (player == null || pos == null) return null;

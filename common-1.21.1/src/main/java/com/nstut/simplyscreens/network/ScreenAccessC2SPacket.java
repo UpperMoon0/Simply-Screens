@@ -32,7 +32,7 @@ public final class ScreenAccessC2SPacket implements CustomPacketPayload {
         key = buf.readUtf(128);
         revision = buf.readLong();
         action = buf.readUtf(128);
-        value = buf.readUtf(128);
+        value = buf.readUtf(action.startsWith("TOOLS/") ? 2048 : 128);
         requestId = buf.readLong();
     }
     public void write(RegistryFriendlyByteBuf buf) {
@@ -40,7 +40,7 @@ public final class ScreenAccessC2SPacket implements CustomPacketPayload {
         buf.writeUtf(key, 128);
         buf.writeLong(revision);
         buf.writeUtf(action, 128);
-        buf.writeUtf(value, 128);
+        buf.writeUtf(value, action.startsWith("TOOLS/") ? 2048 : 128);
         buf.writeLong(requestId);
     }
     public static void handle(ScreenAccessC2SPacket packet, NetworkManager.PacketContext context) { context.queue(() -> { com.nstut.simplyscreens.helpers.ScreenAccessService.access((net.minecraft.server.level.ServerPlayer) context.getPlayer(), packet); }); }

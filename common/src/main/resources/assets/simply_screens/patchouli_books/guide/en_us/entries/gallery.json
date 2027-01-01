@@ -32,7 +32,7 @@
     {
       "type": "patchouli:text",
       "title": "Sharing",
-      "text": "Use /screenlibrary share UUID PLAYER to share one image. Replace PLAYER with a player UUID, public or private. The new choice replaces the old one."
+      "text": "Open Settings > Access. Use Media for one item, Groups to follow a team, or Bulk for several items. Review who has access before revoking a grant."
     }
   ]
 }

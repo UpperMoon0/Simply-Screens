@@ -4,18 +4,42 @@ This guide describes the shared ownership, network access and media permissions 
 
 ## Settings
 
-Place a screen as a player to own the new standalone display. In **Settings**, the owner or an operator can claim an unowned legacy display, manage trusted players using online names or offline UUIDs, transfer ownership, change viewing/content-control policies, or relink the display. The Change owner dialog explains the loss of management access before submitting a transfer, which clears the old trusted list. Operators retain administrative access. Access settings follow Simply Speakers: a compact owner row, named permission menus, and a Manage trusted players dialog with per-player removal. Choosing a menu entry submits only that policy, without exposing intermediate permissions. Online player names appear where available, with UUID fallback for offline players. Opening the screen or entering Settings reloads access automatically; edits return the latest server revision, and stale edits are rejected and refreshed.
+Open **Settings → Access** at a display or press **K** and choose a target in the dashboard. Check the screen or network name and **Your access** before changing anything. The dashboard key can be rebound in Minecraft's controls.
+
+- **Screen** shows the owner, current permissions and separate viewing and control policies. For a team of editors, leave viewing Public, set control to Trusted players, then use Find to select a player or @group. Choose Editor, review the change and confirm. Public control gives everyone playback and layout access. A Viewer role cannot narrow that.
+- **Media** lets you share one library item with players or groups. Review everyone who has access before revoking a grant. Another group can still grant access. Making an item public clears its grants.
+- **Groups** lets you manage members manually or follow a Minecraft team or an available FTB party. Create a new group to follow a team. Existing manual groups keep their members. Minecraft membership tracks online players by team name, so reusing a team name also reuses its grants. Group changes affect every screen and item that uses the group.
+- **Bulk** changes access for up to 16 of your items at once. Review the selection before confirming.
+
+### Optional FTB Teams integration
+
+With FTB Teams and its dependencies installed, join or create a party. In **Groups**, open a new group name and choose **Follow FTB Teams** beside the party name. Review and confirm. Select that group on Screen, Media or Bulk. The binding stores the party UUID. Renaming the party or joining another one cannot redirect the grant.
+
+Membership comes from the server's party roster. Joining or leaving changes the next permission check. An invitation alone grants nothing. Use Refresh to inspect the current members. If the party is deleted or FTB Teams is unavailable, the binding grants no access. **Unlink team** clears membership across every grant to that group. The empty group remains available for manual members. Other direct grants and public policies still apply.
+
+### Screen roles
+
+| Role | What it grants under Trusted players |
+| --- | --- |
+| Viewer | View the display |
+| Controller | View, change content and control playback |
+| Editor | Controller rights plus layout and scheduling |
+| Manager | Editor rights plus policy, trusted list and linking management |
+
+View and control policies apply independently. Management remains available to Managers even when a policy restricts their viewing or playback. Only the owner and operators can assign roles or transfer ownership. Transferring clears roles and trusted players. Direct and group roles combine using the highest role. Assigning an individual role replaces that player's legacy trust entry. Legacy trusted players retain editor rights under Trusted players. To remove those rights, use **Manage** beside Trusted players.
+
+A newly placed screen belongs to its placer. Operators can claim an unowned legacy display from Screen. Use an online name, a known player name or a UUID for offline players. A stale edit reloads the current settings. Use **Settings → Linking** at the block to change its network.
 
 | Policy | Who can use the selected permission |
 | --- | --- |
 | PUBLIC | Everyone; anonymous automation may use explicitly public control |
-| TRUSTED | Owner, trusted player UUIDs, and operators |
+| TRUSTED | Owner, operators, trusted players and roles that cover the selected action |
 | OWNER_ONLY | Owner and operators |
 | OPERATORS | Operators only; non-OP owners cannot view/control under this policy, but retain access management |
 
 Both mods use the same labels: **Public**, **Trusted players**, **Owner only**, and **Operators only**. Operators have administrative access in every mode. Owner only includes the operator override; Operators only excludes non-OP owners from the selected viewing/control permission. Owners can always change access policies or transfer ownership to recover from this restriction. Selecting a mode never grants OP status.
 
-Viewing defaults to PUBLIC; content control defaults to OWNER_ONLY. Trust membership only applies when the corresponding policy is TRUSTED. Trusted content control allows selecting the caller's media and using upload/import, without granting access management or relinking. The caller must still be nearby and able to interact with the block. Aspect ratio stays local to the physical display. A manager can enable **Local image override** to change one linked display without changing the shared image; disabling it rejoins the network's current image.
+Viewing defaults to PUBLIC; content control defaults to OWNER_ONLY. Trust membership only applies when the corresponding policy is TRUSTED. Trusted content control allows selecting the caller's media and using upload/import, without granting access management or relinking. Physical display edits require a nearby player who can interact with the block. Aspect ratio stays local to the physical display. A manager can enable **Local image override** to change one linked display without changing the shared image; disabling it rejoins the network's current image.
 
 Network ownership and library ownership are separate. Showing an image on a public screen permits viewers receiving that screen's chunk to fetch those displayed bytes. It does not list or grant selection/deletion rights to the owner's unused library. Merely possessing an image UUID does not authorize a download. Owners may download their own media; operators may inspect media; legacy ownerless library assets retain their existing public treatment. Authorization is checked before queuing and on the server thread before every outgoing chunk. Disconnect, dimension change, chunk untracking, removal/replacement of the display, content change, or access revocation blocks subsequent unauthorized chunks. Bytes already delivered to a client cannot be recalled.
 

@@ -159,6 +159,7 @@ public class ScreenBlockEntity extends BlockEntity {
     private String screenId = ""; // User-defined ID for linking screens together
     private BlockPos anchorPos;
     private BlockPos relocatedFrom;
+    private String savedAnchorDimension = "";
     private int screenWidth = 1;
     private int screenHeight = 1;
     private boolean maintainAspectRatio = true;
@@ -214,7 +215,7 @@ public class ScreenBlockEntity extends BlockEntity {
 
     public boolean configureLayout(com.nstut.simplyscreens.helpers.DisplayLayout next) {
         if (level == null || !isAnchor() || level.getGameTime() < lastLayoutTick + 5) return false;
-        if (next != null && next.overlayId != null && (layout == null || !next.overlayId.equals(layout.overlayId))
+        if (next != null && next.overlayId != null
                 && !publicLayer(next.overlayId)) return false;
         pendingEdit = null;
         lastLayoutTick = level.getGameTime();
@@ -271,6 +272,7 @@ public class ScreenBlockEntity extends BlockEntity {
         tag.putInt("screenHeight", screenHeight);
 
         if (anchorPos != null) {
+            if (level != null) tag.putString("anchorDimension", ScreenRegistry.getDimensionId(level));
             tag.putInt("anchorX", anchorPos.getX());
             tag.putInt("anchorY", anchorPos.getY());
             tag.putInt("anchorZ", anchorPos.getZ());
@@ -282,6 +284,11 @@ public class ScreenBlockEntity extends BlockEntity {
     }
 
     private void readPersistentData(CompoundTag tag) {
+        // Editors may load NBT into an existing tile after its initial setLevel reconciliation.
+        if (level instanceof ServerLevel loaded && !isRemoved()) {
+            needsStructureRefresh = true;
+            ScreenLoadReconciler.enqueue(loaded, worldPosition);
+        }
         if (tag.hasUUID("displayId")) displayId = tag.getUUID("displayId");
         networkRevision = tag.getLong("networkRevision");
         localImageOverride = tag.getBoolean("localImageOverride");
@@ -300,6 +307,7 @@ public class ScreenBlockEntity extends BlockEntity {
         screenHeight = tag.contains("screenHeight") ? Math.max(1, Math.min(64, tag.getInt("screenHeight"))) : 1;
 
         relocatedFrom = null;
+        savedAnchorDimension = tag.getString("anchorDimension");
         if (tag.contains("anchorDX") && tag.contains("anchorDY") && tag.contains("anchorDZ")) {
             int dx = tag.getInt("anchorDX"), dy = tag.getInt("anchorDY"), dz = tag.getInt("anchorDZ");
             anchorPos = dx >= -63 && dx <= 63 && dy >= -63 && dy <= 63 && dz >= -63 && dz <= 63
@@ -662,22 +670,41 @@ public class ScreenBlockEntity extends BlockEntity {
 
     public static final int MAX_SCREEN_DIMENSION = 64;
 
+    private void reconcileRelocation() {
+        if (isAnchor() && level instanceof ServerLevel serverLevel) {
+            String dimension = ScreenRegistry.getDimensionId(level);
+            boolean acrossWorlds = savedAnchorDimension != null && !savedAnchorDimension.isEmpty() && !savedAnchorDimension.equals(dimension);
+            if (acrossWorlds && relocatedFrom == null) relocatedFrom = worldPosition;
+            if (relocatedFrom != null) {
+                String oldKey = (acrossWorlds ? savedAnchorDimension : dimension) + "/" +
+                        com.nstut.simplyscreens.ScreenRegistryHelper.formatPos(relocatedFrom.getX(), relocatedFrom.getY(), relocatedFrom.getZ());
+                var oldChunk = acrossWorlds ? null : serverLevel.getChunkSource().getChunkNow(relocatedFrom.getX() >> 4, relocatedFrom.getZ() >> 4);
+                // Never load a source chunk. A registered but unverifiable source might still be live.
+                if (acrossWorlds || oldChunk == null && displayId.equals(ScreenRegistry.networks().displayAt(oldKey))) {
+                    forkDisplayIdentity(this);
+                    needsIdentityFork = false;
+                } else if (oldChunk != null) {
+                    if (oldChunk.getBlockEntity(relocatedFrom) instanceof ScreenBlockEntity original
+                            && original != this && !original.isRemoved() && original.isAnchor() && displayId.equals(original.displayId)) {
+                        forkDisplayIdentity(original);
+                        needsIdentityFork = false;
+                    } else if (oldChunk.getBlockEntity(relocatedFrom) == null && oldChunk.getBlockState(relocatedFrom).isAir()) {
+                        ScreenRegistry.networks().forgetAnchor(oldKey, displayId);
+                    }
+                }
+                ScreenRegistry.registerDisplayAnchor(anchorIdentityKey(worldPosition), displayId);
+                relocatedFrom = null;
+            }
+            savedAnchorDimension = dimension;
+        }
+    }
+
     void reconcileAfterLoad() {
         if (level == null || level.isClientSide || isRemoved()) return;
         if (layout != null && layout.overlayId != null && !publicLayer(layout.overlayId))
             revokeOverlay(layout.overlayId);
         restoreDisplayState();
-        if (relocatedFrom != null && isAnchor() && level instanceof ServerLevel serverLevel) {
-            // Keep the new address even if the previous chunk is unavailable.
-            String oldKey = anchorIdentityKey(relocatedFrom);
-            if (displayId.equals(ScreenRegistry.networks().displayAt(oldKey))) {
-                ScreenRegistry.registerDisplayAnchor(anchorIdentityKey(worldPosition), displayId);
-                var oldChunk = serverLevel.getChunkSource().getChunkNow(relocatedFrom.getX() >> 4, relocatedFrom.getZ() >> 4);
-                if (oldChunk != null && oldChunk.getBlockEntity(relocatedFrom) == null && oldChunk.getBlockState(relocatedFrom).isAir())
-                    ScreenRegistry.networks().forgetAnchor(oldKey, displayId);
-            }
-            relocatedFrom = null;
-        }
+        reconcileRelocation();
         com.nstut.simplyscreens.helpers.ScreenAccessService.state(this);
         if (isAnchor()) {
             var authoritative = ScreenRegistry.networks().snapshot(accessKey());
@@ -739,7 +766,8 @@ public class ScreenBlockEntity extends BlockEntity {
         for (int width = 0; width < screenWidth; width++) {
             for (int height = 0; height < screenHeight; height++) {
                 BlockPos pos = worldPosition.relative(widthDirection, width).relative(heightDirection, height);
-                if (getLoadedBlockEntity(pos) instanceof ScreenBlockEntity screen) {
+                if (getLoadedBlockEntity(pos) instanceof ScreenBlockEntity screen
+                        && worldPosition.equals(screen.anchorPos) && screen.getFacing() == facing) {
                     screen.updateScreen(imageId, screenWidth, screenHeight, worldPosition, maintainAspectRatio);
                     screen.setScreenIdInternal(screenId);
                 }

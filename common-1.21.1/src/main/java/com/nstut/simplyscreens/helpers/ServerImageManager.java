@@ -362,6 +362,7 @@ public class ServerImageManager {
             }
 
             cachedImageList = null;
+            ImageMetadata.changed();
 
             return imageId;
         } catch (IOException e) {
@@ -392,6 +393,7 @@ public class ServerImageManager {
             Files.deleteIfExists(imagesDir.resolve(imageId + "." + metadata.getExtension()));
             Files.deleteIfExists(imagesDir.resolve(imageId + ".json"));
             cachedImageList = null;
+            ImageMetadata.changed();
             RefreshRuntime.remove(imageId);
             invalidateScreensUsingImage(server, imageId);
             com.nstut.simplyscreens.ScreenRegistry.removeImageReferences(imageId);
@@ -474,13 +476,29 @@ public class ServerImageManager {
             MediaFiles.writeAtomically(getImagesDir(server).resolve(id + ".json"),
                     GSON.toJson(next).getBytes(java.nio.charset.Charset.defaultCharset()));
             cachedImageList = null;
+            ImageMetadata.changed();
             if (item.readable(null) && !next.readable(null)) {
                 for (var screen : List.copyOf(LOADED_SCREENS)) screen.revokeOverlay(id);
-                for (ServerPlayer viewer : server.getPlayerList().getPlayers())
+            }
+            for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+                String uuid = viewer.getUUID().toString();
+                if (item.readable(uuid) && !next.readable(uuid))
                     PacketRegistries.sendToPlayer(viewer, new InvalidateImageS2CPacket(id));
             }
             return true;
         } catch (IOException | IllegalArgumentException failure) { return false; }
+    }
+
+    public static String group(MinecraftServer server, UUID owner, String name, String action) throws IOException {
+        UUID removed = action.startsWith("remove ") ? UUID.fromString(action.substring(7)) : null;
+        ServerPlayer viewer = removed == null ? null : server.getPlayerList().getPlayer(removed);
+        List<ImageMetadata> before = viewer == null ? List.of() : getImageListForPlayer(server, removed.toString());
+        String result = DisplayLibrary.get().group(owner, name, action);
+        for (ImageMetadata item : before) {
+            if (owner.toString().equals(item.getOwnerUUID()) && !item.readable(removed.toString()))
+                PacketRegistries.sendToPlayer(viewer, new InvalidateImageS2CPacket(UUID.fromString(item.getId())));
+        }
+        return result;
     }
 
     public static String health() {
@@ -526,7 +544,7 @@ public class ServerImageManager {
         return null;
     }
 
-    private static boolean validateImageDimensions(byte[] data, String originalName) {
+    static boolean validateImageDimensions(byte[] data, String originalName) {
         try (ImageInputStream imageInputStream = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
             if (imageInputStream == null) {
                 return false;

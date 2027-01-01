@@ -41,6 +41,13 @@ public class ScreenButton extends ButtonWidget {
         // high-contrast themes and pass through the corrected OpenUI palette.
         var colors = theme().colors();
         int border = paint.border();
+        // Some palettes resolve both states to the same visible boundary.
+        if (!focus && enabled && hover > 0 && colors.borderSubtle() != border
+                && border == super.appearance(0, true, false).border()
+                && border != 0xffffffff && border != 0xff000000) {
+            int highlighted = com.nstut.openui.api.UiRender.mix(border, colors.onSurface(), 0.42F * hover);
+            return new ButtonAppearance.Paint(paint.fill(), highlighted, paint.text(), paint.secondaryText());
+        }
         if (focus || (border != 0xffffffff && border != 0xff000000) || colors.borderSubtle() == border)
             return paint;
         int idle = border == 0xffffffff ? 0xff74747c : 0xff797980;

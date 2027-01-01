@@ -6,6 +6,10 @@ The client interface requires **OpenUI MC** on clients, with a compatible build 
 
 [![CurseForge downloads](https://cf.way2muchnoise.eu/1188741.svg)](https://www.curseforge.com/minecraft/mc-mods/simply-screens)
 
+![A four-by-four screen displays a mountain lake between lanterns at Summit Lodge](docs/assets/showcase/summit-lodge.png)
+
+*Sixteen screen blocks form one continuous picture at Summit Lodge.*
+
 ## Local MP4 clips
 
 Choose **Gallery → + → From computer** and select an MP4. If needed, choose **Install FFmpeg** when prompted. The game verifies the download and continues with your clip. You can also use the optional offline companion. Viewers and dedicated servers only need compatible mod builds. Clips play on the screen and loop muted by default. The gallery footer has a timeline, playback controls and personal volume. Audio follows the screen in 3D and respects Minecraft’s Master and Jukebox/Note Blocks sliders. Use [the video guide](docs/local-mp4.md) for limits and troubleshooting.
@@ -19,7 +23,7 @@ Sable integration is optional on supported Fabric and NeoForge builds. Check the
 - **Screen Blocks:** Display customizable images in-game on wall, floor, or ceiling mounts.
 - **Dynamic Multi-Block Scaling:** Combine multiple screen blocks in any rectangle (up to 64x64) — the display automatically adapts and spans across all blocks.
 - **Synchronized Screen Networks:** Group screens using a **Screen ID** to display identical media in real-time across your server.
-- **Display controls** — Preview Fit, Fill or Stretch, adjust brightness, opacity, zoom and position, freeze motion or add a caption in Settings > Display.
+- **Display controls** — Preview Fit, Fill or Stretch, rotate or mirror the picture, adjust brightness, opacity, zoom and position, freeze motion or add a caption in Settings > Display.
 - **Ownership and Access:** Own standalone displays and networks, trust players, transfer ownership, and configure separate viewing/content-control policies in Settings. Management and relinking stay with owners and operators.
 - **Server-Side Screen API:** Actor-aware Java API for network discovery, image selection and slideshow transport, plus logical image/playback events. See [integration documentation](docs/screen-api.md).
 - **Operator Commands:** Use `/screens` or `/simplyscreens` for networks, images, playback controls, multi-dimension loaded-display inspection, and troubleshooting.
@@ -29,6 +33,7 @@ Sable integration is optional on supported Fabric and NeoForge builds. Check the
   - Download images from web URLs with built-in SSRF and security filtering.
   - Browse, select, and manage server-stored images in the screen GUI.
 - **Optional In-Game Guide:** Install Patchouli to get a Simply Screens guide in the creative tab, or craft it with a book and an amethyst shard. Covers images, links, display settings, and access. Screens also works without Patchouli.
+- **Display tools** — Open [Tools](docs/advanced-displays.md) to preview templates, compose layers, schedule a linked screen, share with groups, refresh a still image or organize several items at once.
 - **OpenUI Interface:** Responsive gallery, keyboard-friendly controls, removal confirmation, and a persisted live light/dark theme.
 - **Security & Hardening:**
   - Server-authoritative distance, permission, and ownership validation.
@@ -86,6 +91,22 @@ Patchouli is optional. Install the matching loader/version on the server and cli
 4. Upload an image, download from a URL, or choose a saved image from the list.
 5. (Optional) Set a **Screen ID** to link screens together.
 
+Open **Settings → Display** to preview how the picture fits your wall. **Fit** keeps the entire image visible. **Fill** crops the edges to cover the wall. **Stretch** changes the proportions to match the screen.
+
+![Display settings for Summit with a live preview, image fit, rotation, brightness and zoom](docs/assets/showcase/display-settings.png)
+
+## Sharing a display with FTB Teams
+
+In **Settings → Access → Groups**, create a group and link it to your FTB party. Here, **Studio** follows the **Aurora** party. Under **Screen**, set control to **Trusted players** and grant **Editor** to **@Studio**. Members can then change the layout and playback. Leaving the party removes that grant.
+
+![Studio follows the Aurora FTB party and lists its two current members](docs/assets/showcase/ftb-group.png)
+
+## Reading a display with CC:Tweaked
+
+On supported builds, place a computer next to the screen’s anchor block. This lodge monitor reads the **Summit** network name from `simply_screen` with `getStatus()`. The computer also reads volume and range from a Simply Speakers block beside it.
+
+![A CC:Tweaked monitor shows Summit below the wall display, alongside speaker volume and range](docs/assets/showcase/cc-monitor.png)
+
 ## Development & Building
 
 The requested legacy and newer-generation ports are standalone native projects. Build them with the **matching Maven PacketWeave and OpenUI artifacts** defined by [the dependency lockfile](tools/requested-dependencies.lock.json) and their native target instructions. See [native port builds and verification levels](docs/requested-generations.md). Dependency minimums for existing and requested release targets must also follow their loader metadata; do not assume an earlier Screens release has identical requirements.
@@ -108,7 +129,7 @@ See the [controller and integration target matrix](#screen-automation-and-target
 
 ## License
 
-This project is distributed under the MIT license.
+Simply Screens is licensed under the [GNU General Public License version 3 only](LICENSE) (GPL-3.0-only). Earlier MIT releases retain their original license. Third-party components retain their own licenses.
 
 ## Media transport
 
@@ -128,7 +149,7 @@ Edit `config/simply_screens.properties`; server limits remain authoritative. Nam
 |---|---:|---|
 | `viewDistance` | `64` | View distance; clamped to 8–512 |
 | `screenTickRate` | `100` | Structure check interval in ticks; clamped to 1–72,000 |
-| `uploadPolicy` | legacy or EVERYONE | Local files. EVERYONE, OPERATORS or DISABLED |
+| `uploadPolicy` | legacy or EVERYONE | Local files. EVERYONE, OPERATORS, ALLOWLIST or DISABLED |
 | `urlImportPolicy` | legacy or EVERYONE | Remote imports and refreshes. Independent of files |
 | `animations` | true | Set false to flatten new animations at import |
 | `disableUpload` | `false` | Disable uploads from client files |
@@ -142,9 +163,28 @@ Edit `config/simply_screens.properties`; server limits remain authoritative. Nam
 
 Each explicit policy overrides its legacy boolean. Invalid values deny that operation. For a public server, set both policies to `OPERATORS`, or set both to `DISABLED` to allow only provisioned media. Existing images retain their access rules.
 
+Press **K** to open the dashboard. Use **[Settings → Access](docs/network-access.md)** for screen permissions, teams and media sharing.
+
 See [advanced displays](docs/advanced-displays.md) for formatting, captions, gallery sharing, refresh, scheduled playback, troubleshooting and examples.
 
 Both transfer-size limits are clamped to 1 KiB–100 MiB. The properties are `disableUrlDownload` and `maxUrlDownloadSize`; `disableDownload` and `maxDownloadSize` are not recognized configuration keys.
+
+### Per-player import permissions
+
+To let selected players upload files without giving them operator privileges, put these settings in `config/simply_screens.properties` on the server. Replace the example UUID with a player UUID from your server.
+
+```properties
+uploadPolicy=ALLOWLIST
+uploadAllowedUuids=12345678-1234-4234-8234-123456789abc
+uploadDeniedUuids=
+urlImportPolicy=DISABLED
+urlImportAllowedUuids=
+urlImportDeniedUuids=
+```
+
+The first three keys govern files. The last three govern web images and refreshes. Use comma-separated full UUIDs. **EVERYONE** keeps access open except for denied players. **OPERATORS** includes operators and listed players. **ALLOWLIST** requires an entry for each uploader, even operators. **DISABLED** blocks everyone. Denials override grants, even for operators. An invalid UUID list disables that operation. Omitting the policy uses the legacy setting. Use authenticated player UUIDs for these lists. A list alone does not enable a disabled feature.
+
+Admins can run `/screens imports` for policy names and list counts, `/screens imports check <player>` for an online player, and `/screens imports reload` after saving the file. A missing or unreadable file on manual reload disables both operations. Startup defaults remain unchanged. Import rights are separate from media ownership and playback permissions. Restricted URL refreshes use the owner’s UUID. Operator status requires the owner to be online.
 
 ### OpenUI on clients and dedicated servers
 

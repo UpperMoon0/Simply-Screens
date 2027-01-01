@@ -30,6 +30,7 @@ public final class ScreenPlaylistRuntime {
         next.init(root);
         RefreshRuntime.init(root);
         com.nstut.simplyscreens.api.ScreenApi.loadPrograms(root);
+        TeamDirectory.load(root);
         service = next; worldRoot = normalized; CLOCK.reset(); lastSave = 0; lastPrefetch = 0; REQUEST_BUDGET.clear();
         // Restored playback is authoritative before any chunk is loaded.
         PENDING_CONTENT.addAll(next.reconciliationSnapshots().keySet());
@@ -49,6 +50,15 @@ public final class ScreenPlaylistRuntime {
         long now = System.nanoTime();
         long elapsed = CLOCK.advance(server.getTickCount());
         try {
+            if (server.getTickCount() % 20 == 0) {
+                Map<String, Set<UUID>> teams = new HashMap<>();
+                for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                    TeamDirectory.remember(player.getUUID(), player.getName().getString());
+                    if (player.getTeam() != null) teams.computeIfAbsent("Minecraft/" + player.getTeam().getName(),
+                            ignored -> new HashSet<>()).add(player.getUUID());
+                }
+                TeamDirectory.update(teams);
+            }
             RefreshRuntime.tick(server);
             com.nstut.simplyscreens.api.ScreenApi.tickPrograms(server);
         } catch (RuntimeException failure) {

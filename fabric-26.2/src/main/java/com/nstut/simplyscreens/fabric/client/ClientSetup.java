@@ -18,6 +18,8 @@ public final class ClientSetup implements ClientModInitializer {
         com.nstut.simplyscreens.client.mixin.RenderPipelinesAccessor.simplyscreens$register(com.nstut.simplyscreens.client.renderers.ScreenRenderTypes.SCREEN_PIPELINE);
         com.nstut.simplyscreens.testing.LiveJoinTestProtocol.startProbe();
         dev.architectury.event.events.client.ClientTickEvent.CLIENT_POST.register(ClientSetup::onClientTick);
+        ClientImageManager.dashboardKey = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
+                new net.minecraft.client.KeyMapping("key.simplyscreens.dashboard", 75, net.minecraft.client.KeyMapping.Category.MISC))::consumeClick;
         ClientImageManager.initialize();
         net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(BlockEntityRegistries.SCREEN.get(), ScreenBlockEntityRenderer::new);
         PacketRegistries.registerS2CPackets();

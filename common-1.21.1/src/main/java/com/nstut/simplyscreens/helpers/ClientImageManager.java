@@ -195,8 +195,10 @@ public class ClientImageManager {
         }
     }
 
+    public static java.util.function.BooleanSupplier dashboardKey = () -> false;
     public static void initialize() {
         dev.architectury.event.events.client.ClientTickEvent.CLIENT_POST.register(client -> {
+            if (dashboardKey.getAsBoolean()) com.nstut.simplyscreens.client.screens.ImageLoadScreen.dashboard();
             VideoAudio.tick(client);
             Object currentPeer = Minecraft.getInstance().getConnection();
             if (currentPeer != transferPeer) {
@@ -414,7 +416,7 @@ public class ClientImageManager {
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         VideoBuffer<NativeImage> buffer = buffers.get(key);
         if (buffer == null) {
-            if (buffers.size() >= 8) {
+            if (buffers.size() >= VideoBuffer.MAX_ACTIVE) {
                 UUID idle = null;
                 for (UUID candidate : buffers.keySet()) {
                     if (buffers.get(candidate).idle()) { idle = candidate; break; }

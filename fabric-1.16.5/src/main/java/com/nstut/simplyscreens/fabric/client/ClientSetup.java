@@ -11,6 +11,9 @@ public final class ClientSetup implements ClientModInitializer {
     @Override public void onInitializeClient() {
         com.nstut.simplyscreens.client.testing.NativeClientAcceptance.initialize();
         ClientImageManager.initialize();
+            net.minecraft.client.KeyMapping dashboard = new net.minecraft.client.KeyMapping("key.simplyscreens.dashboard", 75, "key.categories.misc");
+            net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(dashboard);
+            com.nstut.simplyscreens.helpers.ClientImageManager.dashboardKey = dashboard::consumeClick;
         PacketRegistries.registerS2CPackets();
         BlockEntityRenderers.registerRenderer(BlockEntityRegistries.SCREEN.get(), ScreenBlockEntityRenderer::new);
         ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> { ClientImageManager.clearCache(); ClientServerConfig.reset(); });

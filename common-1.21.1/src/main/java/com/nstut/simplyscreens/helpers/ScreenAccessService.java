@@ -12,9 +12,9 @@ public final class ScreenAccessService {
     private static final Map<ScreenBlockEntity, UUID> INDEXED = new IdentityHashMap<>();
     private ScreenAccessService() { }
     public static boolean canImport(ServerPlayer player, boolean url) {
-        if (player == null || (url ? Config.DISABLE_URL_DOWNLOAD : Config.DISABLE_UPLOAD)) return false;
+        if (player == null) return false;
         ImportPolicy policy = url ? Config.urlImportPolicy : Config.uploadPolicy;
-        return policy == ImportPolicy.EVERYONE || policy == ImportPolicy.OPERATORS && actor(player).operator();
+        return Config.permitsImport(player.getUUID(), policy == ImportPolicy.OPERATORS && actor(player).operator(), url);
     }
 
     private static final Map<ServerPlayer, java.util.concurrent.atomic.AtomicBoolean> urlGrants = new WeakHashMap<>();
@@ -210,46 +210,89 @@ public final class ScreenAccessService {
         }
     }
     public static void access(ServerPlayer player, com.nstut.simplyscreens.network.ScreenAccessC2SPacket packet) {
-        ScreenBlockEntity screen = ScreenPacketSecurity.nearby(player, packet.pos);
-        if (screen == null) return;
-        State current = state(screen);
+        boolean remote = packet.action.startsWith("DESK/");
+        ScreenBlockEntity screen = remote || packet.action.startsWith("TOOLS/remote.") ? null : ScreenPacketSecurity.nearby(player, packet.pos);
+        if (packet.action.startsWith("TOOLS/")) {
+            DisplayToolService.handle(player, screen, packet);
+            return;
+        }
+        if (!remote && screen == null) return;
+        String action = remote ? packet.action.substring(5) : packet.action;
+        var networks = ScreenRegistry.networks();
+        String key = remote ? packet.key : screen.accessKey();
+        if (remote && !DisplayToolService.target(player, key)) {
+            com.nstut.simplyscreens.network.PacketRegistries.sendToPlayer(player,
+                    new com.nstut.simplyscreens.network.ScreenAccessS2CPacket(packet.pos, "lost:" + key));
+            return;
+        }
+        if (remote && (!Set.of("GET", "VIEW", "CONTROL", "TRANSFER",
+                "TRUST", "UNTRUST", "ROLE").contains(action))) return;
+        State current = remote ? networks.snapshot(key) : state(screen);
+        Actor caller = actor(player);
         boolean changed = false;
-        if (!"GET".equals(packet.action) && screen.accessKey().equals(packet.key) && current.revision() == packet.revision) {
-            if ("LINK".equals(packet.action)) {
+        if (!"GET".equals(action) && key.equals(packet.key) && current.revision() == packet.revision) {
+            if ("LINK".equals(action)) {
                 String normalized = ScreenRegistryHelper.normalizeScreenId(packet.value);
                 if (packet.value.isBlank() || !normalized.isEmpty()) changed = relink(player, screen, normalized);
-            } else if ("OVERRIDE".equals(packet.action) && allowed(player, screen, Permission.MANAGE) && ("true".equals(packet.value) || "false".equals(packet.value))) {
+            } else if ("OVERRIDE".equals(action) && networks.allowed(key, caller, Permission.MANAGE) && ("true".equals(packet.value) || "false".equals(packet.value))) {
                 screen.useLocalImage(Boolean.parseBoolean(packet.value)); changed = true;
-            } else if (java.util.Set.of("TRUST", "UNTRUST", "TRANSFER").contains(packet.action)) {
-                if (allowed(player, screen, Permission.MANAGE)) {
+            } else if (java.util.Set.of("TRUST", "UNTRUST", "TRANSFER").contains(action)) {
+                if (networks.allowed(key, caller, Permission.MANAGE)) {
                     UUID target = ScreenPlayerInput.resolve(packet.value, name -> {
                         var online = player.level().getServer().getPlayerList().getPlayerByName(name);
-                        return online == null ? null : online.getUUID();
+                        return online == null ? TeamDirectory.lookup(name) : online.getUUID();
                     });
-                    if (target != null) {
+                    if (target != null && (!"TRANSFER".equals(action) || !target.equals(current.owner())
+                            && (caller.operator() || caller.id().equals(current.owner())))) {
                         // Discard private future media before ownership can change, including save failures.
-                        if ("TRANSFER".equals(packet.action)) ScreenPlaylistRuntime.invalidateAccess(screen.accessKey());
-                        changed = ScreenRegistry.networks().access(packet.key, actor(player), packet.revision, packet.action, target.toString());
+                        if ("TRANSFER".equals(action)) ScreenPlaylistRuntime.invalidateAccess(key);
+                        changed = ScreenRegistry.networks().access(packet.key, actor(player), packet.revision, action, target.toString());
                     }
                 }
-            } else changed = "CLAIM".equals(packet.action) ? ScreenRegistry.networks().claim(packet.key, actor(player))
-                    : ScreenRegistry.networks().access(packet.key, actor(player), packet.revision, packet.action, packet.value);
+            } else if ("ROLE".equals(action) && networks.allowed(key, caller, Permission.MANAGE)) {
+                String[] grant = packet.value.split(" ", -1);
+                if (grant.length == 2) {
+                    String subject = grant[0];
+                    if (!subject.startsWith("@")) {
+                        UUID resolved = ScreenPlayerInput.resolve(subject, name -> {
+                            var online = player.level().getServer().getPlayerList().getPlayerByName(name);
+                            return online == null ? TeamDirectory.lookup(name) : online.getUUID();
+                        });
+                        subject = resolved == null ? "" : resolved.toString();
+                    }
+                    if (!subject.isEmpty()) changed = networks.access(key, caller, packet.revision, action, subject + " " + grant[1]);
+                }
+            } else changed = "CLAIM".equals(action) ? ScreenRegistry.networks().claim(packet.key, actor(player))
+                    : ScreenRegistry.networks().access(packet.key, actor(player), packet.revision, action, packet.value);
         }
-        boolean manage = allowed(player, screen, Permission.MANAGE);
-        State next = state(screen);
+        if (!remote) key = screen.accessKey();
+        boolean manage = networks.allowed(key, caller, Permission.MANAGE);
+        State next = remote ? networks.snapshot(key) : state(screen);
         // Trusted-player UUIDs are management data, not a public roster.
         State safe = manage ? next : new State(next.owner(), Set.of(), next.view(), next.control(),
                 null, next.mode(), next.slide(), next.offsetMillis(), next.revision());
         var names = new HashMap<UUID, String>();
         var visiblePlayers = new HashSet<>(safe.trusted());
         if (safe.owner() != null) visiblePlayers.add(safe.owner());
+        for (String subject : safe.roles().keySet()) if (!subject.startsWith("@")) visiblePlayers.add(UUID.fromString(subject));
         for (UUID id : visiblePlayers) {
             var online = player.level().getServer().getPlayerList().getPlayer(id);
-            if (online != null) names.put(id, online.getName().getString());
+            names.put(id, online == null ? TeamDirectory.name(id) : online.getName().getString());
         }
-        var response = new com.nstut.simplyscreens.ScreenAccessSnapshot(screen.accessKey(), safe, manage,
-                "GET".equals(packet.action) || changed, screen.isLocalImageOverride(), names, packet.requestId);
-        if ("LINK".equals(packet.action)) {
+        String[] groups = {};
+        if (manage && caller.id().equals(next.owner())) {
+            try { groups = DisplayLibrary.get().names(next.owner(), true); }
+            catch (IllegalArgumentException unavailable) { /* still allow basic access edits */ }
+        }
+        var response = new com.nstut.simplyscreens.ScreenAccessSnapshot(key, safe, manage,
+                "GET".equals(action) || changed, !remote && screen.isLocalImageOverride(), names, packet.requestId,
+                networks.allowed(key, caller, Permission.VIEW), networks.allowed(key, caller, Permission.CONTROL),
+                networks.allowed(key, caller, Permission.EDIT), key.startsWith("network/") &&
+                networks.allowed(key, new Actor(caller.id(), false), Permission.SCHEDULE), caller.operator(),
+                caller.operator() || caller.id().equals(next.owner()), groups,
+                player.level().getServer().getPlayerList().getPlayers().stream().filter(p -> p != player)
+                        .map(online -> online.getName().getString()).sorted(String.CASE_INSENSITIVE_ORDER).limit(512).toArray(count -> new String[count]));
+        if ("LINK".equals(action)) {
             // Restore authoritative display state even when the relink was rejected.
             com.nstut.simplyscreens.network.PacketRegistries.sendToPlayer(player,
                     new com.nstut.simplyscreens.network.UpdateScreenS2CPacket(packet.pos, screen.getBlockPos(),
@@ -261,6 +304,6 @@ public final class ScreenAccessService {
     }
     public static boolean canMerge(ScreenBlockEntity first, ScreenBlockEntity second) {
         State a = state(first), b = state(second);
-        return Objects.equals(a.owner(), b.owner()) && a.view() == b.view() && a.control() == b.control() && a.trusted().equals(b.trusted());
+        return Objects.equals(a.owner(), b.owner()) && a.view() == b.view() && a.control() == b.control() && a.trusted().equals(b.trusted()) && a.roles().equals(b.roles());
     }
 }

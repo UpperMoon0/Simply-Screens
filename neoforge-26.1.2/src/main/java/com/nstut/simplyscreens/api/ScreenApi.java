@@ -34,6 +34,10 @@ public final class ScreenApi {
 
     private static PresentationClock programs;
     public static void loadPrograms(java.nio.file.Path root) {
+        try { com.nstut.simplyscreens.helpers.DisplayLibrary.load(root); }
+        catch (java.io.IOException | IllegalArgumentException invalid) {
+            com.nstut.simplyscreens.SimplyScreens.LOGGER.warn("Cannot load display library");
+        }
         programs = null;
         try { programs = new PresentationClock(root); }
         catch (java.io.IOException | IllegalArgumentException invalid) {
@@ -41,10 +45,37 @@ public final class ScreenApi {
         }
     }
 
+    private static boolean scheduler(ServerPlayer player, String key) {
+        return player != null && key.startsWith("network/") && ScreenRegistry.networks().allowed(key,
+                new Actor(player.getUUID(), false), com.nstut.simplyscreens.ScreenNetworkService.Permission.SCHEDULE);
+    }
+
+    public static boolean otherAuthor(ServerPlayer player, String key) {
+        return programs != null && scheduler(player, key) && programs.otherAuthor(player.getUUID(), key);
+    }
+
+    public static String programToken(String key) {
+        return programs == null ? "" : programs.token(key);
+    }
+
+    public static String programSettings(ServerPlayer player, String key) {
+        if (programs == null || player == null) return "";
+        var state = ScreenRegistry.networks().snapshot(key);
+        return state != null && scheduler(player, key) ? programs.program(player.getUUID(), key) : "";
+    }
+
+    public static String programStatus(ServerPlayer player, String key) {
+        if (programs == null || player == null) return null;
+        var state = ScreenRegistry.networks().snapshot(key);
+        if (state == null || !scheduler(player, key)) return null;
+        var world = player.level().getServer().overworld();
+        return programs.status(key, player.getUUID(), world.getOverworldClockTime(), world.getGameTime());
+    }
+
     public static boolean program(ServerPlayer player, String key, String settings) {
         if (programs == null || player == null || !key.startsWith("network/")) return false;
         var state = ScreenRegistry.networks().snapshot(key);
-        if (state == null || !player.getUUID().equals(state.owner())) return false;
+        if (state == null || !scheduler(player, key)) return false;
         try {
             programs.configure(key, player.getUUID(), settings, player.level().getGameTime());
             return true;
@@ -55,7 +86,8 @@ public final class ScreenApi {
         if (programs == null || programs.isEmpty() || server.overworld() == null || server.getTickCount() % 10 != 0) return;
         programs.tick(server.overworld().getOverworldClockTime(), server.overworld().getGameTime(), (key, owner, media) -> {
             var state = ScreenRegistry.networks().snapshot(key);
-            if (state == null || !owner.equals(state.owner())) return false;
+            if (state == null || !ScreenRegistry.networks().allowed(key, new Actor(owner, false),
+                    com.nstut.simplyscreens.ScreenNetworkService.Permission.SCHEDULE)) return false;
             Actor caller = new Actor(owner, false);
             boolean playlist = media.startsWith("playlist/");
             boolean ok = playlist
@@ -73,7 +105,8 @@ public final class ScreenApi {
         if (player == null || !player.level().getServer().isSameThread()) return false;
         ScreenBlockEntity screen = com.nstut.simplyscreens.helpers.ScreenPacketSecurity.nearby(player, pos);
         if (screen == null || !ScreenAccessService.allowed(player, screen,
-                com.nstut.simplyscreens.ScreenNetworkService.Permission.CONTROL)) return false;
+                "video".equals(operation) ? com.nstut.simplyscreens.ScreenNetworkService.Permission.CONTROL
+                        : com.nstut.simplyscreens.ScreenNetworkService.Permission.EDIT)) return false;
         com.nstut.simplyscreens.helpers.DisplayLayout old = screen.displayLayout();
         if (old == null) old = com.nstut.simplyscreens.helpers.DisplayLayout.DEFAULT;
         try {

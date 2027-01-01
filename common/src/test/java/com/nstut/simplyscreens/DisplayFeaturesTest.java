@@ -75,7 +75,7 @@ class DisplayFeaturesTest {
         properties.setProperty("urlImportPolicy","unknown");
         assertEquals(ImportPolicy.DISABLED, ImportPolicy.read(properties,"urlImportPolicy","disableUrlDownload"));
         for (ImportPolicy policy : ImportPolicy.values()) {
-            assertEquals(policy != ImportPolicy.DISABLED, policy.allows(true));
+            assertEquals(policy == ImportPolicy.EVERYONE || policy == ImportPolicy.OPERATORS, policy.allows(true));
             assertEquals(policy == ImportPolicy.EVERYONE, policy.allows(false));
         }
     }

@@ -9,6 +9,11 @@ import java.util.Set;
 import java.util.UUID;
 
 public class ImageMetadata {
+    // Gallery writes run on the server thread. Readers sample this before asynchronous preparation.
+    private static volatile long revision;
+    static void changed() { revision++; }
+    public static long revision() { return revision; }
+
     private final String name;
     private final String id;
     private final String extension;
@@ -20,8 +25,11 @@ public class ImageMetadata {
 
     public boolean readable(String viewer) {
         return ownerUUID == null || ownerUUID.equals(viewer) || "public".equals(share)
-                || (viewer != null && !viewer.isEmpty() && viewer.equals(share));
+                || DisplayLibrary.includes(ownerUUID, share, viewer);
     }
+
+    String[] grants() { return share.isEmpty() || "public".equals(share) ? new String[0] : share.split(","); }
+    public String access() { return DisplayLibrary.access(ownerUUID, share); }
 
     public String description() {
         return name + (category.isEmpty() ? "" : " [" + category + "]") + (tags.isEmpty() ? "" : " #" + tags);
@@ -48,7 +56,8 @@ public class ImageMetadata {
             case "tags": next.tags = value; break;
             case "category": next.category = value; break;
             case "share":
-                next.share = "private".equals(value) ? "" : "public".equals(value) ? value : UUID.fromString(value).toString();
+            case "revoke":
+                next.share = DisplayLibrary.change(ownerUUID, share, value, "revoke".equals(field));
                 break;
             default: throw new IllegalArgumentException();
         }
@@ -106,7 +115,7 @@ public class ImageMetadata {
         ImageMetadata item = new ImageMetadata(name, raw.id, extension, ownerUUID);
         item.category = clean(raw.category);
         item.tags = clean(raw.tags);
-        item.share = "public".equals(raw.share) || isValidUuid(raw.share) ? raw.share : "";
+        item.share = DisplayLibrary.normalize(raw.share);
         item.source = clean(raw.source);
         item.created = Math.max(0, raw.created);
         item.videoMillis = raw.videoMillis;
@@ -136,6 +145,9 @@ public class ImageMetadata {
         this.ownerUUID = buf.readBoolean() ? buf.readUtf(36) : null;
         category = buf.readUtf(64);
         tags = buf.readUtf(64);
+        if (buf.readBoolean()) share = "public";
+        created = buf.readLong();
+        source = buf.readUtf(64);
     }
 
     public void write(RegistryFriendlyByteBuf buf) {
@@ -148,6 +160,9 @@ public class ImageMetadata {
         }
         buf.writeUtf(category, 64);
         buf.writeUtf(tags, 64);
+        buf.writeBoolean(readable(null)); // Never send private recipients.
+        buf.writeLong(created);
+        buf.writeUtf(source, 64);
     }
 
     public String getName() {

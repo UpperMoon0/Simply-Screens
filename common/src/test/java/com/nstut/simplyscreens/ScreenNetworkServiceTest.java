@@ -14,6 +14,80 @@ class ScreenNetworkServiceTest {
     ScreenNetworkService create() {
         var service = new ScreenNetworkService(); assertTrue(service.createOwned(key, owner, image)); return service;
     }
+    @Test void accessRefreshDistinguishesEditorFromControllerButIgnoresContentRevisions() {
+        var network = create();
+        var state = network.snapshot(key);
+        var editor = new ScreenAccessSnapshot(key, state, false, true, false, Map.of(), 0,
+                true, true, true, true, false, false, new String[0], new String[0]);
+        var controller = new ScreenAccessSnapshot(key, state, false, true, false, Map.of(), 0,
+                true, true, false, false, false, false, new String[0], new String[0]);
+        assertFalse(controller.sameAccess(editor));
+        assertTrue(network.select(key, user, UUID.randomUUID(), 0));
+        var updated = new ScreenAccessSnapshot(key, network.snapshot(key), false, true, false, Map.of(), 0,
+                true, true, true, true, false, false, new String[0], new String[0]);
+        assertTrue(updated.sameAccess(editor));
+    }
+
+    @Test void groupRolesSurviveRestartAndRevokeOnBothDisplayAndLibrary(@TempDir Path root) throws Exception {
+        com.nstut.simplyscreens.helpers.DisplayLibrary.load(root);
+        var groups = com.nstut.simplyscreens.helpers.DisplayLibrary.get();
+        groups.group(owner, "crew", "add " + friend);
+        var s = new ScreenNetworkService();
+        s.init(root, Map.of(), Map.of());
+        assertTrue(s.createOwned(key, owner, image));
+        assertTrue(s.access(key, user, 0, "VIEW", "TRUSTED"));
+        assertTrue(s.access(key, user, 1, "CONTROL", "TRUSTED"));
+        assertTrue(s.access(key, user, 2, "ROLE", "@crew VIEWER"));
+        assertTrue(s.allowed(key, trusted, Permission.VIEW));
+        assertFalse(s.allowed(key, trusted, Permission.CONTROL));
+        assertTrue(s.access(key, user, 3, "ROLE", "@crew CONTROLLER"));
+        assertTrue(s.allowed(key, trusted, Permission.CONTROL));
+        assertFalse(s.allowed(key, trusted, Permission.EDIT));
+        assertFalse(s.allowed(key, trusted, Permission.SCHEDULE));
+        assertTrue(s.access(key, user, 4, "ROLE", "@crew EDITOR"));
+        var restored = new ScreenNetworkService();
+        restored.init(root, Map.of(), Map.of());
+        assertTrue(restored.allowed(key, trusted, Permission.EDIT));
+        assertTrue(restored.allowed(key, trusted, Permission.SCHEDULE));
+        assertFalse(restored.allowed(key, trusted, Permission.MANAGE));
+        UUID fork = restored.forkDisplay(key, image);
+        assertTrue(restored.allowed(ScreenNetworkService.display(fork), trusted, Permission.EDIT));
+        assertTrue(com.nstut.simplyscreens.helpers.DisplayLibrary.includes(owner.toString(), "@crew", friend.toString()));
+        groups.group(owner, "crew", "remove " + friend);
+        for (Permission permission : Permission.values()) assertFalse(restored.allowed(key, trusted, permission));
+        assertFalse(com.nstut.simplyscreens.helpers.DisplayLibrary.includes(owner.toString(), "@crew", friend.toString()));
+    }
+
+    @Test void managerCanSetPoliciesButOnlyPrincipalCanDelegateOrTransfer() {
+        var s = create();
+        assertTrue(s.access(key, user, 0, "ROLE", friend + " MANAGER"));
+        assertTrue(s.allowed(key, trusted, Permission.MANAGE));
+        assertTrue(s.access(key, trusted, 1, "CONTROL", "TRUSTED"));
+        assertFalse(s.access(key, trusted, 2, "TRANSFER", stranger.toString()));
+        assertFalse(s.access(key, trusted, 2, "ROLE", stranger + " MANAGER"));
+        assertTrue(s.access(key, user, 2, "TRANSFER", stranger.toString()));
+        assertTrue(s.snapshot(key).roles().isEmpty());
+        assertFalse(s.allowed(key, trusted, Permission.MANAGE));
+    }
+
+    @Test void linkedTeamIsLiveAndFixedToIdentity(@TempDir Path root) throws Exception {
+        com.nstut.simplyscreens.helpers.DisplayLibrary.load(root);
+        var groups = com.nstut.simplyscreens.helpers.DisplayLibrary.get();
+        var members = new HashSet<UUID>();
+        com.nstut.simplyscreens.helpers.DisplayLibrary.roster(id -> "Minecraft/build".equals(id) ? members : Set.of());
+        groups.bind(owner, "crew", "Minecraft/build");
+        assertThrows(IllegalArgumentException.class, () -> groups.group(owner, "crew", "add " + friend));
+        members.add(friend);
+        assertArrayEquals(new String[]{friend.toString()}, groups.members(owner, "crew"));
+        members.clear();
+        assertEquals(0, groups.members(owner, "crew").length);
+        assertThrows(IllegalArgumentException.class, () -> groups.unlink(owner, "crew", "Minecraft/other"));
+        groups.unlink(owner, "crew", "Minecraft/build");
+        assertEquals("", groups.team(owner, "crew"));
+        assertEquals(0, groups.members(owner, "crew").length);
+        assertFalse(com.nstut.simplyscreens.helpers.DisplayLibrary.includes(owner.toString(), "@crew", friend.toString()));
+    }
+
     @Test void recoveryCannotForgetAReplacementOrOtherLocation() {
         var s = create();
         var id = UUID.randomUUID();

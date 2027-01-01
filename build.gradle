@@ -148,3 +148,11 @@ tasks.register('verifyShaderNestedRuntime', JavaExec) {
     workingDir rootDir
 }
 tasks.named('testAllVersions') { dependsOn 'verifyShaderNestedRuntime' }
+
+subprojects {
+    if (!project.name.startsWith('common')) {
+        tasks.withType(Jar).configureEach {
+            from(rootProject.file('LICENSE')) { rename { 'LICENSE-Simply-Screens' } }
+        }
+    }
+}

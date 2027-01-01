@@ -22,7 +22,7 @@
     {
       "type": "patchouli:text",
       "title": "Public and Trusted",
-      "text": "Trusted membership has no effect until that permission uses Trusted players mode."
+      "text": "Open Settings > Access > Screen. With Trusted players, grant a player or group Viewer, Controller for playback, or Editor for layout and schedules. Managers can change policies in any mode."
     },
     {
       "type": "patchouli:text",

@@ -113,6 +113,20 @@ class ImageLoadScreenPlaylistTest {
             assertEquals("PLAY",start.action()); assertEquals(list,start.playlist());
         }
     }
+    @Test void accessPollingRecoversFromMissingLinkReply() throws Exception {
+        var screen = new ImageLoadScreen(BlockPos.ZERO);
+        try (var packets = mockStatic(PacketRegistries.class)) {
+            screen.linkScreenId("Studio");
+            assertNotEquals(0L, field(screen, "pendingLinkRequest"));
+            for (int i = 0; i < 99; i++) screen.tick();
+            packets.reset();
+            screen.tick();
+            assertEquals(0L, field(screen, "pendingLinkRequest"));
+            var request = ArgumentCaptor.forClass(com.nstut.simplyscreens.network.ScreenAccessC2SPacket.class);
+            packets.verify(() -> PacketRegistries.sendToServer(request.capture()));
+            assertEquals("GET", request.getValue().action);
+        }
+    }
     @Test void slowReadIsNotContinuouslySupersededByPolling() throws Exception {
         var screen = new ImageLoadScreen(BlockPos.ZERO);
         try (var packets = mockStatic(PacketRegistries.class)) {

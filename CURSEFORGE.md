@@ -2,13 +2,17 @@
 
 Simply Screens adds configurable screen blocks that display local images and MP4 clips or images from the web in Minecraft. Build multi-block displays of any size, create synchronized screen networks across your world, and easily manage your media in game.
 
+![A four-by-four screen displays a mountain lake between lanterns at Summit Lodge](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/59869a523456be70b9585b74842c713b745755d7/docs/assets/showcase/summit-lodge.png)
+
+*Sixteen screen blocks form one continuous picture at Summit Lodge.*
+
 ## Features
 
 - **Screen Block:** Select an image, download from the web, or upload from your computer to display on customizable screen blocks.
 - **Dynamic Multi-Block Displays:** Place multiple screen blocks together in a rectangular shape (up to 64x64 blocks). The screen automatically connects, detects its structure, and stretches or scales the image across all connected blocks.
 - **Synchronized Screen Networks:** Link multiple screens across your world using a shared **Screen ID** so all connected screens display the same image simultaneously.
 - **Aspect Ratio Control:** Toggle between stretching the image to fill the screen or maintaining its original aspect ratio.
-- **Ownership and Access:** Own displays and networks, trust players, transfer ownership, and choose separate view/control policies. Manage these settings in the existing Settings tab.
+- **Ownership and Access:** Own displays and networks, trust players, transfer ownership, and choose separate view/control policies. Manage these settings under **Settings → Access**.
 - **Screen Controllers:** Link a controller to a Screen ID or standalone/local-override display. Choose redstone pulse, analog slideshow selection, or continuous enable/blank; access rules still apply.
 - **Optional ComputerCraft:** On supported builds, CC:Tweaked peripherals expose permission-checked image and slideshow automation. See the [Lua API](https://github.com/UpperMoon0/Simply-Screens/blob/main/docs/cc_api.md) for the supported target list.
 - **Local Image Override:** Show different content on one linked display without changing the network. Aspect ratio remains local to each display.
@@ -24,8 +28,24 @@ Simply Screens adds configurable screen blocks that display local images and MP4
 2. Expand the screen by placing additional screen blocks adjacent to it in a rectangle.
 3. Right-click the screen to open its interface.
 4. Upload an image from your computer, paste an image URL to download, or select an existing uploaded image from the list.
-5. *(Optional)* Enter a **Screen ID** and click **Link ID** to sync this screen with other screens using the same ID.
-6. Toggle **Aspect Ratio** according to your layout preference.
+5. *(Optional)* Enter a **Screen ID** under **Settings → Linking** and click **Link** to sync this screen with other screens using the same ID.
+6. Choose **Fit**, **Fill** or **Stretch** under **Settings → Display**.
+
+Open **Settings → Display** to preview how the picture fits your wall. **Fit** keeps the entire image visible. **Fill** crops the edges to cover the wall. **Stretch** changes the proportions to match the screen.
+
+![Display settings for Summit with a live preview, image fit, rotation, brightness and zoom](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/59869a523456be70b9585b74842c713b745755d7/docs/assets/showcase/display-settings.png)
+
+## Sharing a display with FTB Teams
+
+In **Settings → Access → Groups**, create a group and link it to your FTB party. Here, **Studio** follows the **Aurora** party. Under **Screen**, set control to **Trusted players** and grant **Editor** to **@Studio**. Members can then change the layout and playback. Leaving the party removes that grant.
+
+![Studio follows the Aurora FTB party and lists its two current members](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/59869a523456be70b9585b74842c713b745755d7/docs/assets/showcase/ftb-group.png)
+
+## Reading a display with CC:Tweaked
+
+On supported builds, place a computer next to the screen’s anchor block. This lodge monitor reads the **Summit** network name from `simply_screen` with `getStatus()`. The computer also reads volume and range from a Simply Speakers block beside it.
+
+![A CC:Tweaked monitor shows Summit below the wall display, alongside speaker volume and range](https://raw.githubusercontent.com/UpperMoon0/Simply-Screens/59869a523456be70b9585b74842c713b745755d7/docs/assets/showcase/cc-monitor.png)
 
 ## Supported Platforms
 
@@ -59,9 +79,11 @@ geometric warps and later postprocessing are outside the guarantee. See the
 
 ## Configuration
 
+For selected uploaders only, set `uploadPolicy=ALLOWLIST` with comma-separated `uploadAllowedUuids`. Exclusions in `uploadDeniedUuids` take priority. Use `urlImportAllowedUuids` and `urlImportDeniedUuids` for web images and refreshes. Admins can run `/screens imports reload` after editing and `/screens imports check <player>` to check an online player.
+
 Settings are in `config/simply_screens.properties`. Important defaults:
 
-- `uploadPolicy=OPERATORS` and `urlImportPolicy=OPERATORS` restrict both import paths to operators. Each accepts EVERYONE, OPERATORS or DISABLED and takes precedence over its own legacy switch. Omitted policies use the old settings.
+- `uploadPolicy=OPERATORS` and `urlImportPolicy=OPERATORS` restrict both import paths to operators. Each accepts EVERYONE, OPERATORS, ALLOWLIST or DISABLED and takes precedence over its own legacy switch. Omitted policies use the old settings.
 - `animations=false` keeps only the first frame of new animations.
 - `disableUpload=false`: allow in-game client uploads
 - `disableUrlDownload=false`: allow image imports from URLs

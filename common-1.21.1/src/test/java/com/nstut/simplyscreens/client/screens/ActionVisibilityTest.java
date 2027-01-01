@@ -171,10 +171,11 @@ class ActionVisibilityTest {
                     auditDialog(screen,runtime,mode,size,"playerPolicyDialog",new Class<?>[]{boolean.class},new Object[]{false},Role.CANCEL,Role.CONFIRM);
                     auditDialog(screen,runtime,mode,size,"manageTrustedPlayers",new Class<?>[]{},new Object[]{},Role.CLOSE,Role.DESTRUCTIVE);
                     Class<?> imageEntry=Class.forName(ImageLoadScreen.class.getName()+"$ImageEntry");
-                    var constructor=imageEntry.getDeclaredConstructor(String.class,UUID.class);
+                    var constructor=imageEntry.getDeclaredConstructor(String.class,UUID.class,com.nstut.simplyscreens.helpers.ImageMetadata.class);
                     constructor.setAccessible(true);
                     auditDialog(screen,runtime,mode,size,"confirmRemove",new Class<?>[]{imageEntry},
-                            new Object[]{constructor.newInstance("Test image",UUID.randomUUID())},Role.CANCEL,Role.DESTRUCTIVE);
+                            new Object[]{constructor.newInstance("Test image",UUID.randomUUID(),
+                                    new com.nstut.simplyscreens.helpers.ImageMetadata("Test image", UUID.randomUUID().toString(), "png"))},Role.CANCEL,Role.DESTRUCTIVE);
                 }
             }
         } finally {

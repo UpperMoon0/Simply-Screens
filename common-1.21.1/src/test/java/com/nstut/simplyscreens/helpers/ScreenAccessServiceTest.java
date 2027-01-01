@@ -50,6 +50,22 @@ class ScreenAccessServiceTest {
         when(chunks.getChunkNow(0,0)).thenReturn(chunk); when(chunk.getBlockEntity(pos)).thenReturn(tile);
         when(tracking.getPlayers(any(ChunkPos.class),eq(false))).thenReturn(List.of(player));
     }
+    @Test void toolsCheckTargetAndOwnerBeforeReturningPrivateMediaSettings() {
+        try (var nearby = mockStatic(ScreenPacketSecurity.class); var packets = mockStatic(PacketRegistries.class)) {
+            nearby.when(() -> ScreenPacketSecurity.nearby(player, pos)).thenReturn(tile);
+            String read = image + "\n\n\n\n";
+            ScreenAccessService.access(player, new ScreenAccessC2SPacket(pos, "other", 0, "TOOLS/refresh", read, 41));
+            ScreenAccessService.access(player, new ScreenAccessC2SPacket(pos, key, 0, "TOOLS/access", read, 42));
+            ScreenAccessService.access(player, new ScreenAccessC2SPacket(pos, key, 0, "TOOLS/refresh", read, 43));
+            var replies = org.mockito.ArgumentCaptor.forClass(ScreenAccessS2CPacket.class);
+            packets.verify(() -> PacketRegistries.sendToPlayer(eq(player), replies.capture()), times(3));
+            var pages = replies.getAllValues().stream().map(p -> DisplayToolView.decode(p.json)).toList();
+            assertEquals(List.of("nearby", "owner", "owner"), pages.stream().map(p -> p.error).toList());
+            assertEquals(List.of(41L, 42L, 43L), pages.stream().map(p -> p.request).toList());
+            assertTrue(pages.stream().allMatch(p -> p.url.isEmpty() && p.members.length == 0 && p.grants.length == 0));
+        }
+    }
+
     @Test void ownerCanTrustAnOnlineNameButVisitorCannotTriggerNameLookup() {
         UUID targetId = UUID.randomUUID();
         var target = mock(ServerPlayer.class);
@@ -265,6 +281,59 @@ class ScreenAccessServiceTest {
         doNothing().when(screen).setChanged();
         return screen;
     }
+    @Test void unloadedSourceAndCrossDimensionCopiesGetIndependentIdentities() throws Exception {
+        var reconcile = ScreenBlockEntity.class.getDeclaredMethod("reconcileRelocation");
+        reconcile.setAccessible(true);
+        var origin = ScreenBlockEntity.class.getDeclaredField("relocatedFrom");
+        origin.setAccessible(true);
+        var dimension = ScreenBlockEntity.class.getDeclaredField("savedAnchorDimension");
+        dimension.setAccessible(true);
+        String sourceKey = ScreenRegistry.getDimensionId(level) + "/" +
+                com.nstut.simplyscreens.ScreenRegistryHelper.formatPos(pos.getX(), pos.getY(), pos.getZ());
+        ScreenRegistry.registerDisplayAnchor(sourceKey, display);
+        ScreenBlockEntity pasted = persistedTile(pos.offset(64, 0, 0), pos.offset(64, 0, 0));
+        origin.set(pasted, pos);
+        reconcile.invoke(pasted);
+        assertNotEquals(display, pasted.getDisplayId());
+        assertEquals(display, ScreenRegistry.networks().displayAt(sourceKey));
+        assertEquals("", pasted.getScreenId());
+        ScreenBlockEntity cross = persistedTile(pos.offset(96, 0, 0), pos.offset(96, 0, 0));
+        dimension.set(cross, "minecraft:the_nether");
+        reconcile.invoke(cross);
+        assertNotEquals(display, cross.getDisplayId());
+        assertNotEquals(pasted.getDisplayId(), cross.getDisplayId());
+    }
+
+    @Test void pastedThreeByTwoRequeuesExistingTilesAndRebasesAnchorOffsets() throws Exception {
+        var load = ScreenBlockEntity.class.getDeclaredMethod("readPersistentData", net.minecraft.nbt.CompoundTag.class);
+        load.setAccessible(true);
+        BlockPos destination = pos.offset(32, 0, 0);
+        try (var queue = mockStatic(com.nstut.simplyscreens.blocks.entities.ScreenLoadReconciler.class)) {
+            for (int x = 0; x < 3; x++) for (int y = 0; y < 2; y++) {
+                BlockPos at = destination.offset(x, y, 0);
+                ScreenBlockEntity existing = persistedTile(at, at);
+                existing.setNeedsStructureRefresh(false);
+                var tag = new net.minecraft.nbt.CompoundTag();
+                tag.putUUID("displayId", display);
+                tag.putUUID("imageId", image);
+                tag.putInt("screenWidth", 3);
+                tag.putInt("screenHeight", 2);
+                tag.putInt("anchorX", pos.getX());
+                tag.putInt("anchorY", pos.getY());
+                tag.putInt("anchorZ", pos.getZ());
+                tag.putInt("anchorDX", -x);
+                tag.putInt("anchorDY", -y);
+                tag.putInt("anchorDZ", 0);
+                load.invoke(existing, tag);
+                assertEquals(destination, existing.getAnchorPos());
+                assertEquals(3, existing.getScreenWidth());
+                assertEquals(2, existing.getScreenHeight());
+                assertTrue(existing.isNeedsStructureRefresh());
+                queue.verify(() -> com.nstut.simplyscreens.blocks.entities.ScreenLoadReconciler.enqueue(level, at));
+            }
+        }
+    }
+
     @Test void copiedItemPlacementStartsFreshOwnedDisplay() throws Exception {
         ScreenRegistry.updateDisplay(display, "station", true, false);
         ScreenBlockEntity placed = persistedTile(pos.offset(32, 0, 0), pos);

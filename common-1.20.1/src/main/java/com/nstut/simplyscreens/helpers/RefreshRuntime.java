@@ -21,7 +21,8 @@ public final class RefreshRuntime {
         final UUID owner;
         final int seconds;
         final String address;
-        long due;
+        long due, lastSuccess, manual;
+        String failure = "";
         int failures;
         boolean pending;
         String tag = "";
@@ -68,7 +69,7 @@ public final class RefreshRuntime {
 
     public static boolean configure(MinecraftServer server, ServerPlayer player, UUID id, String value) {
         ImageMetadata image = ServerImageManager.getImageMetadata(server, id);
-        if (image == null || !player.getUUID().toString().equals(image.getOwnerUUID()) || !"png".equals(image.getExtension())) return false;
+        if (image == null || !player.getUUID().toString().equals(image.getOwnerUUID()) || !RefreshImage.supported(image.getExtension())) return false;
         Source previous = sources.get(id);
         if ("off".equals(value)) sources.remove(id);
         else {
@@ -81,6 +82,27 @@ public final class RefreshRuntime {
         return false;
     }
 
+    static void describe(UUID owner, UUID image, DisplayToolView view) {
+        Source source = sources.get(image);
+        if (source != null && source.owner.equals(owner)) {
+            view.url = source.address;
+            view.interval = Integer.toString(source.seconds);
+            view.failed = source.failures > 0;
+            view.failure = source.failure;
+            view.pending = source.pending;
+            view.lastSuccess = source.lastSuccess;
+        }
+    }
+
+    static boolean requestNow(MinecraftServer server, UUID owner, UUID image) {
+        Source s = sources.get(image);
+        long now = System.currentTimeMillis();
+        if (s == null || !s.owner.equals(owner) || s.pending || now - s.manual < 30000 || !allowed(server, image, s)) return false;
+        s.manual = now;
+        s.due = 0;
+        return true;
+    }
+
     static String health() {
         return "sources=" + sources.size() + " failed=" + sources.values().stream().filter(s -> s.failures > 0).count();
     }
@@ -88,10 +110,10 @@ public final class RefreshRuntime {
     private static boolean allowed(MinecraftServer server, UUID id, Source s) {
         if (sources.get(id) != s || Config.DISABLE_URL_DOWNLOAD) return false;
         ServerPlayer online = server.getPlayerList().getPlayer(s.owner);
-        if (Config.urlImportPolicy != com.nstut.simplyscreens.ImportPolicy.EVERYONE
-                && !ScreenAccessService.canImport(online, true)) return false;
+        if (online != null ? !ScreenAccessService.canImport(online, true)
+                : !Config.permitsImport(s.owner, false, true)) return false;
         ImageMetadata image = ServerImageManager.getImageMetadata(server, id);
-        return image != null && s.owner.toString().equals(image.getOwnerUUID()) && "png".equals(image.getExtension());
+        return image != null && s.owner.toString().equals(image.getOwnerUUID()) && RefreshImage.supported(image.getExtension());
     }
 
     public static void tick(MinecraftServer server) {
@@ -100,21 +122,25 @@ public final class RefreshRuntime {
         UUID id = new ArrayList<>(sources.keySet()).get(cursor++);
         Source s = sources.get(id);
         if (s.pending || s.due > System.currentTimeMillis() || !allowed(server, id, s)) return;
-        Path path = ServerImageManager.getImagesDir(server).resolve(id + ".png");
+        String extension = ServerImageManager.getImageMetadata(server, id).getExtension();
+        Path path = ServerImageManager.getImagesDir(server).resolve(id + "." + extension);
         s.pending = true;
         try {
             workers.execute(() -> {
+                boolean downloaded = false;
                 try {
                     PublicRefresh response = PublicRefresh.get(s.address, s.tag, Config.MAX_URL_DOWNLOAD_SIZE);
-                    byte[] normalized = response.body == null ? null : ServerImageManager.normalize("refresh", response.body, null);
-                    if (response.body != null && (normalized == null || normalized.length > Config.MAX_URL_DOWNLOAD_SIZE
-                            || normalized[0] != (byte)137 || javax.imageio.ImageIO.read(new ByteArrayInputStream(normalized)) == null)) throw new IOException();
+                    downloaded = true;
+                    if (response.body != null && !ServerImageManager.validateImageDimensions(response.body, "refresh"))
+                        throw new IOException();
+                    byte[] normalized = response.body == null ? null :
+                            RefreshImage.convert(response.body, extension, Config.MAX_URL_DOWNLOAD_SIZE);
                     boolean changed = normalized != null && (Files.size(path) != normalized.length || !Arrays.equals(normalized, Files.readAllBytes(path)));
                     Path staged = changed ? MediaFiles.stage(path, normalized) : null;
                     try {
                         server.execute(() -> {
                             try {
-                                if (!allowed(server, id, s)) { finish(s, false); return; }
+                                if (!allowed(server, id, s) || !extension.equals(ServerImageManager.getImageMetadata(server, id).getExtension())) { finish(s, false); return; }
                                 if (changed) {
                                     if (!ServerImageManager.fits(server, s.owner.toString(), normalized.length, id.toString())) throw new IOException();
                                     MediaFiles.publish(staged, path);
@@ -132,13 +158,18 @@ public final class RefreshRuntime {
                         MediaFiles.discard(staged);
                         throw stopped;
                     }
-                } catch (IOException | RuntimeException failed) { server.execute(() -> finish(s, false)); }
+                } catch (IOException | RuntimeException failed) {
+                    String reason = downloaded ? "imageError" : "httpError";
+                    server.execute(() -> { finish(s, false); s.failure = reason; });
+                }
             });
         } catch (RejectedExecutionException busy) { finish(s, false); }
     }
 
     private static void finish(Source s, boolean ok) {
         s.pending = false;
+        s.failure = ok ? "" : "publishError";
+        if (ok) s.lastSuccess = System.currentTimeMillis();
         s.failures = ok ? 0 : Math.min(6, s.failures + 1);
         s.due = System.currentTimeMillis() + Math.min(86400L, (long)s.seconds << s.failures) * 1000
                 + ThreadLocalRandom.current().nextInt(15000);

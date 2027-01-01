@@ -12,7 +12,7 @@ dependencies {
     runtimeOnly files(portPacketweaveJar)
 }
 def generateModMetadata=tasks.register('generateModMetadata', ProcessResources) {
-    def values=[mod_id:'simply_screens', mod_name:'Simply Screens', mod_license:'MIT', mod_authors:'NsTut',
+    def values=[mod_id:'simply_screens', mod_name:'Simply Screens', mod_license:'GPL-3.0-only', mod_authors:'NsTut',
         mod_description:'Configurable synchronized multiblock screens with secure media transfer.',
         mod_version:project.version, neo_version:'26.2.0.93', minecraft_version:'26.2', minecraft_version_range:'[26.2]',
         architectury_version:'21.1.12', packetweave_version:packetweavePortVersion]
@@ -37,3 +37,5 @@ neoForge.runs {
 tasks.withType(JavaExec).configureEach {
     if(name == 'runLiveJoinTestServer') standardInput=System.in
 }
+
+tasks.withType(Jar).configureEach { from(file('../LICENSE')) { rename { 'LICENSE-Simply-Screens' } } }

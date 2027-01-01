@@ -7,7 +7,7 @@
     {
       "type": "patchouli:text",
       "title": "Manage Players",
-      "text": "In Settings, use Manage beside Trusted players.$(br2)Add an online player name or a complete UUID for an offline player. The list supports up to 64 players."
+      "text": "In Settings > Access > Screen, use Manage beside Trusted players.$(br2)Add an online player name or a complete UUID for an offline player. The list supports up to 64 players."
     },
     {
       "type": "patchouli:text",
@@ -17,7 +17,7 @@
     {
       "type": "patchouli:text",
       "title": "Change Owner",
-      "text": "Use the menu beside Owner to transfer ownership.$(br2)Enter an online name or UUID. Transferring clears the old trusted list and may remove your management access."
+      "text": "Use Transfer beside Owner to transfer ownership.$(br2)Enter an online name or UUID. Transferring clears roles and trust and may remove your management access."
     },
     {
       "type": "patchouli:text",

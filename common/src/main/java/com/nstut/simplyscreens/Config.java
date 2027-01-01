@@ -14,6 +14,8 @@ public class Config {
     public static int SCREEN_TICK_RATE = 100;
     public static volatile ImportPolicy uploadPolicy = ImportPolicy.EVERYONE;
     public static volatile ImportPolicy urlImportPolicy = ImportPolicy.EVERYONE;
+    private static volatile ImportRoster files = new ImportRoster(new Properties(), "upload");
+    private static volatile ImportRoster urls = new ImportRoster(new Properties(), "urlImport");
     public static boolean DISABLE_UPLOAD = false;
     public static boolean DISABLE_URL_DOWNLOAD = false;
     public static boolean ANIMATIONS = true;
@@ -53,17 +55,14 @@ public class Config {
             try (FileInputStream stream = new FileInputStream(path.toFile())) {
                 properties.load(stream);
             }
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException | SecurityException e) {
             properties.setProperty("uploadPolicy", "DISABLED");
             properties.setProperty("urlImportPolicy", "DISABLED");
             System.err.println("Failed to load config file: " + e.getMessage());
         }
 
         SCREEN_TICK_RATE = clamp(getInt("screenTickRate", SCREEN_TICK_RATE), 1, 72_000);
-        uploadPolicy = ImportPolicy.read(properties, "uploadPolicy", "disableUpload");
-        urlImportPolicy = ImportPolicy.read(properties, "urlImportPolicy", "disableUrlDownload");
-        DISABLE_UPLOAD = uploadPolicy == ImportPolicy.DISABLED;
-        DISABLE_URL_DOWNLOAD = urlImportPolicy == ImportPolicy.DISABLED;
+        applyImports(properties);
         ANIMATIONS = getBoolean("animations", true);
         DEBUG_RENDERING = getBoolean("debugRendering", DEBUG_RENDERING);
         MAX_UPLOAD_SIZE = clamp(getInt("maxUploadSize", MAX_UPLOAD_SIZE), MIN_UPLOAD_SIZE, MAX_UPLOAD_SIZE_LIMIT);
@@ -73,11 +72,57 @@ public class Config {
         MAX_STORAGE_TOTAL = getLong("maxStorageTotal", MAX_STORAGE_TOTAL, MIN_UPLOAD_SIZE, Long.MAX_VALUE);
     }
 
+    static void applyImports(Properties values) {
+        files = new ImportRoster(values, "upload");
+        urls = new ImportRoster(values, "urlImport");
+        uploadPolicy = ImportPolicy.read(values, "uploadPolicy", "disableUpload");
+        urlImportPolicy = ImportPolicy.read(values, "urlImportPolicy", "disableUrlDownload");
+        DISABLE_UPLOAD = !files.valid || uploadPolicy == ImportPolicy.DISABLED;
+        DISABLE_URL_DOWNLOAD = !urls.valid || urlImportPolicy == ImportPolicy.DISABLED;
+    }
+
+    public static boolean reloadImports() {
+        boolean read = true;
+        Properties loaded = new Properties();
+        try (var stream = Files.newInputStream(getConfigPath())) {
+            loaded.load(stream);
+        } catch (IOException | IllegalArgumentException | SecurityException failure) {
+            read = false;
+            System.err.println("Cannot read Simply Screens import settings. Disabling imports.");
+            loaded.setProperty("uploadPolicy", "DISABLED");
+            loaded.setProperty("urlImportPolicy", "DISABLED");
+        }
+        applyImports(loaded);
+        return read && files.valid && urls.valid
+                && (uploadPolicy != ImportPolicy.DISABLED || explicitlyDisabled(loaded, "uploadPolicy", "disableUpload"))
+                && (urlImportPolicy != ImportPolicy.DISABLED || explicitlyDisabled(loaded, "urlImportPolicy", "disableUrlDownload"));
+    }
+
+    private static boolean explicitlyDisabled(Properties values, String key, String legacy) {
+        return values.containsKey(key) ? "DISABLED".equalsIgnoreCase(values.getProperty(key).trim())
+                : "true".equalsIgnoreCase(values.getProperty(legacy, "").trim());
+    }
+
+    public static boolean permitsImport(java.util.UUID player, boolean operator, boolean url) {
+        if (player == null || (url ? DISABLE_URL_DOWNLOAD : DISABLE_UPLOAD)) return false;
+        ImportPolicy policy = url ? urlImportPolicy : uploadPolicy;
+        return (url ? urls : files).permits(player, policy.allows(operator),
+                policy == ImportPolicy.ALLOWLIST || policy == ImportPolicy.OPERATORS);
+    }
+
+    public static String importSummary() {
+        return "Files " + uploadPolicy + files.summary() + ", URLs " + urlImportPolicy + urls.summary();
+    }
+
     private static void createDefaultConfig(Path path) throws IOException {
         Files.createDirectories(path.getParent());
         properties.setProperty("screenTickRate", String.valueOf(SCREEN_TICK_RATE));
         properties.setProperty("disableUpload", String.valueOf(DISABLE_UPLOAD));
         properties.setProperty("disableUrlDownload", String.valueOf(DISABLE_URL_DOWNLOAD));
+        properties.setProperty("uploadAllowedUuids", "");
+        properties.setProperty("uploadDeniedUuids", "");
+        properties.setProperty("urlImportAllowedUuids", "");
+        properties.setProperty("urlImportDeniedUuids", "");
         properties.setProperty("debugRendering", String.valueOf(DEBUG_RENDERING));
         properties.setProperty("maxUploadSize", String.valueOf(MAX_UPLOAD_SIZE));
         properties.setProperty("maxUrlDownloadSize", String.valueOf(MAX_URL_DOWNLOAD_SIZE));
