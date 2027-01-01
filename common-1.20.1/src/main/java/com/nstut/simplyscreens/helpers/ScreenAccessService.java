@@ -220,7 +220,12 @@ public final class ScreenAccessService {
         String action = remote ? packet.action.substring(5) : packet.action;
         var networks = ScreenRegistry.networks();
         String key = remote ? packet.key : screen.accessKey();
-        if (remote && (!DisplayToolService.target(player, key) || !Set.of("GET", "VIEW", "CONTROL", "TRANSFER",
+        if (remote && !DisplayToolService.target(player, key)) {
+            com.nstut.simplyscreens.network.PacketRegistries.sendToPlayer(player,
+                    new com.nstut.simplyscreens.network.ScreenAccessS2CPacket(packet.pos, "lost:" + key));
+            return;
+        }
+        if (remote && (!Set.of("GET", "VIEW", "CONTROL", "TRANSFER",
                 "TRUST", "UNTRUST", "ROLE").contains(action))) return;
         State current = remote ? networks.snapshot(key) : state(screen);
         Actor caller = actor(player);

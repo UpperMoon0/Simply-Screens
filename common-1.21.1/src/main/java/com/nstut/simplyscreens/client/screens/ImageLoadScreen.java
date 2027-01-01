@@ -80,7 +80,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private String pendingPlaylistAction = "";
     private UUID pendingCreateImage;
     private static Component pt(String key, Object... args) { return Component.translatable("gui.simplyscreens.playlist." + key, args); }
-    private boolean canControlPlaylist() { return playlistView.get() != null && playlistView.get().control() && !playlistMutationPending; }
+    private boolean canControlPlaylist() { return videoControl() && !playlistMutationPending; }
     public void updatePlaylist(BlockPos pos, String json) {
         if (!blockEntityPos.equals(pos)) return;
         var view = com.nstut.simplyscreens.playlist.PlaylistWire.View.parse(json);
@@ -120,6 +120,17 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         super.tick();
         tools.tick();
         permissions.tick();
+        ButtonWidget importButton = navigationButtons.get(Tab.IMPORT);
+        if (importButton != null) importButton.enabled(canImportMedia());
+        if (pendingLinkRequest != 0 && --linkTimeout <= 0) {
+            pendingLinkRequest = 0;
+            status.set(pt("timeout"));
+            accessTicks = 40;
+        }
+        if (accessRequested && ++accessTicks >= 40 && (!remote || !accessKey.isEmpty()) && pendingLinkRequest == 0) {
+            accessTicks = 0;
+            accessAction("GET", "");
+        }
         if (remote) return;
         updateVideo();
         ++playlistRefreshTicks;
@@ -185,9 +196,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 playlistHelp("edit_help"),
                 Ui.switcher(savedSlidesEmpty)
                         .when(true, () -> Ui.column(Ui.text(() -> pt(selectedPlaylist == null ? "no_playlists" : "empty")).wrap(),
-                                ScreenButton.confirmButton(() -> pt(selectedPlaylist == null ? "create" : "browse"), () -> {
+                                new com.nstut.simplyscreens.client.ui.ClippedTextButton(() -> pt(selectedPlaylist == null ? "create" : "browse"), () -> {
                                     if (selectedPlaylist == null) playlistNameDialog("CREATE"); else tab.set(Tab.GALLERY);
-                                }).small()).gap(6))
+                                }).enabledWhen(() -> selectedPlaylist != null || canControlPlaylist()).action(ButtonWidget.Action.CONFIRM).small()).gap(6))
                         .when(false, () -> Ui.list(savedSlides, row -> buildSlideRow(row, false)).key(row -> row.index()).itemHeight(28).gap(2).flex()).flex()).gap(6);
     }
     private void showPlaylistActions() {
@@ -416,6 +427,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private final java.util.Map<Tab, ButtonWidget> navigationButtons = new java.util.EnumMap<>(Tab.class);
     private static final java.util.concurrent.atomic.AtomicLong LINK_REQUEST_IDS = new java.util.concurrent.atomic.AtomicLong();
     private long pendingLinkRequest;
+    private int linkTimeout;
     private String accessKey = "";
     private long accessRevision;
     private final Signal<String> accessSummary = Signals.of("");
@@ -428,8 +440,22 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private final Signal<String> viewPolicy = Signals.of("PUBLIC");
     private final Signal<String> controlPolicy = Signals.of("OWNER_ONLY");
 
+    private int accessTicks;
+    private boolean accessRequested;
+
     public void updateAccess(BlockPos pos, String json) {
         if (!blockEntityPos.equals(pos)) return;
+        if (json.startsWith("lost:")) {
+            if (!remote || !json.substring(5).equals(accessKey)) return;
+            accessKey = "";
+            deskName.set("");
+            accessView.set(null);
+            accessManager.set(false);
+            principal.set(false);
+            if (tools.active() && !tools.needsItem()) tools.open(7, null);
+            if (permissions.active() && permissions.page.get() == 8) permissions.repaint();
+            return;
+        }
         if (json.startsWith(DisplayToolView.PREFIX)) {
             if (permissions.request != 0) permissions.reply(json);
             if (tools.request != 0) tools.reply(json);
@@ -440,7 +466,11 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         boolean newTarget = !accessKey.equals(snapshot.key());
         if (remote && newTarget) return;
         accessKey = snapshot.key(); accessRevision = snapshot.state().revision();
-        if (newTarget && tab.get() == Tab.TOOLS) tools.reload();
+        if (snapshot.success() && snapshot.requestId() == 0 && snapshot.sameAccess(accessView.get())) return;
+        var oldRights = accessView.get();
+        if (tab.get() == Tab.TOOLS && (newTarget || oldRights != null &&
+                (oldRights.control() != snapshot.control() || oldRights.edit() != snapshot.edit()
+                        || oldRights.schedule() != snapshot.schedule()))) tools.reload();
         if (newTarget && tab.get() == Tab.SETTINGS && permissions.page.get() != 8) permissions.reload();
         principal.set(snapshot.principal());
         editable.set(snapshot.edit() && !remote);
@@ -462,6 +492,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (!snapshot.success()) showError(Component.translatable("gui.simplyscreens.access.denied"));
     }
     protected void accessAction(String action, String value) {
+        accessRequested = true;
         PacketRegistries.sendToServer(new com.nstut.simplyscreens.network.ScreenAccessC2SPacket(
                 blockEntityPos, accessKey, accessRevision, remote ? "DESK/" + action : action, value, "LINK".equals(action) ? pendingLinkRequest : 0));
     }
@@ -699,6 +730,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                         Component.translatable("gui.simplyscreens.tab." + destination.name().toLowerCase(Locale.ROOT)),
                         () -> tab.set(destination)).height(height < 300 ? 17 : 21).alignLeft().activeIndicator();
                 option.setActive(tab.get() == destination);
+                if (destination == Tab.IMPORT) option.enabled(canImportMedia());
                 navigationButtons.put(destination, option);
                 sidebar.child(option.key("nav." + destination.name().toLowerCase(Locale.ROOT)));
             }
@@ -753,7 +785,10 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private int seekDelay;
     private boolean followingClock;
 
-    private boolean videoControl() { return playlistView.get() != null && playlistView.get().control(); }
+    private boolean videoControl() {
+        return !remote && playlistView.get() != null && playlistView.get().control()
+                && (accessView.get() == null || accessView.get().control());
+    }
     private void videoAction(String action) {
         // A queued slider update must never undo a later transport command.
         if ("stop".equals(action) || "restart".equals(action) || action.startsWith("seek=")) seekDelay = 0;
@@ -819,7 +854,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private UIComponent videoControls() {
-        return Ui.switcher(editable).when(true, this::interactiveVideoControls)
+        return Ui.switcher(Signals.computed(this::videoControl)).when(true, this::interactiveVideoControls)
                 .when(false, () -> Ui.row(Ui.text(() -> Component.literal(time.get() + "  " + rate.get() / 100.0 + "x")),
                         volumeControl()).gap(6).justify(Justification.CENTER).align(Alignment.CENTER));
     }
@@ -859,7 +894,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                         .option(tool("byOwner"), "owner").option(tool("category"), "category")
                         .width(width < 440 ? 72 : 90).key("gallery.sort"), refresh, new com.nstut.simplyscreens.client.ui.ScreenIconButton(() -> com.nstut.simplyscreens.client.ui.ScreenIconButton.Icon.PLUS, () -> Component.translatable(ClientServerConfig.disableUpload() && ClientServerConfig.disableUrlDownload()
                         ? "gui.simplyscreens.import.disabled" : "gui.simplyscreens.screen.add_image"), () -> tab.set(Tab.IMPORT))
-                        .enabledWhen(() -> !remote && (!ClientServerConfig.disableUpload() || !ClientServerConfig.disableUrlDownload()))).gap(6).align(Alignment.CENTER),
+                        .enabledWhen(this::canImportMedia)).gap(6).align(Alignment.CENTER),
                 Ui.switcher(galleryState)
                         .when(GalleryState.EMPTY, this::buildEmptyGallery)
                         .when(GalleryState.NO_MATCHES, this::buildNoMatches)
@@ -868,7 +903,17 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         ).gap(8);
     }
 
+    private boolean canImportMedia() {
+        return canSelectMedia() && (!ClientServerConfig.disableUpload() || !ClientServerConfig.disableUrlDownload());
+    }
+
     private UIComponent buildEmptyGallery() {
+        return Ui.switcher(Signals.computed(this::canImportMedia))
+                .when(true, this::emptyGalleryWithImport)
+                .when(false, () -> Ui.emptyState(Component.translatable("gui.simplyscreens.gallery.empty")));
+    }
+
+    private UIComponent emptyGalleryWithImport() {
         EmptyState empty = Ui.emptyState(Component.translatable("gui.simplyscreens.gallery.empty"));
         if (!remote && (!ClientServerConfig.disableUpload() || !ClientServerConfig.disableUrlDownload())) {
             empty.action(Component.translatable("gui.simplyscreens.screen.add_image"), () -> tab.set(Tab.IMPORT));
@@ -1007,7 +1052,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void saveDraft() {
         if (saveDelay == 0) return;
         saveDelay = 0;
-        if (!videoControl() || !hasAnchor()) {
+        if (!editable.get() || !hasAnchor()) {
             saveState.set("failed");
             return;
         }
@@ -1016,7 +1061,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private void updateEditor(ScreenBlockEntity anchor) {
-        editable.set(accessView.get() == null ? videoControl() : accessView.get().edit());
+        editable.set(accessView.get() != null && accessView.get().edit() && !remote);
         if (saveDelay > 1) { --saveDelay; return; }
         if (saveDelay == 1) saveDraft();
         if (anchor == null || "invalid".equals(saveState.get())) return;
@@ -1350,11 +1395,12 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             var body = Ui.column().gap(8);
             body.child(row(Ui.heading(tool("deskTitle")).flex(), button("update", this::reload)));
             if (view.targets.length == 0) {
+                accessKey = ""; deskName.set(""); accessView.set(null); accessManager.set(false); principal.set(false);
                 body.child(Ui.text(tool("deskEmpty")).wrap());
                 return Ui.scroll(body);
             }
             if (!view.target.equals(accessKey)) {
-                accessKey = ""; deskName.set(""); accessView.set(null); accessManager.set(false);
+                accessKey = ""; deskName.set(""); accessView.set(null); accessManager.set(false); principal.set(false);
             }
             Signal<String> target = Signals.of(accessKey);
             var select = Ui.select(target);
@@ -1370,7 +1416,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 if (key.equals(accessKey)) return;
                 accessKey = key;
                 deskName.set(labels.getOrDefault(key, ""));
-                accessView.set(null); accessManager.set(false);
+                accessView.set(null); accessManager.set(false); principal.set(false);
                 reload();
                 if (!key.isEmpty()) accessAction("GET", "");
             }).fillWidth().key("tools.target"));
@@ -1847,6 +1893,12 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private UIComponent buildImport() {
+        return Ui.switcher(Signals.computed(this::canSelectMedia))
+                .when(false, () -> Ui.emptyState(tool("importControl")))
+                .when(true, this::buildImportForm);
+    }
+
+    private UIComponent buildImportForm() {
         VStack content = Ui.column().gap(10);
         if (!ClientServerConfig.disableUpload()) {
             content.child(Ui.card(Ui.column(
@@ -1894,6 +1946,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
 
     void linkScreenId(String normalized) {
         pendingLinkRequest = LINK_REQUEST_IDS.incrementAndGet();
+        linkTimeout = 100;
         status.set(Component.translatable("gui.simplyscreens.status.linking"));
         accessAction("LINK", normalized);
     }
@@ -1920,6 +1973,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private void onUploadFromComputer() {
+        if (!canImportMedia()) return;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             PointerBuffer filters = stack.mallocPointer(6);
             filters.put(stack.UTF8("*.mp4"));
@@ -2073,6 +2127,7 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     }
 
     private void onDownloadFromUrl() {
+        if (!canImportMedia()) return;
         String url = imageUrl.get().trim();
         if (ImageImportSupport.fileNameFromUrl(url).toLowerCase(Locale.ROOT).endsWith(".mp4")) {
             showError(Component.literal("For MP4, choose From computer. URLs support images only."));

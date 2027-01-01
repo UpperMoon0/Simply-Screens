@@ -27,6 +27,17 @@ public record ScreenAccessSnapshot(String key, ScreenNetworkService.State state,
         });
         playerNames = Map.copyOf(safe);
     }
+    /** Ignore content revisions so polling cannot discard a partially entered grant. */
+    public boolean sameAccess(ScreenAccessSnapshot old) {
+        return old != null && key.equals(old.key) && java.util.Objects.equals(state.owner(), old.state.owner())
+                && state.view() == old.state.view() && state.control() == old.state.control()
+                && state.trusted().equals(old.state.trusted()) && state.roles().equals(old.state.roles())
+                && manage == old.manage && localOverride == old.localOverride && view == old.view
+                && control == old.control && edit == old.edit && schedule == old.schedule
+                && principal == old.principal && operator == old.operator && playerNames.equals(old.playerNames)
+                && java.util.Arrays.equals(groups, old.groups) && java.util.Arrays.equals(players, old.players);
+    }
+
     public String playerName(UUID id) { return playerNames.getOrDefault(id, id.toString()); }
     public String toJson() { return new Gson().toJson(this); }
     public static ScreenAccessSnapshot fromJson(String json) { return new Gson().fromJson(json, ScreenAccessSnapshot.class); }

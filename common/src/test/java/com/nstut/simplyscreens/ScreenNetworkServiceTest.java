@@ -14,6 +14,20 @@ class ScreenNetworkServiceTest {
     ScreenNetworkService create() {
         var service = new ScreenNetworkService(); assertTrue(service.createOwned(key, owner, image)); return service;
     }
+    @Test void accessRefreshDistinguishesEditorFromControllerButIgnoresContentRevisions() {
+        var network = create();
+        var state = network.snapshot(key);
+        var editor = new ScreenAccessSnapshot(key, state, false, true, false, Map.of(), 0,
+                true, true, true, true, false, false, new String[0], new String[0]);
+        var controller = new ScreenAccessSnapshot(key, state, false, true, false, Map.of(), 0,
+                true, true, false, false, false, false, new String[0], new String[0]);
+        assertFalse(controller.sameAccess(editor));
+        assertTrue(network.select(key, user, UUID.randomUUID(), 0));
+        var updated = new ScreenAccessSnapshot(key, network.snapshot(key), false, true, false, Map.of(), 0,
+                true, true, true, true, false, false, new String[0], new String[0]);
+        assertTrue(updated.sameAccess(editor));
+    }
+
     @Test void groupRolesSurviveRestartAndRevokeOnBothDisplayAndLibrary(@TempDir Path root) throws Exception {
         com.nstut.simplyscreens.helpers.DisplayLibrary.load(root);
         var groups = com.nstut.simplyscreens.helpers.DisplayLibrary.get();

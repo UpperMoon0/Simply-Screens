@@ -51,7 +51,7 @@ public class UpdateScreenAspectRatioC2SPacket {
                 com.nstut.simplyscreens.api.ScreenApi.configureDisplay(player, pos, operation, value);
                 return;
             }
-            if (!ScreenPacketSecurity.canModify(player, pos)) return;
+            if (!ScreenPacketSecurity.canEdit(player, pos)) return;
             ServerLevel level = player.serverLevel();
             BlockEntity blockEntity = level.getBlockEntity(pos);
 

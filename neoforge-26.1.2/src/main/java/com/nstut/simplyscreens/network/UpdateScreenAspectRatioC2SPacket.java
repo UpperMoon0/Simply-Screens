@@ -71,7 +71,7 @@ public class UpdateScreenAspectRatioC2SPacket implements CustomPacketPayload {
                 com.nstut.simplyscreens.api.ScreenApi.configureDisplay(player, packet.pos, packet.operation, packet.value);
                 return;
             }
-            if (!ScreenPacketSecurity.canModify(player, packet.pos)) return;
+            if (!ScreenPacketSecurity.canEdit(player, packet.pos)) return;
             ServerLevel level = player.level();
             var blockEntity = level.getBlockEntity(packet.pos);
 
