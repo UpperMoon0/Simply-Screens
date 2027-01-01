@@ -68,7 +68,7 @@ public final class RefreshRuntime {
 
     public static boolean configure(MinecraftServer server, ServerPlayer player, UUID id, String value) {
         ImageMetadata image = ServerImageManager.getImageMetadata(server, id);
-        if (image == null || !player.getUUID().toString().equals(image.getOwnerUUID()) || !"png".equals(image.getExtension())) return false;
+        if (image == null || !player.getUUID().toString().equals(image.getOwnerUUID()) || !RefreshImage.supported(image.getExtension())) return false;
         Source previous = sources.get(id);
         if ("off".equals(value)) sources.remove(id);
         else {
@@ -91,7 +91,7 @@ public final class RefreshRuntime {
         if (Config.urlImportPolicy != com.nstut.simplyscreens.ImportPolicy.EVERYONE
                 && !ScreenAccessService.canImport(online, true)) return false;
         ImageMetadata image = ServerImageManager.getImageMetadata(server, id);
-        return image != null && s.owner.toString().equals(image.getOwnerUUID()) && "png".equals(image.getExtension());
+        return image != null && s.owner.toString().equals(image.getOwnerUUID()) && RefreshImage.supported(image.getExtension());
     }
 
     public static void tick(MinecraftServer server) {
@@ -100,21 +100,23 @@ public final class RefreshRuntime {
         UUID id = new ArrayList<>(sources.keySet()).get(cursor++);
         Source s = sources.get(id);
         if (s.pending || s.due > System.currentTimeMillis() || !allowed(server, id, s)) return;
-        Path path = ServerImageManager.getImagesDir(server).resolve(id + ".png");
+        String extension = ServerImageManager.getImageMetadata(server, id).getExtension();
+        Path path = ServerImageManager.getImagesDir(server).resolve(id + "." + extension);
         s.pending = true;
         try {
             workers.execute(() -> {
                 try {
                     PublicRefresh response = PublicRefresh.get(s.address, s.tag, Config.MAX_URL_DOWNLOAD_SIZE);
-                    byte[] normalized = response.body == null ? null : ServerImageManager.normalize("refresh", response.body, null);
-                    if (response.body != null && (normalized == null || normalized.length > Config.MAX_URL_DOWNLOAD_SIZE
-                            || normalized[0] != (byte)137 || javax.imageio.ImageIO.read(new ByteArrayInputStream(normalized)) == null)) throw new IOException();
+                    if (response.body != null && !ServerImageManager.validateImageDimensions(response.body, "refresh"))
+                        throw new IOException();
+                    byte[] normalized = response.body == null ? null :
+                            RefreshImage.convert(response.body, extension, Config.MAX_URL_DOWNLOAD_SIZE);
                     boolean changed = normalized != null && (Files.size(path) != normalized.length || !Arrays.equals(normalized, Files.readAllBytes(path)));
                     Path staged = changed ? MediaFiles.stage(path, normalized) : null;
                     try {
                         server.execute(() -> {
                             try {
-                                if (!allowed(server, id, s)) { finish(s, false); return; }
+                                if (!allowed(server, id, s) || !extension.equals(ServerImageManager.getImageMetadata(server, id).getExtension())) { finish(s, false); return; }
                                 if (changed) {
                                     if (!ServerImageManager.fits(server, s.owner.toString(), normalized.length, id.toString())) throw new IOException();
                                     MediaFiles.publish(staged, path);

@@ -273,6 +273,36 @@ class ScreenAccessServiceTest {
         doNothing().when(screen).setChanged();
         return screen;
     }
+    @Test void pastedThreeByTwoRequeuesExistingTilesAndRebasesAnchorOffsets() throws Exception {
+        var load = ScreenBlockEntity.class.getDeclaredMethod("readPersistentData", net.minecraft.nbt.CompoundTag.class);
+        load.setAccessible(true);
+        BlockPos destination = pos.offset(32, 0, 0);
+        try (var queue = mockStatic(com.nstut.simplyscreens.blocks.entities.ScreenLoadReconciler.class)) {
+            for (int x = 0; x < 3; x++) for (int y = 0; y < 2; y++) {
+                BlockPos at = destination.offset(x, y, 0);
+                ScreenBlockEntity existing = persistedTile(at, at);
+                existing.setNeedsStructureRefresh(false);
+                var tag = new net.minecraft.nbt.CompoundTag();
+                tag.putUUID("displayId", display);
+                tag.putUUID("imageId", image);
+                tag.putInt("screenWidth", 3);
+                tag.putInt("screenHeight", 2);
+                tag.putInt("anchorX", pos.getX());
+                tag.putInt("anchorY", pos.getY());
+                tag.putInt("anchorZ", pos.getZ());
+                tag.putInt("anchorDX", -x);
+                tag.putInt("anchorDY", -y);
+                tag.putInt("anchorDZ", 0);
+                load.invoke(existing, tag);
+                assertEquals(destination, existing.getAnchorPos());
+                assertEquals(3, existing.getScreenWidth());
+                assertEquals(2, existing.getScreenHeight());
+                assertTrue(existing.isNeedsStructureRefresh());
+                queue.verify(() -> com.nstut.simplyscreens.blocks.entities.ScreenLoadReconciler.enqueue(level, at));
+            }
+        }
+    }
+
     @Test void copiedItemPlacementStartsFreshOwnedDisplay() throws Exception {
         ScreenRegistry.updateDisplay(display, "station", true, false);
         ScreenBlockEntity placed = persistedTile(pos.offset(32, 0, 0), pos);

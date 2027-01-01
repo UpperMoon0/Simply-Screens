@@ -34,11 +34,23 @@ public final class ScreenApi {
 
     private static PresentationClock programs;
     public static void loadPrograms(java.nio.file.Path root) {
+        try { com.nstut.simplyscreens.helpers.DisplayLibrary.load(root); }
+        catch (java.io.IOException | IllegalArgumentException invalid) {
+            com.nstut.simplyscreens.SimplyScreens.LOGGER.warn("Cannot load display library");
+        }
         programs = null;
         try { programs = new PresentationClock(root); }
         catch (java.io.IOException | IllegalArgumentException invalid) {
             com.nstut.simplyscreens.SimplyScreens.LOGGER.warn("Cannot load screen programs");
         }
+    }
+
+    public static String programStatus(ServerPlayer player, String key) {
+        if (programs == null || player == null) return null;
+        var state = ScreenRegistry.networks().snapshot(key);
+        if (state == null || !player.getUUID().equals(state.owner())) return null;
+        var world = player.level().getServer().overworld();
+        return programs.status(key, player.getUUID(), world.getDayTime(), world.getGameTime());
     }
 
     public static boolean program(ServerPlayer player, String key, String settings) {

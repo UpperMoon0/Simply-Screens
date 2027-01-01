@@ -12,6 +12,25 @@ animations=true
 
 Each policy accepts EVERYONE, OPERATORS or DISABLED. Without an explicit setting, the corresponding legacy switch (`disableUpload` or `disableUrlDownload`) maps true to DISABLED and false or missing to EVERYONE. A malformed value denies that path. Operator changes update the existing capability flags. Display access and permission to introduce media are separate. Administrators can still provision files and their metadata in the world image directory. Use matching client and server builds. Gallery entries now include category and tags. List requests can carry an owner edit. The aspect packet carries bounded operation and value strings.
 
+## Rotate or mirror one display
+
+In Settings → Display choose a clockwise quarter turn, then mirror horizontally or vertically in the rotated image. Fit, Fill or Stretch uses the new dimensions before zoom, positioning and cropping. Text and layers stay upright. Defaults restores the original orientation. The preview and finished display use the same layout. Linked displays keep independent layouts and no new upload is required. In a format command append r0, r1, r2 or r3 with optional x and y before pause. For example, r1x turns 90 degrees then flips horizontally.
+
+## Reuse a layout
+
+Stand within editing range. Save a nearby display, then preview it at a different target. The preview lists the settings and gives a confirmation command. Copy the code from that preview in place of CODE. A changed layout requires a fresh preview.
+
+~~~
+/screentemplate save lobby 10 64 8
+/screentemplate list
+/screentemplate rename lobby arrival
+/screentemplate preview arrival 12 64 8
+/screentemplate apply arrival 12 64 8 CODE
+/screentemplate delete arrival
+~~~
+
+Append overwrite to save if the name already exists. Use up to 32 templates per player and world. Names use up to 24 letters, digits, underscores or hyphens. The original block can be removed. Applying a layout keeps the target media, link, dimensions, ownership and access. Missing or nonpublic overlays prevent application.
+
 ## Two billboards, one source
 
 Link two displays using the same ID in Settings > Linking and select an image in Gallery. In Settings > Display choose Fill, set brightness to 80%, opacity to 95% and zoom to 120%. Open Position and set Vertical to 0% to crop toward the top. Each physical screen saves its own changes automatically. Reset all restores Fit, clears the caption and resets the sliders and freeze switch. It leaves other layers intact.
@@ -62,11 +81,28 @@ Use the three-dot menu on an owned image to rename, move, tag or share it. Use a
 /screenlibrary find category railway
 ```
 
-Only owners edit records. Sharing accepts one player UUID, public or private. A new choice replaces the old one. Sharing grants library selection, never deletion. Reopen the gallery after editing. Prefix multi-image edits with confirm- and supply up to 16 IDs. Edits preserve UUIDs.
+Only owners edit records. Sharing grants library selection, never deletion. Reopen the gallery after editing. Prefix multi-image edits with confirm- and supply up to 16 IDs. Edits preserve UUIDs.
+
+### Recipients and groups
+
+Add up to 16 grants to each entry. A UUID adds one player. A name beginning with @ adds a group belonging to the owner. Each owner can have 32 groups with 32 players each. Membership changes affect every entry shared with that group. Revoking a direct grant leaves any group grant in place. Access lists show the recipients and the combined set of players. Display viewing rules still apply separately.
+
+~~~
+/screenlibrary group crew add PLAYER
+/screenlibrary group crew list
+/screenlibrary share IMAGE @crew
+/screenlibrary share IMAGE PLAYER
+/screenlibrary access IMAGE
+/screenlibrary revoke IMAGE PLAYER
+/screenlibrary group crew remove PLAYER
+/screenlibrary revoke IMAGE @crew
+~~~
+
+Public and private replace the entire list. Set a public entry to private before adding individual grants. Revocation stops future downloads and rechecks transfers in progress. It cannot recall files already copied.
 
 ## Periodic refresh
 
-An owner may use `/screenlibrary refresh IMAGE 900 https://example.org/board.png` for an existing PNG-backed entry and `/screenlibrary refresh IMAGE off` to stop. Use public, credential-free paths only. Commands and world properties can be read by server administrators. Query strings, redirects, nonstandard ports, chunked bodies and non-HTTPS sources are refused. Sources must support HTTP/1.0 with Content-Length. Each request checks the resolved address, connects to that IP and verifies the TLS hostname. ETags and byte comparison avoid unnecessary transfers. Failed refreshes retain the last good image and back off with jitter. Four sources per owner, 64 per world and intervals of 300 to 86400 seconds are allowed. Under OPERATORS the owner must be online and still an operator. Deletion cancels the source.
+An owner may use `/screenlibrary refresh IMAGE 900 https://example.org/board.png` for an existing PNG, JPG or JPEG entry and `/screenlibrary refresh IMAGE off` to stop. Only still PNG and JPEG responses are accepted. The server keeps the gallery UUID and backing format. It converts between formats when necessary and flattens transparency onto black for JPEG. Invalid, animated, oversized or over-quota replacements leave the previous image intact. Remote video is unsupported. Use public, credential-free paths only. Commands and world properties can be read by server administrators. Query strings, redirects, nonstandard ports, chunked bodies and non-HTTPS sources are refused. Sources must support HTTP/1.0 with Content-Length. Each request checks the resolved address, connects to that IP and verifies the TLS hostname. ETags and byte comparison avoid unnecessary transfers. Failed refreshes retain the last good image and back off with jitter. Four sources per owner, 64 per world and intervals of 300 to 86400 seconds are allowed. Under OPERATORS the owner must be online and still an operator. Deletion cancels the source.
 
 ## Schedule a station board
 
@@ -74,9 +110,15 @@ Network owners can program a Screen ID using Minecraft overworld time. Replace D
 
 ```
 /screenprogram Station weekday 12000 DAY NIGHT
+/screenprogram Station slot peak 1000 4000 10 IMAGE
+/screenprogram Station slot overnight 23000 1500 20 NIGHT
+/screenprogram Station status
+/screenprogram Station remove peak
 /screenprogram Station announce 600 IMAGE
 /screenprogram Station off
 ```
+
+Add up to 16 daily slots after creating the day/night program. Start is inclusive, end exclusive, both in 0–23999. An earlier end wraps through midnight. Higher priority wins (−100 to 100), then the lexicographically first case-sensitive slot name. Reuse a name to update it. Slots override the day/night fallback and announcements override slots. Status forecasts the next scheduled change assuming normal clock speed. A new base program clears the slots.
 
 Day starts at 0, night at the chosen tick. A temporary announcement expires after the specified number of game ticks, then the current phase starts. Manual and controller changes last until the next transition. Restart reconciles the current phase, skipping missed transitions. Removing a schedule leaves the current content in place. Up to eight of 256 programs are checked every ten ticks. Execution rechecks ownership and library access without loading chunks.
 

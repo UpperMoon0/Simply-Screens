@@ -414,7 +414,7 @@ public class ClientImageManager {
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         VideoBuffer<NativeImage> buffer = buffers.get(key);
         if (buffer == null) {
-            if (buffers.size() >= 8) {
+            if (buffers.size() >= VideoBuffer.MAX_ACTIVE) {
                 UUID idle = null;
                 for (UUID candidate : buffers.keySet()) {
                     if (buffers.get(candidate).idle()) { idle = candidate; break; }

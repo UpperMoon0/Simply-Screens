@@ -807,6 +807,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private final Signal<Double> horizontal = Signals.of(50.0);
     private final Signal<Double> vertical = Signals.of(50.0);
     private final Signal<Double> volume = Signals.of(0.0);
+    private final Signal<String> rotation = Signals.of("0");
+    private final Signal<Boolean> mirrorX = Signals.of(false), mirrorY = Signals.of(false);
     private final Signal<Boolean> freeze = Signals.of(false);
     private final Signal<Boolean> position = Signals.of(false);
     private final Signal<Boolean> advanced = Signals.of(false);
@@ -829,6 +831,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
     private void bindEditor() {
         fit.subscribe(v -> changed());
         freeze.subscribe(v -> changed());
+        rotation.subscribe(v -> changed());
+        mirrorX.subscribe(v -> changed());
+        mirrorY.subscribe(v -> changed());
         caption.subscribe(v -> changed());
         for (Signal<Double> slider : List.of(brightness, opacity, zoom, horizontal, vertical))
             slider.subscribe(v -> changed());
@@ -849,6 +854,9 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
             horizontal.set((double)layout.horizontal);
             vertical.set((double)layout.vertical);
             freeze.set(layout.paused);
+            rotation.set(Integer.toString(layout.turns));
+            mirrorX.set(layout.mirrorX);
+            mirrorY.set(layout.mirrorY);
             caption.set(layout.caption);
             format.set(layout.spec);
         } finally { loading = false; }
@@ -858,6 +866,8 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
         if (loading) return;
         String spec = fit.get() + " " + Math.round(brightness.get()) + " " + Math.round(opacity.get())
                 + " " + Math.round(zoom.get()) + " " + Math.round(horizontal.get()) + " " + Math.round(vertical.get())
+                + ("0".equals(rotation.get()) && !mirrorX.get() && !mirrorY.get() ? "" :
+                    " r" + rotation.get() + (mirrorX.get() ? "x" : "") + (mirrorY.get() ? "y" : ""))
                 + (freeze.get() ? " pause" : "");
         try {
             draft = draft.format(spec).field("caption", caption.get());
@@ -1013,6 +1023,11 @@ public class ImageLoadScreen extends SimplyScreensUiScreen {
                 Ui.tabs(fit).tab("contain", setting("fit")).tab("cover", setting("fill"))
                         .tab("stretch", setting("stretch")).key("settings.fit"),
                 Ui.text(() -> setting(fit.get() + "_help")).wrap(),
+                Ui.text(setting("orientation")).wrap(),
+                Ui.tabs(rotation).tab("0", setting("turn0")).tab("1", setting("turn1"))
+                        .tab("2", setting("turn2")).tab("3", setting("turn3")).key("settings.rotation"),
+                Ui.row(Ui.text(setting("mirror_x")).flex(), Ui.toggle(mirrorX).key("settings.mirror_x")).align(Alignment.CENTER),
+                Ui.row(Ui.text(setting("mirror_y")).flex(), Ui.toggle(mirrorY).key("settings.mirror_y")).align(Alignment.CENTER),
                 slider("brightness", brightness, 0, 100, 100),
                 slider("opacity", opacity, 0, 100, 100),
                 slider("zoom", zoom, 100, 400, 100),

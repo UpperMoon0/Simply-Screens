@@ -183,3 +183,5 @@ tasks.withType(JavaExec).configureEach {
 }
 
 sourceSets.test.resources.srcDir('../common/src/test/resources')
+
+tasks.withType(Jar).all { from(file('../LICENSE')) { rename { 'LICENSE-Simply-Screens' } } }

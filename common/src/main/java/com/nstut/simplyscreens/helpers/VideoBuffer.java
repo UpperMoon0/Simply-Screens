@@ -6,6 +6,10 @@ import java.util.concurrent.*;
 
 /** Small rolling window. A slow decoder follows the newest request, never a backlog of stale work. */
 public final class VideoBuffer<T extends AutoCloseable> implements AutoCloseable {
+    public static final int MAX_ACTIVE = 8;
+
+    static int queueDepth() { return ((ThreadPoolExecutor)WORKERS).getQueue().size(); }
+
     public interface Decode<T> { T frame(int index) throws IOException; }
     private static final ExecutorService WORKERS =
             MediaExecutors.newDaemonBoundedThreadPool(2, 16, "Simply Screens video");

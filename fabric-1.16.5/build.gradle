@@ -45,3 +45,5 @@ tasks.withType(JavaExec).configureEach {
     if(name == 'runLiveJoinTestServer') standardInput=System.in
 }
 apply from:'../gradle/native-service-fixture.gradle'
+
+tasks.withType(Jar).configureEach { from(file('../LICENSE')) { rename { 'LICENSE-Simply-Screens' } } }

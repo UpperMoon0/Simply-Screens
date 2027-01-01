@@ -30,11 +30,17 @@ public final class ScreenCommands {
     private ScreenCommands() { }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("screentemplate")
+                .then(Commands.argument("template", StringArgumentType.greedyString()).executes(ScreenCommands::template)));
         dispatcher.register(Commands.literal("screenprogram").then(networkArg()
                 .then(Commands.argument("program", StringArgumentType.greedyString()).executes(ctx -> {
                     CommandSourceStack source = ctx.getSource();
                     ServerPlayer player = source.getPlayer();
                     String target = network(ctx);
+                    if (target != null && "status".equals(StringArgumentType.getString(ctx, "program"))) {
+                        String status = ScreenApi.programStatus(player, target);
+                        if (status != null) return success(ctx, status);
+                    }
                     if (target != null && ScreenApi.program(player, target, StringArgumentType.getString(ctx, "program")))
                         return success(ctx, "Program updated");
                     source.sendFailure(Component.literal("Check ownership and program arguments."));
@@ -99,11 +105,71 @@ public final class ScreenCommands {
                 .redirect(dispatcher.getRoot().getChild("simplyscreens")));
     }
 
+    private static int template(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+        if (player == null) return 0;
+        String[] args = StringArgumentType.getString(ctx, "template").trim().split(" +");
+        UUID owner = player.getUUID();
+        try {
+            var library = com.nstut.simplyscreens.helpers.DisplayLibrary.get();
+            if (args.length == 1 && "list".equals(args[0])) return success(ctx, library.templates(owner));
+            if (args.length == 3 && "rename".equals(args[0])) {
+                library.rename(owner, args[1], args[2]);
+                return success(ctx, "Template renamed");
+            }
+            if (args.length == 2 && "delete".equals(args[0])) {
+                library.rename(owner, args[1], null);
+                return success(ctx, "Template deleted");
+            }
+            if (args.length < 5 || args.length > 6) throw new IllegalArgumentException();
+            BlockPos pos = new BlockPos(Integer.parseInt(args[2]), Integer.parseInt(args[3]), Integer.parseInt(args[4]));
+            ScreenBlockEntity tile = com.nstut.simplyscreens.helpers.ScreenPacketSecurity.nearby(player, pos);
+            if (tile == null || !ScreenAccessService.allowed(player, tile, ScreenNetworkService.Permission.CONTROL))
+                throw new IllegalArgumentException();
+            var current = tile.displayLayout();
+            if (current == null) current = new com.nstut.simplyscreens.helpers.DisplayLayout(
+                    (tile.isMaintainAspectRatio() ? "contain" : "stretch") + " 100 100 100 50 50", "");
+            if ("save".equals(args[0])) {
+                library.save(owner, args[1], current, args.length == 6 && "overwrite".equals(args[5]));
+                return success(ctx, "Template saved");
+            }
+            var layout = library.template(owner, args[1]);
+            String fingerprint = owner + "/" + tile.getDisplayId() + "/" + args[1] + "/" + current.cacheKey()
+                    + "/" + layout.cacheKey();
+            String confirmation = UUID.nameUUIDFromBytes(fingerprint.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    .toString().substring(0, 8);
+            if ("preview".equals(args[0])) {
+                success(ctx, "Layout " + layout.spec + ", title " + layout.title + ", caption " + layout.caption
+                        + ", panel " + layout.panel + ", status " + layout.status + ", overlay " + layout.overlay);
+                return success(ctx, "Overwrite layout only with /screentemplate apply " + args[1] + " "
+                        + args[2] + " " + args[3] + " " + args[4] + " " + confirmation);
+            }
+            if ("apply".equals(args[0]) && args.length == 6 && confirmation.equals(args[5])
+                    && tile.configureLayout(layout)) return success(ctx, "Layout applied");
+        } catch (java.io.IOException | IllegalArgumentException invalid) { /* Show usage below. */ }
+        ctx.getSource().sendFailure(Component.literal("Check name, access and layer. Preview again before applying. "
+                + "Use save NAME X Y Z overwrite to replace a saved template."));
+        return 0;
+    }
+
     private static int library(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayer();
         if (player == null) return 0;
         String[] words = StringArgumentType.getString(ctx, "operation").trim().split(" +", 3);
+        try {
+            if (words.length == 3 && "group".equals(words[0]))
+                return success(ctx, ServerImageManager.group(source.getServer(), player.getUUID(), words[1], words[2]));
+            if (words.length == 2 && "access".equals(words[0])) {
+                ImageMetadata item = ServerImageManager.getImageMetadata(source.getServer(), UUID.fromString(words[1]));
+                if (item != null && player.getUUID().toString().equals(item.getOwnerUUID()))
+                    return success(ctx, item.access());
+                return 0;
+            }
+        } catch (java.io.IOException | IllegalArgumentException invalid) {
+            source.sendFailure(Component.literal("Check group, player UUID and library limits."));
+            return 0;
+        }
         if ("find".equals(words[0])) {
             List<ImageMetadata> items = new ArrayList<>(ServerImageManager.getImageListForPlayer(source.getServer(), player.getUUID().toString()));
             String sort = words.length > 1 ? words[1] : "name";

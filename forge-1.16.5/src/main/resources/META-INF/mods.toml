@@ -1,6 +1,6 @@
 modLoader="javafml"
 loaderVersion="[36,)"
-license="MIT"
+license="GPL-3.0-only"
 [[mods]]
 modId="simply_screens"
 version="${version}"
